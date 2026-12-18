@@ -46,11 +46,18 @@
 #'
 #' The ranked-strata table ranks every stratum by its model-predicted outcome (on the
 #' \code{scale} requested), using the same stratum predictions as
-#' \code{plot(type = "predicted")}: the predicted value carries the conditional
-#' (random-effect) interval, and the stratum random effect (BLUP) is reported
-#' alongside it. By default the ranking uses the \strong{null} model -- the headline
-#' intersectional inequality (which strata fare best/worst overall); set
-#' \code{which = "adjusted"} to rank by the adjusted model instead. The full ranked
+#' \code{plot(type = "predicted")}: the predicted value carries that view's 95\%
+#' interval (for an lme4 or brms fit one for the predicted value itself, with the
+#' fixed effects' and the stratum effect's uncertainty together, and the dimension
+#' effects' on a crossed-dimensions fit; for a WeMix, ordinal or cumulative brms fit
+#' the stratum effect's own interval around the fixed-effect prediction; see
+#' \code{\link[=plot.maihda_model]{plot}}), and the stratum random effect (BLUP) of
+#' the same model is reported alongside it. By default the ranking uses the
+#' \strong{adjusted} model, as \code{plot()} on the analysis does: its predictions
+#' draw a small stratum toward the value its dimensions' main effects imply, and its
+#' stratum random effect is the stratum's departure from those additive effects. Set
+#' \code{which = "null"} to rank by the null model instead, whose stratum random
+#' effect is the stratum's total departure from the overall mean. The full ranked
 #' table is returned in \code{$strata}; \code{print()} shows the top and bottom
 #' \code{n_strata}.
 #'
@@ -64,7 +71,7 @@
 #'   or \code{"link"}. For a cumulative (ordinal) model the response scale is the
 #'   expected category score.
 #' @param which For a two-model analysis, which model's predictions to rank the
-#'   strata by: \code{"null"} (default) or \code{"adjusted"}. Ignored for a
+#'   strata by: \code{"adjusted"} (default) or \code{"null"}. Ignored for a
 #'   crossed-dimensions analysis or a single model.
 #' @param digits Number of decimal places for the \code{print()} method. Default 3.
 #' @param ... For a \code{maihda_model} input, additional arguments passed to
@@ -77,11 +84,20 @@
 #'     columns)}
 #'   \item{strata}{a data frame of all strata ranked by predicted outcome, with
 #'     \code{rank}, \code{stratum}, \code{label}, \code{n}, the predicted value and
-#'     its conditional interval, and the stratum random effect and its interval.
+#'     its 95\% interval, and the stratum random effect and its interval
+#'     (\code{random_effect}, \code{re_lower}, \code{re_upper}), all from the model
+#'     the strata are ranked by (\code{ranked_by}).
 #'     \code{NULL} when a single ranked value per stratum is not defined -- in
 #'     particular for a longitudinal (growth-curve) fit, whose strata are
 #'     trajectories (see \code{strata_note}) -- or if the stratum predictions could
 #'     not otherwise be computed}
+#'   \item{strata_interval}{which interval \code{strata}'s predicted values carry:
+#'     \code{"joint"} (fixed effects and stratum effect together, for every
+#'     stratum), \code{"effect"} (the stratum effect's own interval), or
+#'     \code{"mixed"} (joint where available); \code{NULL} when \code{strata} is}
+#'   \item{strata_crossed}{\code{TRUE} when the strata are ranked by a
+#'     crossed-dimensions model, whose predictions and joint intervals also carry
+#'     the dimension random effects}
 #'   \item{strata_note}{a character note explaining why \code{strata} is \code{NULL}
 #'     (e.g. a longitudinal fit), or \code{NULL} when a ranked-strata table was
 #'     produced}
@@ -114,8 +130,13 @@
 #' @export
 #' @importFrom utils head tail
 maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
-                         which = c("null", "adjusted"), digits = 3, ...) {
+                         which = c("adjusted", "null"), digits = 3, ...) {
   scale <- match.arg(scale)
+  # Both choices together, in either order (such as a wrapper forwarding its own
+  # default), leave the choice to this function, as match.arg() reads its own default.
+  if (length(which) > 1L && setequal(which, c("adjusted", "null"))) {
+    which <- "adjusted"
+  }
   which <- match.arg(which)
   # n_strata caps how many strata print() shows at each end; validate before it
   # is coerced (as.integer(NA) etc. would otherwise reach print() and error there
@@ -199,6 +220,11 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
   strata_df <- tryCatch(
     maihda_strata_ranking(rank_model, rank_summary, scale = scale),
     error = function(e) NULL)
+  strata_interval <- attr(strata_df, "predicted_interval")
+  attr(strata_df, "predicted_interval") <- NULL
+  # A crossed-dimensions model's stratum prediction carries the dimension random
+  # effects, so its bars do too; print() says so.
+  strata_crossed <- !is.null(rank_model$cc_info)
 
   fam_name <- tryCatch(maihda_model_family_name(primary_model),
                        error = function(e) NA_character_)
@@ -221,6 +247,8 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
       ranked_by = ranked_by,
       models_note = models_note,
       strata_note = strata_note,
+      strata_interval = strata_interval,
+      strata_crossed = strata_crossed,
       n_obs = n_obs,
       n_strata_total = n_strata_total,
       context_vars = context_vars,
@@ -501,7 +529,7 @@ maihda_table_pcv_note <- function(model_stats, pcv, model_keys, engine) {
 # Rank every stratum by its model-predicted outcome, reusing the same per-stratum
 # predictions as plot(type = "predicted") so the table matches the figure. Returns
 # a data frame ordered from highest to lowest predicted value, with the predicted
-# value (and its conditional interval), the stratum size, and the stratum random
+# value (and the 95% interval the predicted view draws), the stratum size, and the stratum random
 # effect (BLUP, and its interval).
 maihda_strata_ranking <- function(object, summary_obj, scale = c("response", "link")) {
   scale <- match.arg(scale)
@@ -523,13 +551,14 @@ maihda_strata_ranking <- function(object, summary_obj, scale = c("response", "li
   }
 
   idx <- match(as.character(se$stratum), as.character(pred$stratum))
+  bounds <- maihda_prediction_bounds(pred)
   out <- data.frame(
     stratum = as.character(se$stratum),
     label = if ("label" %in% names(se)) as.character(se$label) else NA_character_,
     n = pred$n[idx],
     predicted = pred$predicted_row[idx],
-    predicted_lower = pred$lower_row[idx],
-    predicted_upper = pred$upper_row[idx],
+    predicted_lower = bounds$lower[idx],
+    predicted_upper = bounds$upper[idx],
     random_effect = se$random_effect,
     re_lower = if ("lower_95" %in% names(se)) se$lower_95 else NA_real_,
     re_upper = if ("upper_95" %in% names(se)) se$upper_95 else NA_real_,
@@ -539,6 +568,12 @@ maihda_strata_ranking <- function(object, summary_obj, scale = c("response", "li
   out <- out[order(-out$predicted), , drop = FALSE]
   out <- data.frame(rank = seq_len(nrow(out)), out, row.names = NULL,
                     stringsAsFactors = FALSE)
+  # Which interval the predicted values carry, for the printed footer: the joint one
+  # for every stratum, the stratum effect's own for every stratum, or some of each.
+  # A summary stratum with no prediction row carries no interval and is left out.
+  joint <- bounds$joint[idx[!is.na(idx)]]
+  attr(out, "predicted_interval") <-
+    if (length(joint) > 0L && all(joint)) "joint" else if (!any(joint)) "effect" else "mixed"
   out
 }
 
@@ -668,8 +703,34 @@ print.maihda_table <- function(x, digits = x$digits, ...) {
     } else {
       print(fmt_row(st), row.names = FALSE)
     }
-    cat("  Predicted intervals are conditional (random-effect) only; ",
-        "Stratum RE is the stratum BLUP.\n", sep = "")
+    # What the predicted intervals cover: brms bars are posterior intervals, lme4 bars
+    # take the variance estimates as known; a crossed-dimensions prediction also
+    # carries the dimension random effects.
+    covered <- paste0("the fixed effects",
+                      if (isTRUE(x$strata_crossed)) ", the dimension effects" else "",
+                      " and the stratum effect together")
+    joint_txt <- if (identical(x$engine, "brms")) {
+      paste0("are posterior intervals over ", covered)
+    } else {
+      paste0("cover ", covered, ", given the variance estimates")
+    }
+    re_txt <- switch(if (is.null(x$ranked_by)) "" else x$ranked_by,
+      adjusted = paste0("Stratum RE is the adjusted model's stratum BLUP, the departure ",
+                        "from the dimensions' additive effects."),
+      null = "Stratum RE is the null model's stratum BLUP, the stratum's total departure.",
+      if (isTRUE(x$strata_crossed)) {
+        paste0("Stratum RE is the interaction BLUP, the departure from the ",
+               "dimensions' additive effects.")
+      } else {
+        "Stratum RE is the stratum BLUP."
+      })
+    cat(switch(
+      if (is.null(x$strata_interval)) "effect" else x$strata_interval,
+      joint = paste0("  Predicted intervals ", joint_txt, "; "),
+      mixed = paste0("  Predicted intervals ", joint_txt, " where available, ",
+                     "otherwise the stratum effect only; "),
+      "  Predicted intervals are conditional (random-effect) only; "),
+      re_txt, "\n", sep = "")
   } else if (!is.null(x$strata_note)) {
     cat("\nRanked strata: ", x$strata_note, "\n", sep = "")
   }

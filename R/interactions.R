@@ -651,8 +651,10 @@ maihda_interaction_response_values <- function(model, summary_obj, strata,
 
   pred <- switch(
     model$engine,
-    lme4 = maihda_stratum_predictions_lme4(model, summary_obj, scale = "response"),
-    brms = maihda_stratum_predictions_brms(model, summary_obj, scale = "response"),
+    lme4 = maihda_stratum_predictions_lme4(model, summary_obj, scale = "response",
+                                           joint = FALSE),
+    brms = maihda_stratum_predictions_brms(model, summary_obj, scale = "response",
+                                           joint = FALSE),
     wemix = maihda_stratum_predictions_wemix(model, summary_obj, scale = "response"),
     ordinal = maihda_stratum_predictions_ordinal(model, summary_obj, scale = "response"),
     stop("scale = \"response\" is not available for engine \"", model$engine, "\".",

@@ -56,7 +56,7 @@ Composite alternative to the text-labelled \code{"predicted"} view that
 replaces the long intersectional axis labels with an UpSet-style category
 matrix. Three panels share one column order: a top bar of intersection
 (stratum) sizes, a middle matrix encoding each stratum's category on every
-dimension, and a bottom panel of predicted values with conditional intervals.
+dimension, and a bottom panel of predicted values with 95\% intervals.
 Columns are ordered by intersection size (largest first) by default, or by any
 other \code{order_by} rule -- \code{"predicted_desc"} turns the view into the
 ranked caterpillar of \code{plot_predicted_strata()} drawn against the category

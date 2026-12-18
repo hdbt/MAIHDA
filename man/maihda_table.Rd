@@ -8,7 +8,7 @@ maihda_table(
   x,
   n_strata = 10L,
   scale = c("response", "link"),
-  which = c("null", "adjusted"),
+  which = c("adjusted", "null"),
   digits = 3,
   ...
 )
@@ -27,7 +27,7 @@ or \code{"link"}. For a cumulative (ordinal) model the response scale is the
 expected category score.}
 
 \item{which}{For a two-model analysis, which model's predictions to rank the
-strata by: \code{"null"} (default) or \code{"adjusted"}. Ignored for a
+strata by: \code{"adjusted"} (default) or \code{"null"}. Ignored for a
 crossed-dimensions analysis or a single model.}
 
 \item{digits}{Number of decimal places for the \code{print()} method. Default 3.}
@@ -43,11 +43,20 @@ An object of class \code{maihda_table}: a list with
     columns)}
   \item{strata}{a data frame of all strata ranked by predicted outcome, with
     \code{rank}, \code{stratum}, \code{label}, \code{n}, the predicted value and
-    its conditional interval, and the stratum random effect and its interval.
+    its 95\% interval, and the stratum random effect and its interval
+    (\code{random_effect}, \code{re_lower}, \code{re_upper}), all from the model
+    the strata are ranked by (\code{ranked_by}).
     \code{NULL} when a single ranked value per stratum is not defined -- in
     particular for a longitudinal (growth-curve) fit, whose strata are
     trajectories (see \code{strata_note}) -- or if the stratum predictions could
     not otherwise be computed}
+  \item{strata_interval}{which interval \code{strata}'s predicted values carry:
+    \code{"joint"} (fixed effects and stratum effect together, for every
+    stratum), \code{"effect"} (the stratum effect's own interval), or
+    \code{"mixed"} (joint where available); \code{NULL} when \code{strata} is}
+  \item{strata_crossed}{\code{TRUE} when the strata are ranked by a
+    crossed-dimensions model, whose predictions and joint intervals also carry
+    the dimension random effects}
   \item{strata_note}{a character note explaining why \code{strata} is \code{NULL}
     (e.g. a longitudinal fit), or \code{NULL} when a ranked-strata table was
     produced}
@@ -97,11 +106,18 @@ accepted and yields a single-model table (no PCV).
 
 The ranked-strata table ranks every stratum by its model-predicted outcome (on the
 \code{scale} requested), using the same stratum predictions as
-\code{plot(type = "predicted")}: the predicted value carries the conditional
-(random-effect) interval, and the stratum random effect (BLUP) is reported
-alongside it. By default the ranking uses the \strong{null} model -- the headline
-intersectional inequality (which strata fare best/worst overall); set
-\code{which = "adjusted"} to rank by the adjusted model instead. The full ranked
+\code{plot(type = "predicted")}: the predicted value carries that view's 95\%
+interval (for an lme4 or brms fit one for the predicted value itself, with the
+fixed effects' and the stratum effect's uncertainty together, and the dimension
+effects' on a crossed-dimensions fit; for a WeMix, ordinal or cumulative brms fit
+the stratum effect's own interval around the fixed-effect prediction; see
+\code{\link[=plot.maihda_model]{plot}}), and the stratum random effect (BLUP) of
+the same model is reported alongside it. By default the ranking uses the
+\strong{adjusted} model, as \code{plot()} on the analysis does: its predictions
+draw a small stratum toward the value its dimensions' main effects imply, and its
+stratum random effect is the stratum's departure from those additive effects. Set
+\code{which = "null"} to rank by the null model instead, whose stratum random
+effect is the stratum's total departure from the overall mean. The full ranked
 table is returned in \code{$strata}; \code{print()} shows the top and bottom
 \code{n_strata}.
 }

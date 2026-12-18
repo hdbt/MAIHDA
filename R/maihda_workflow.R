@@ -1328,10 +1328,16 @@ summary.maihda_analysis <- function(object, which = c("null", "adjusted"), ...) 
 #' Plot a MAIHDA Analysis
 #'
 #' Dispatches each \code{type} to the model it is valid on. The VPC and shrinkage
-#' views (\code{"vpc"}, \code{"obs_vs_shrunken"}, \code{"predicted"}) use the
-#' \strong{null} model by default; for \code{type = "vpc"} the \code{model} argument
-#' selects the null model, the adjusted model, or \code{"both"} -- one combined plot
-#' that shows the null-to-adjusted change with the PCV annotated. The
+#' views (\code{"vpc"}, \code{"obs_vs_shrunken"}) use the \strong{null} model; for
+#' \code{type = "vpc"} the \code{model} argument selects the null model, the
+#' adjusted model, or \code{"both"} -- one combined plot that shows the
+#' null-to-adjusted change with the PCV annotated. The stratum-prediction views
+#' (\code{"predicted"}, \code{"upset"}) use the \strong{adjusted} model: both models
+#' estimate the same stratum means, but the adjusted model draws a small stratum
+#' toward the value its dimensions' main effects imply rather than toward the overall
+#' mean, which is the more accurate estimate when most of the between-stratum
+#' variation is additive. \code{model = "null"} draws them from the null model; a
+#' \dQuote{Null model} / \dQuote{Adjusted model} subtitle says which model drew them. The
 #' additive-vs-intersectional views (\code{"effect_decomp"},
 #' \code{"prediction_deviation"}) use the
 #' \strong{adjusted} model, whose fixed effects carry the dimensions' additive part so
@@ -1393,8 +1399,14 @@ summary.maihda_analysis <- function(object, which = c("null", "adjusted"), ...) 
 #'   \code{"size"} largest stratum first. The default is per view --
 #'   \code{"predicted_desc"} for \code{"predicted"}, \code{"size"} for
 #'   \code{"upset"}. See \code{\link[=plot.maihda_model]{plot}}.
-#' @param model For \code{type = "vpc"}, which model's variance partition to show:
-#'   \code{"null"} (default) the total between-stratum heterogeneity,
+#' @param model Which model a view is drawn from. For \code{type = "predicted"} and
+#'   \code{type = "upset"}: \code{"adjusted"} (the default for these views) or
+#'   \code{"null"}; \code{"both"} is an error there, and so is \code{"adjusted"} for
+#'   an analysis with a single model (\code{"crossed-dimensions"}), whose views
+#'   use that model. With \code{type = "all"}, \code{model = "null"} draws the
+#'   predicted panel from the null model. For \code{type = "vpc"}, which model's variance partition to
+#'   show:
+#'   \code{"null"} (the default for this view) the total between-stratum heterogeneity,
 #'   \code{"adjusted"} the between-stratum
 #'   heterogeneity remaining after the dimensions' additive main effects (closer to
 #'   the pure intersectional component), or \code{"both"} -- a \strong{single} plot
@@ -1405,8 +1417,8 @@ summary.maihda_analysis <- function(object, which = c("null", "adjusted"), ...) 
 #'   VPC trajectory, and \code{"both"} overlays the null and adjusted curves. A
 #'   \code{"crossed-dimensions"} analysis fits a single model (no null/adjusted
 #'   pair), so only \code{"null"} is valid there; \code{"adjusted"}/\code{"both"}
-#'   error. \code{model} applies to the VPC view only -- combining a non-default
-#'   \code{model} with another \code{type} is an error.
+#'   error. \code{model} applies to the VPC and stratum-prediction views only --
+#'   \code{"adjusted"} or \code{"both"} with another \code{type} is an error.
 #' @param ... Additional arguments passed to the underlying plot method.
 #' @return A ggplot2 object -- including \code{type = "vpc", model = "both"}, which
 #'   is a single combined change plot -- or (for \code{type = "all"}) an invisible
@@ -1416,7 +1428,7 @@ plot.maihda_analysis <- function(x, type = "all", highlight_interactions = FALSE
                                  only_flagged = FALSE, highlight_by = c("flag", "rope"),
                                  rope = NULL, select = c("order", "deviation"),
                                  order_by = c("predicted_desc", "stratum", "predicted_asc", "deviation", "size"),
-                                 model = c("null", "adjusted", "both"),
+                                 model = NULL,
                                  ...) {
   type <- match.arg(type, c(
     "all", "vpc", "obs_vs_shrunken", "predicted", "upset",
@@ -1444,16 +1456,56 @@ plot.maihda_analysis <- function(x, type = "all", highlight_interactions = FALSE
   # one, rather than silently imposing this formal's first choice on both.
   order_by <- if (missing(order_by) || is.null(order_by)) NULL else match.arg(order_by)
   maihda_warn_centred_analysis(x)
-  # Which model's VPC the "vpc" view shows: the null model (default, backward
-  # compatible), the adjusted model, or "both" as a single change plot. It selects
-  # the VPC view only -- pairing a non-default `model` with any other `type` is a
-  # usage error rather than a silent no-op.
-  model <- match.arg(model)
-  if (model != "null" && !type %in% c("vpc", "vpc_trajectory")) {
-    stop("`model` selects which model's VPC to draw and only applies to ",
-         "type = \"vpc\"; got type = \"", type, "\". The additive-vs-intersectional ",
-         "views (effect_decomp, prediction_deviation) already use the adjusted model, ",
-         "and obs_vs_shrunken / predicted use the null model.", call. = FALSE)
+  # `model` picks the model behind the VPC view (null unless asked: null, adjusted,
+  # or "both" as a single change plot) and behind the stratum-prediction views
+  # "predicted" / "upset" (adjusted unless asked: adjusted or null). Pairing it with
+  # any other `type` is a usage error rather than a silent no-op.
+  # Every choice together (such as a wrapper forwarding its own default) leaves the
+  # choice to the view, as match.arg() reads its own default.
+  if (length(model) > 1L && setequal(model, c("null", "adjusted", "both"))) {
+    model <- NULL
+  }
+  model_supplied <- !is.null(model)
+  model <- if (model_supplied) match.arg(model, c("null", "adjusted", "both")) else "null"
+  prediction_types <- c("predicted", "upset")
+  if (model != "null" && !type %in% c("vpc", "vpc_trajectory", prediction_types)) {
+    stop("`model` selects the model behind type = \"vpc\", \"predicted\" and ",
+         "\"upset\"; got type = \"", type, "\". The additive-vs-intersectional ",
+         "views (effect_decomp, prediction_deviation) use the adjusted model and ",
+         "obs_vs_shrunken uses the null model.", call. = FALSE)
+  }
+  if (type %in% prediction_types && model == "both") {
+    stop("model = \"both\" draws the VPC change plot and applies to type = \"vpc\" ",
+         "only; for type = \"", type, "\" use model = \"adjusted\" or model = \"null\".",
+         call. = FALSE)
+  }
+  # The model behind the stratum-prediction views: the adjusted model of a null /
+  # adjusted pair, whose fixed part carries the dimensions' additive effects, so a
+  # small stratum is drawn toward its additive expectation rather than the overall
+  # mean. An analysis with a single model (crossed-dimensions, or no adjusted fit)
+  # predicts from that model.
+  has_adjusted <- !is.null(x$model_adjusted) && !is.null(x$summary_adjusted)
+  # With type = "all" only model = "null" gets this far; it draws the montage's
+  # predicted panel from the null model as well.
+  prediction_model <- if (type %in% c(prediction_types, "all") && model_supplied) {
+    model
+  } else {
+    "adjusted"
+  }
+  if (type %in% prediction_types && model_supplied && model == "adjusted" && !has_adjusted) {
+    stop("model = \"adjusted\" requested, but this analysis has no separate adjusted ",
+         "model", if (identical(x$mode, "crossed-dimensions")) {
+           paste0(" (decomposition = \"crossed-dimensions\" fits a single model that ",
+                  "already carries the additive dimensions)")
+         } else "", ". Use model = \"null\".", call. = FALSE)
+  }
+  use_adjusted <- identical(prediction_model, "adjusted") && has_adjusted
+  pred_model <- if (use_adjusted) x$model_adjusted else x$model
+  pred_summary <- if (use_adjusted) x$summary_adjusted else x$summary
+  # The prediction views of a null / adjusted pair say which model drew them, as the
+  # VPC view does; a single-model analysis has nothing to tell apart.
+  pred_label <- if (has_adjusted) {
+    if (use_adjusted) "Adjusted model" else "Null model"
   }
 
   # Longitudinal analysis: the trajectory views replace the cross-sectional ones.
@@ -1538,12 +1590,12 @@ plot.maihda_analysis <- function(x, type = "all", highlight_interactions = FALSE
            highlight_interactions = hl, only_flagged = only_flagged,
            highlight_by = highlight_by, rope = rope, ...),
       "Plot panel 'obs_vs_shrunken'")
-    null_plots$predicted <- maihda_try_optional(
-      plot(x$model, type = "predicted", summary_obj = x$summary,
+    null_plots$predicted <- maihda_label_model_plot(maihda_try_optional(
+      plot(pred_model, type = "predicted", summary_obj = pred_summary,
            highlight_interactions = hl, only_flagged = only_flagged,
            highlight_by = highlight_by, rope = rope, select = select,
            order_by = order_by, ...),
-      "Plot panel 'predicted'")
+      "Plot panel 'predicted'"), pred_label)
     if (!is.null(x$context_vars)) {
       null_plots$context_vpc <- maihda_try_optional(
         plot(x$model, type = "context_vpc", summary_obj = x$summary, ...),
@@ -1586,7 +1638,16 @@ plot.maihda_analysis <- function(x, type = "all", highlight_interactions = FALSE
                 highlight_by = highlight_by, rope = rope, ...))
   }
 
-  # vpc, obs_vs_shrunken, predicted -> null model
+  if (type %in% prediction_types) {
+    return(maihda_label_model_plot(
+      plot(pred_model, type = type, summary_obj = pred_summary,
+           highlight_interactions = hl, only_flagged = only_flagged,
+           highlight_by = highlight_by, rope = rope, select = select,
+           order_by = order_by, ...),
+      pred_label))
+  }
+
+  # obs_vs_shrunken, context_vpc -> null model
   plot(x$model, type = type, summary_obj = x$summary,
        highlight_interactions = hl, only_flagged = only_flagged,
        highlight_by = highlight_by, rope = rope, select = select,
@@ -1632,6 +1693,27 @@ maihda_resolve_analysis_highlight <- function(x, highlight_interactions, rope = 
   stop("'highlight_interactions' must be FALSE, TRUE, a multiple-comparison ",
        "method name (e.g. \"BH\"), or a maihda_interactions object from ",
        "maihda_interactions().", call. = FALSE)
+}
+
+# Put `label` ("Null model" / "Adjusted model") in front of a stratum-prediction
+# view's subtitle, so the figure says which model drew it; `label` NULL (a
+# single-model analysis) or a NULL plot (a panel that could not be built) is left
+# as it is. The UpSet view is a patchwork, whose subtitle sits in its annotation.
+maihda_label_model_plot <- function(p, label) {
+  if (is.null(label) || is.null(p)) {
+    return(p)
+  }
+  join <- function(existing) {
+    if (is.character(existing) && length(existing) == 1L && nzchar(existing)) {
+      paste0(label, " ", intToUtf8(8212L), " ", existing)
+    } else {
+      label
+    }
+  }
+  if (inherits(p, "patchwork")) {
+    return(p + patchwork::plot_annotation(subtitle = join(p$patches$annotation$subtitle)))
+  }
+  p + ggplot2::labs(subtitle = join(p$labels$subtitle))
 }
 
 # Build the VPC view for a maihda_analysis honouring `model`:

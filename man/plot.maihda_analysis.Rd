@@ -13,7 +13,7 @@
   rope = NULL,
   select = c("order", "deviation"),
   order_by = c("predicted_desc", "stratum", "predicted_asc", "deviation", "size"),
-  model = c("null", "adjusted", "both"),
+  model = NULL,
   ...
 )
 }
@@ -78,8 +78,14 @@ nor any value): \code{"predicted_desc"} highest predicted first,
 \code{"predicted_desc"} for \code{"predicted"}, \code{"size"} for
 \code{"upset"}. See \code{\link[=plot.maihda_model]{plot}}.}
 
-\item{model}{For \code{type = "vpc"}, which model's variance partition to show:
-\code{"null"} (default) the total between-stratum heterogeneity,
+\item{model}{Which model a view is drawn from. For \code{type = "predicted"} and
+\code{type = "upset"}: \code{"adjusted"} (the default for these views) or
+\code{"null"}; \code{"both"} is an error there, and so is \code{"adjusted"} for
+an analysis with a single model (\code{"crossed-dimensions"}), whose views
+use that model. With \code{type = "all"}, \code{model = "null"} draws the
+predicted panel from the null model. For \code{type = "vpc"}, which model's variance partition to
+show:
+\code{"null"} (the default for this view) the total between-stratum heterogeneity,
 \code{"adjusted"} the between-stratum
 heterogeneity remaining after the dimensions' additive main effects (closer to
 the pure intersectional component), or \code{"both"} -- a \strong{single} plot
@@ -90,8 +96,8 @@ subtitle. For a \strong{longitudinal} analysis the VPC view is the time-varying
 VPC trajectory, and \code{"both"} overlays the null and adjusted curves. A
 \code{"crossed-dimensions"} analysis fits a single model (no null/adjusted
 pair), so only \code{"null"} is valid there; \code{"adjusted"}/\code{"both"}
-error. \code{model} applies to the VPC view only -- combining a non-default
-\code{model} with another \code{type} is an error.}
+error. \code{model} applies to the VPC and stratum-prediction views only --
+\code{"adjusted"} or \code{"both"} with another \code{type} is an error.}
 
 \item{...}{Additional arguments passed to the underlying plot method.}
 }
@@ -102,10 +108,16 @@ A ggplot2 object -- including \code{type = "vpc", model = "both"}, which
 }
 \description{
 Dispatches each \code{type} to the model it is valid on. The VPC and shrinkage
-views (\code{"vpc"}, \code{"obs_vs_shrunken"}, \code{"predicted"}) use the
-\strong{null} model by default; for \code{type = "vpc"} the \code{model} argument
-selects the null model, the adjusted model, or \code{"both"} -- one combined plot
-that shows the null-to-adjusted change with the PCV annotated. The
+views (\code{"vpc"}, \code{"obs_vs_shrunken"}) use the \strong{null} model; for
+\code{type = "vpc"} the \code{model} argument selects the null model, the
+adjusted model, or \code{"both"} -- one combined plot that shows the
+null-to-adjusted change with the PCV annotated. The stratum-prediction views
+(\code{"predicted"}, \code{"upset"}) use the \strong{adjusted} model: both models
+estimate the same stratum means, but the adjusted model draws a small stratum
+toward the value its dimensions' main effects imply rather than toward the overall
+mean, which is the more accurate estimate when most of the between-stratum
+variation is additive. \code{model = "null"} draws them from the null model; a
+\dQuote{Null model} / \dQuote{Adjusted model} subtitle says which model drew them. The
 additive-vs-intersectional views (\code{"effect_decomp"},
 \code{"prediction_deviation"}) use the
 \strong{adjusted} model, whose fixed effects carry the dimensions' additive part so
