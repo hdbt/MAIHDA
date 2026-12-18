@@ -79,7 +79,7 @@
                         <h4 data-toc-skip class="author">Hamid
 Bulut</h4>
             
-            <h4 data-toc-skip class="date">2026-11-19</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/hdbt/MAIHDA/blob/main/vignettes/interpreting_plots.Rmd" class="external-link"><code>vignettes/interpreting_plots.Rmd</code></a></small>
       <div class="d-none name"><code>interpreting_plots.Rmd</code></div>
@@ -110,15 +110,16 @@ not to conclude from it. Calling <code><a href="https://rdrr.io/r/graphics/plot.
 <span><span class="op">)</span></span></code></pre></div>
 <p>We fit with <code><a href="../reference/maihda.html">maihda()</a></code> rather than a bare
 <code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> because <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on the analysis
-routes each view to the model it is valid on: the VPC, predicted, and
-shrinkage views below read the <strong>null</strong> model (the total
-between-stratum inequality), while the effect-decomposition views read
-the <strong>adjusted</strong> model (whose fixed effects carry the
-additive part, so the stratum random effect is the pure interaction).
-<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on a single <code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> fit shows
-every view on that one model – with this formula that would be the
-adjusted model, whose VPC is the much smaller <em>residual
-interaction</em> share, not the headline between-stratum share.</p>
+routes each view to the model it is valid on: the VPC and shrinkage
+views below read the <strong>null</strong> model (the total
+between-stratum inequality), while the predicted-value and
+effect-decomposition views read the <strong>adjusted</strong> model
+(whose fixed effects carry the additive part, so the stratum random
+effect is the pure interaction). <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on a single
+<code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> fit shows every view on that one model – with
+this formula that would be the adjusted model, whose VPC is the much
+smaller <em>residual interaction</em> share, not the headline
+between-stratum share.</p>
 </div>
 <div class="section level2">
 <h2 id="vpc-variance-partition">
@@ -143,9 +144,14 @@ For non-Gaussian models this split is on the latent scale.</p>
 <p><img src="interpreting_plots_files/figure-html/predicted-1.png" class="r-plt" alt="" width="672"></p>
 <p><strong>How to read it.</strong> Each point is a stratum’s
 model-based prediction with a 95% interval, ordered so you can see which
-intersections sit above or below the average. The estimates are shrunken
-toward the overall mean. For a binomial model the axis is the predicted
-probability instead of the outcome mean.</p>
+intersections sit above or below the average. The predictions come from
+the adjusted model, so a small stratum is drawn toward the value its
+dimensions’ main effects imply rather than toward the overall mean
+(<code>model = "null"</code> shows the null model’s predictions, which
+are shrunken toward the overall mean). The interval is one for the
+predicted value itself: it carries the uncertainty of the main effects
+and of the stratum effect together. For a binomial model the axis is the
+predicted probability instead of the outcome mean.</p>
 </div>
 <div class="section level2">
 <h2 id="obs_vs_shrunken-shrinkage-made-visible">

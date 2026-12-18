@@ -125,10 +125,11 @@ model) in one call: (a) a **model-results table** contrasting the null
 (Model 1) and adjusted (Model 2) fits — intercept, between-stratum
 variance and SD, VPC/ICC, the PCV, and (for a binary outcome) the AUC
 and Median Odds Ratio — and (b) a **ranked-strata table** ordering every
-stratum by its predicted outcome, with conditional intervals and the
-stratum random effect. The `$models` data frame is numeric and
-export-ready ([`write.csv()`](https://rdrr.io/r/utils/write.table.html)
-/ [`knitr::kable()`](https://rdrr.io/pkg/knitr/man/kable.html));
+stratum by its predicted outcome (from the adjusted model by default),
+with 95% intervals and the stratum random effect. The `$models` data
+frame is numeric and export-ready
+([`write.csv()`](https://rdrr.io/r/utils/write.table.html) /
+[`knitr::kable()`](https://rdrr.io/pkg/knitr/man/kable.html));
 [`print()`](https://rdrr.io/r/base/print.html) renders the familiar
 “estimate \[low, high\]” layout plus the top/bottom strata. It adapts to
 every fit type (crossed-dimensions shares, contextual

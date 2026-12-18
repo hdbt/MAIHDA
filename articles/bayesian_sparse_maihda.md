@@ -57,7 +57,7 @@ m_b <- maihda(event ~ 1 + (1 | gender:ethnicity:education:age_group),
 c(gaussian = m_g$decomposition$interaction_share,
   binary   = m_b$decomposition$interaction_share)
 #>   gaussian     binary 
-#> 0.23380215 0.03061958
+#> 0.23376864 0.03061778
 # The variance of each dimension and of the interaction
 round(rbind(
   gaussian = c(m_g$decomposition$per_dim, interaction = m_g$decomposition$interaction_var),

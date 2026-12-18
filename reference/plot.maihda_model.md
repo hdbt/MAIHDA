@@ -2,7 +2,7 @@
 
 Creates various plots for visualizing MAIHDA model results including
 variance partition coefficient comparisons, observed vs. shrunken
-estimates, and predicted subgroup values with conditional intervals.
+estimates, and predicted subgroup values with 95% intervals.
 
 ## Usage
 
@@ -44,22 +44,31 @@ plot(
     both shrinkage *and* covariate adjustment, not shrinkage alone; it
     is a pure shrinkage view only for an intercept-only (null) model
 
-  - "predicted": Predicted values for each stratum with **conditional**
-    (random-effect) intervals: the stratum random effect's own interval
-    – a Wald interval on the conditional SD of the BLUP for the
-    likelihood engines, the posterior interval of \\u_j\\ for brms –
-    shifted onto the outcome scale by the fixed-effect prediction, which
-    is held at its point estimate. They answer “does this stratum depart
-    from the dashed across-strata reference?”, which is what a
-    caterpillar plot is read for; they are *not* intervals for the
-    predicted value itself. Holding the fixed effects at a point
-    estimate stops the fixed-effect uncertainty carried inside the
-    random-effect interval from cancelling against the random effect it
-    is correlated with, so these intervals are *wider* than a full
-    interval for the stratum's predicted outcome, markedly so when there
-    are few strata. By default the strata are ordered highest-to-lowest
-    predicted value (a ranked caterpillar plot); see `order_by` to
-    change or disable the ordering
+  - "predicted": Predicted values for each stratum with 95% intervals.
+    For an lme4 or brms fit the interval is one for the stratum's
+    predicted value itself: it carries the uncertainty of the fixed
+    effects and of the stratum effect together, with their correlation,
+    and of the dimension effects on a crossed-dimensions fit, whose
+    prediction includes them – for lme4 from the joint covariance of the
+    fixed and random effects by the delta method (on the logit scale for
+    a binomial model, the log scale under a log link), for brms the 2.5%
+    and 97.5% quantiles of the posterior draws of the stratum's
+    predicted value. The lme4 interval takes the estimated variance
+    components as known, so it runs narrow when the stratum variance is
+    poorly determined, most of all when it is estimated at or near zero,
+    as it often is on the adjusted model of a design with a small
+    interaction: the bar then leaves out the uncertainty about the
+    interaction, and covers the stratum's value less often than 95%. For
+    a WeMix or ordinal (`clmm`) fit, and for a cumulative brms fit, the
+    interval is the stratum effect's own, around the fixed-effect
+    prediction held at its point estimate. As an interval for the
+    predicted value it runs narrow on WeMix and `clmm` fits, whose
+    stratum-effect interval leaves the fixed effects' uncertainty out,
+    and wide on a cumulative brms fit, whose posterior interval of the
+    stratum effect carries the part of the fixed effects' uncertainty
+    that cancels in their sum. By default the strata are ordered
+    highest-to-lowest predicted value (a ranked caterpillar plot); see
+    `order_by` to change or disable the ordering
 
   - "upset": UpSet-style alternative to `"predicted"` – an
     intersection-size bar, a category matrix encoding each stratum's

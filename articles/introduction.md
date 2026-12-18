@@ -112,10 +112,10 @@ analysis                # VPC/ICC (null) and PCV (null -> adjusted)
 #> 
 analysis$formula        # null:     BMI ~ (1 | stratum)
 #> BMI ~ (1 | stratum)
-#> <environment: 0x6038caf9b260>
+#> <environment: 0x555632ee3a48>
 analysis$adjusted_formula  # adjusted: BMI ~ Gender + Race + Education + (1 | stratum)
 #> BMI ~ Gender + Race + Education + (1 | stratum)
-#> <environment: 0x6038d0867cb8>
+#> <environment: 0x5556310571f8>
 ```
 
 The returned object carries everything: the full variance components,
@@ -217,7 +217,8 @@ plot(analysis, type = "vpc")
 
 ``` r
 
-# Predicted stratum values with 95% CIs -- null model.
+# Predicted stratum values with 95% CIs -- adjusted model
+# (model = "null" draws them from the null model).
 # 50 strata (Gender x Race x Education), so the figure is tall to keep the
 # rotated stratum labels readable.
 plot(analysis, type = "predicted")

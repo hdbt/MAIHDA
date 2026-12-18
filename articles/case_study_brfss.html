@@ -79,7 +79,7 @@
                         <h4 data-toc-skip class="author">Hamid
 Bulut</h4>
             
-            <h4 data-toc-skip class="date">2026-11-19</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/hdbt/MAIHDA/blob/main/vignettes/case_study_brfss.Rmd" class="external-link"><code>vignettes/case_study_brfss.Rmd</code></a></small>
       <div class="d-none name"><code>case_study_brfss.Rmd</code></div>
@@ -288,9 +288,10 @@ component is small (residual VPC 1.3%, residual MOR 1.22).</p>
 <div class="section level2">
 <h2 id="which-strata-drive-the-pattern">Which strata drive the pattern?<a class="anchor" aria-label="anchor" href="#which-strata-drive-the-pattern"></a>
 </h2>
-<p><code><a href="../reference/maihda_table.html">maihda_table()</a></code> ranks strata by their null-model
-predicted risk (the simple-intersectional stratum predictions; pass
-<code>which = "adjusted"</code> to rank by the adjusted model).</p>
+<p><code>maihda_table(brfss_fit, which = "null")</code> ranks strata by
+their null-model predicted risk (the simple-intersectional stratum
+predictions; the default, <code>which = "adjusted"</code>, ranks by the
+adjusted model).</p>
 <table class="table">
 <caption>Highest predicted-risk strata.</caption>
 <colgroup>
@@ -606,7 +607,7 @@ a top bar of stratum sizes, a matrix of which level of each dimension
 defines the stratum, and the predicted values below, all sharing one
 column order.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">brfss_fit</span>, type <span class="op">=</span> <span class="st">"upset"</span>, n_strata <span class="op">=</span> <span class="fl">20</span>, select <span class="op">=</span> <span class="st">"deviation"</span>,</span>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">brfss_fit</span>, type <span class="op">=</span> <span class="st">"upset"</span>, model <span class="op">=</span> <span class="st">"null"</span>, n_strata <span class="op">=</span> <span class="fl">20</span>, select <span class="op">=</span> <span class="st">"deviation"</span>,</span>
 <span>     highlight_interactions <span class="op">=</span> <span class="cn">TRUE</span>, highlight_by <span class="op">=</span> <span class="st">"rope"</span>, rope <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">brfss_fit</span>, type <span class="op">=</span> <span class="st">"effect_decomp"</span>,</span>
 <span>     highlight_interactions <span class="op">=</span> <span class="cn">TRUE</span>, highlight_by <span class="op">=</span> <span class="st">"rope"</span>, rope <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span></code></pre></div>

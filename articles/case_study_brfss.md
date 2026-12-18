@@ -177,10 +177,10 @@ intersectional component is small (residual VPC 1.3%, residual MOR
 
 ## Which strata drive the pattern?
 
-[`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
-ranks strata by their null-model predicted risk (the
-simple-intersectional stratum predictions; pass `which = "adjusted"` to
-rank by the adjusted model).
+`maihda_table(brfss_fit, which = "null")` ranks strata by their
+null-model predicted risk (the simple-intersectional stratum
+predictions; the default, `which = "adjusted"`, ranks by the adjusted
+model).
 
 | Rank | Stratum | Predicted | Observed | N |
 |---:|:---|:---|:---|:---|
@@ -278,7 +278,7 @@ stratum, and the predicted values below, all sharing one column order.
 
 ``` r
 
-plot(brfss_fit, type = "upset", n_strata = 20, select = "deviation",
+plot(brfss_fit, type = "upset", model = "null", n_strata = 20, select = "deviation",
      highlight_interactions = TRUE, highlight_by = "rope", rope = 0.4)
 plot(brfss_fit, type = "effect_decomp",
      highlight_interactions = TRUE, highlight_by = "rope", rope = 0.4)

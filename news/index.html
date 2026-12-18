@@ -51,7 +51,17 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.3.1" id="maihda-031">MAIHDA 0.3.1<a class="anchor" aria-label="anchor" href="#maihda-031"></a></h2>
+<h2 class="pkg-version" data-toc-text="development version" id="maihda-development-version">MAIHDA (development version)<a class="anchor" aria-label="anchor" href="#maihda-development-version"></a></h2>
+<div class="section level3">
+<h3 id="api-changes-development-version">API changes<a class="anchor" aria-label="anchor" href="#api-changes-development-version"></a></h3>
+<ul><li>
+<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on a <code><a href="../reference/maihda.html">maihda()</a></code> analysis draws <code>type = "predicted"</code> and <code>type = "upset"</code> from the adjusted model, with a “Null model” / “Adjusted model” subtitle, and <code><a href="../reference/maihda_table.html">maihda_table()</a></code> ranks strata by it (<code>which = "adjusted"</code> is the default), so its <code>random_effect</code>, <code>re_lower</code> and <code>re_upper</code> columns (“Stratum RE”) are the adjusted model’s stratum effects; <code>model = "null"</code> and <code>which = "null"</code> give the null model’s.</li>
+<li>
+<code>plot(type = "predicted")</code>, <code>plot(type = "upset")</code> and <code><a href="../reference/maihda_table.html">maihda_table()</a></code> show 95% intervals for the stratum’s predicted value on lme4 and brms fits, with the fixed effects’ and the stratum effect’s uncertainty together (and the dimension effects’ on a crossed-dimensions fit), in place of the stratum effect’s own interval; WeMix, ordinal and cumulative brms fits keep that interval. On lme4 the bars take the variance estimates as known and run short of 95% where the stratum variance is estimated near zero.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.1" id="maihda-031">MAIHDA 0.3.1<a class="anchor" aria-label="anchor" href="#maihda-031"></a></h2><p class="text-muted">CRAN release: 2026-11-19</p>
 <div class="section level3">
 <h3 id="new-features-0-3-1">New features<a class="anchor" aria-label="anchor" href="#new-features-0-3-1"></a></h3>
 <ul><li>

@@ -188,53 +188,53 @@ tab
 #>                   VPC/ICC                   0.063                   0.026
 #>    PCV (null -> adjusted)                                           0.596
 #> 
-#> Strata ranked by predicted value (null model):
-#>  Rank                          Stratum   N               Predicted
-#>     1     female × Black × High School  46 33.274 [31.621, 34.927]
-#>     2    female × Black × Some College  76 31.413 [30.060, 32.766]
-#>     3  female × Black × 9 - 11th Grade  29 31.124 [29.177, 33.071]
-#>     4     female × Mexican × 8th Grade  33 30.759 [28.895, 32.623]
-#>     5  male × Mexican × 9 - 11th Grade  34 30.206 [28.361, 32.051]
-#>     6     female × Other × High School   9 30.099 [27.462, 32.736]
-#>     7    female × Black × College Grad  30 30.044 [28.119, 31.969]
-#>     8    male × Mexican × College Grad  11 30.036 [27.503, 32.570]
-#>     9   female × Mexican × High School  20 30.007 [27.824, 32.190]
-#>    10      male × Hispanic × 8th Grade  10 29.929 [27.345, 32.513]
-#>   ...                              ... ...                     ...
-#>    41 female × Hispanic × Some College  26 27.762 [25.745, 29.779]
-#>    42       female × Other × 8th Grade  12 27.741 [25.255, 30.227]
-#>    43  female × Mexican × Some College  25 27.739 [25.697, 29.781]
-#>    44  female × Other × 9 - 11th Grade   7 27.610 [24.855, 30.365]
-#>    45         male × Other × 8th Grade  11 27.304 [24.771, 29.838]
-#>    46    female × White × College Grad 335 27.073 [26.383, 27.763]
-#>    47    female × Other × Some College  37 26.795 [25.004, 28.585]
-#>    48    male × Other × 9 - 11th Grade  14 26.758 [24.359, 29.157]
-#>    49      male × Other × College Grad  44 26.669 [24.988, 28.351]
-#>    50    female × Other × College Grad  46 25.913 [24.259, 27.566]
+#> Strata ranked by predicted value (adjusted model):
+#>  Rank                         Stratum   N               Predicted
+#>     1    female × Black × High School  46 33.410 [31.863, 34.958]
+#>     2 female × Black × 9 - 11th Grade  29 31.496 [29.708, 33.284]
+#>     3   female × Black × Some College  76 31.449 [30.157, 32.741]
+#>     4  female × Mexican × High School  20 30.744 [28.773, 32.715]
+#>     5      male × Black × High School  44 30.716 [29.147, 32.286]
+#>     6    female × Mexican × 8th Grade  33 30.591 [28.844, 32.339]
+#>     7      female × Black × 8th Grade   1 30.382 [27.685, 33.080]
+#>     8   female × Black × College Grad  30 30.158 [28.389, 31.928]
+#>     9 male × Mexican × 9 - 11th Grade  34 30.025 [28.304, 31.746]
+#>    10      male × White × High School 201 29.869 [29.010, 30.728]
+#>   ...                             ... ...                     ...
+#>    41      male × Other × High School  14 27.336 [25.203, 29.470]
+#>    42     male × Other × Some College  28 27.139 [25.335, 28.944]
+#>    43   female × White × College Grad 335 27.102 [26.422, 27.783]
+#>    44      female × Other × 8th Grade  12 26.717 [24.465, 28.968]
+#>    45 female × Other × 9 - 11th Grade   7 26.584 [24.208, 28.960]
+#>    46   female × Other × Some College  37 26.278 [24.610, 27.946]
+#>    47        male × Other × 8th Grade  11 26.139 [23.867, 28.411]
+#>    48   male × Other × 9 - 11th Grade  14 25.942 [23.795, 28.089]
+#>    49     male × Other × College Grad  44 25.664 [24.084, 27.245]
+#>    50   female × Other × College Grad  46 25.316 [23.757, 26.875]
 #>               Stratum RE
-#>     4.367 [2.714, 6.020]
-#>     2.594 [1.241, 3.947]
-#>     2.174 [0.227, 4.121]
-#>    1.823 [-0.041, 3.687]
-#>    1.370 [-0.475, 3.215]
-#>    1.101 [-1.537, 3.738]
-#>    1.115 [-0.810, 3.040]
-#>    1.279 [-1.254, 3.813]
-#>    1.195 [-0.989, 3.378]
-#>    0.921 [-1.663, 3.505]
+#>     1.595 [0.178, 3.012]
+#>    0.587 [-1.002, 2.176]
+#>    0.974 [-0.241, 2.188]
+#>    0.084 [-1.626, 1.794]
+#>   -0.645 [-2.079, 0.789]
+#>    0.886 [-0.657, 2.429]
+#>   -0.171 [-2.265, 1.923]
+#>    0.358 [-1.219, 1.935]
+#>    0.720 [-0.812, 2.253]
+#>    0.119 [-0.718, 0.955]
 #>                      ...
-#>   -0.957 [-2.974, 1.060]
-#>   -1.231 [-3.717, 1.255]
-#>   -0.935 [-2.977, 1.107]
-#>   -1.240 [-3.995, 1.515]
-#>   -1.695 [-4.229, 0.839]
-#>  -1.820 [-2.510, -1.130]
-#>  -2.066 [-3.857, -0.275]
-#>   -2.125 [-4.524, 0.273]
-#>  -2.145 [-3.826, -0.464]
-#>  -2.865 [-4.518, -1.212]
+#>   -0.076 [-1.884, 1.731]
+#>    1.072 [-0.529, 2.673]
+#>  -0.997 [-1.666, -0.327]
+#>   -0.165 [-2.010, 1.679]
+#>   -0.307 [-2.253, 1.639]
+#>   -0.318 [-1.819, 1.183]
+#>   -0.339 [-2.202, 1.525]
+#>   -0.550 [-2.358, 1.257]
+#>    0.328 [-1.106, 1.763]
+#>   -0.416 [-1.833, 1.001]
 #>   (30 strata between ranks 11 and 40 not shown; see $strata)
-#>   Predicted intervals are conditional (random-effect) only; Stratum RE is the stratum BLUP.
+#>   Predicted intervals cover the fixed effects and the stratum effect together, given the variance estimates; Stratum RE is the adjusted model's stratum BLUP, the departure from the dimensions' additive effects.
 #> 
 #> Estimates are point values unless a [low, high] interval is shown. In the
 #> model results, the intercept interval is the Wald one summary() reports.
@@ -277,19 +277,19 @@ data behind the printed top/bottom rows):
 
 head(tab$strata)
 #>   rank stratum                           label  n predicted predicted_lower
-#> 1    1      26    female × Black × High School 46  33.27402        31.62075
-#> 2    2      29   female × Black × Some College 76  31.41301        30.05958
-#> 3    3      45 female × Black × 9 - 11th Grade 29  31.12401        29.17711
-#> 4    4       5    female × Mexican × 8th Grade 33  30.75902        28.89508
-#> 5    5      34 male × Mexican × 9 - 11th Grade 34  30.20626        28.36146
-#> 6    6      32    female × Other × High School  9  30.09881        27.46154
-#>   predicted_upper random_effect    re_lower re_upper
-#> 1        34.92729      4.366992  2.71372474 6.020259
-#> 2        32.76643      2.594013  1.24058985 3.947436
-#> 3        33.07091      2.174211  0.22730689 4.121115
-#> 4        32.62295      1.823058 -0.04088002 3.686996
-#> 5        32.05106      1.369987 -0.47481559 3.214789
-#> 6        32.73607      1.100737 -1.53652679 3.738002
+#> 1    1      26    female × Black × High School 46  33.41047        31.86287
+#> 2    2      45 female × Black × 9 - 11th Grade 29  31.49624        29.70839
+#> 3    3      29   female × Black × Some College 76  31.44928        30.15744
+#> 4    4      44  female × Mexican × High School 20  30.74425        28.77306
+#> 5    5      13      male × Black × High School 44  30.71642        29.14658
+#> 6    6       5    female × Mexican × 8th Grade 33  30.59145        28.84352
+#>   predicted_upper random_effect   re_lower  re_upper
+#> 1        34.95806     1.5952737  0.1782787 3.0122687
+#> 2        33.28408     0.5869676 -1.0020691 2.1760044
+#> 3        32.74112     0.9738620 -0.2405601 2.1882840
+#> 4        32.71544     0.0841855 -1.6257013 1.7940723
+#> 5        32.28626    -0.6448945 -2.0792762 0.7894871
+#> 6        32.33938     0.8862213 -0.6567481 2.4291906
 ```
 
 If you use **`gt`** or **`flextable`** for formatted tables, the same

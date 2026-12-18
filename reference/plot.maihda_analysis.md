@@ -1,17 +1,23 @@
 # Plot a MAIHDA Analysis
 
 Dispatches each `type` to the model it is valid on. The VPC and
-shrinkage views (`"vpc"`, `"obs_vs_shrunken"`, `"predicted"`) use the
-**null** model by default; for `type = "vpc"` the `model` argument
-selects the null model, the adjusted model, or `"both"` – one combined
-plot that shows the null-to-adjusted change with the PCV annotated. The
-additive-vs-intersectional views (`"effect_decomp"`,
-`"prediction_deviation"`) use the **adjusted** model, whose fixed
-effects carry the dimensions' additive part so the stratum random effect
-is the pure interaction; with fewer than two dimensions (no adjusted
-model) they fall back to the null model. Group types (`"group_vpc"`,
-`"group_components"`, `"group_between_variance"`, `"group_pcv"`,
-`"group_additive_share"`) use the group comparison when
+shrinkage views (`"vpc"`, `"obs_vs_shrunken"`) use the **null** model;
+for `type = "vpc"` the `model` argument selects the null model, the
+adjusted model, or `"both"` – one combined plot that shows the
+null-to-adjusted change with the PCV annotated. The stratum-prediction
+views (`"predicted"`, `"upset"`) use the **adjusted** model: both models
+estimate the same stratum means, but the adjusted model draws a small
+stratum toward the value its dimensions' main effects imply rather than
+toward the overall mean, which is the more accurate estimate when most
+of the between-stratum variation is additive. `model = "null"` draws
+them from the null model; a “Null model” / “Adjusted model” subtitle
+says which model drew them. The additive-vs-intersectional views
+(`"effect_decomp"`, `"prediction_deviation"`) use the **adjusted**
+model, whose fixed effects carry the dimensions' additive part so the
+stratum random effect is the pure interaction; with fewer than two
+dimensions (no adjusted model) they fall back to the null model. Group
+types (`"group_vpc"`, `"group_components"`, `"group_between_variance"`,
+`"group_pcv"`, `"group_additive_share"`) use the group comparison when
 [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) was called
 with a `group`.
 
@@ -28,7 +34,7 @@ plot(
   rope = NULL,
   select = c("order", "deviation"),
   order_by = c("predicted_desc", "stratum", "predicted_asc", "deviation", "size"),
-  model = c("null", "adjusted", "both"),
+  model = NULL,
   ...
 )
 ```
@@ -118,20 +124,26 @@ plot(
 
 - model:
 
-  For `type = "vpc"`, which model's variance partition to show: `"null"`
-  (default) the total between-stratum heterogeneity, `"adjusted"` the
-  between-stratum heterogeneity remaining after the dimensions' additive
-  main effects (closer to the pure intersectional component), or
-  `"both"` – a **single** plot placing the two partitions together and
-  annotating the PCV, so the null-to-adjusted change is visible in one
-  figure. The null and adjusted single views are labelled with a
-  `"Null model"` / `"Adjusted model"` subtitle. For a **longitudinal**
-  analysis the VPC view is the time-varying VPC trajectory, and `"both"`
-  overlays the null and adjusted curves. A `"crossed-dimensions"`
-  analysis fits a single model (no null/adjusted pair), so only `"null"`
-  is valid there; `"adjusted"`/`"both"` error. `model` applies to the
-  VPC view only – combining a non-default `model` with another `type` is
-  an error.
+  Which model a view is drawn from. For `type = "predicted"` and
+  `type = "upset"`: `"adjusted"` (the default for these views) or
+  `"null"`; `"both"` is an error there, and so is `"adjusted"` for an
+  analysis with a single model (`"crossed-dimensions"`), whose views use
+  that model. With `type = "all"`, `model = "null"` draws the predicted
+  panel from the null model. For `type = "vpc"`, which model's variance
+  partition to show: `"null"` (the default for this view) the total
+  between-stratum heterogeneity, `"adjusted"` the between-stratum
+  heterogeneity remaining after the dimensions' additive main effects
+  (closer to the pure intersectional component), or `"both"` – a
+  **single** plot placing the two partitions together and annotating the
+  PCV, so the null-to-adjusted change is visible in one figure. The null
+  and adjusted single views are labelled with a `"Null model"` /
+  `"Adjusted model"` subtitle. For a **longitudinal** analysis the VPC
+  view is the time-varying VPC trajectory, and `"both"` overlays the
+  null and adjusted curves. A `"crossed-dimensions"` analysis fits a
+  single model (no null/adjusted pair), so only `"null"` is valid there;
+  `"adjusted"`/`"both"` error. `model` applies to the VPC and
+  stratum-prediction views only – `"adjusted"` or `"both"` with another
+  `type` is an error.
 
 - ...:
 

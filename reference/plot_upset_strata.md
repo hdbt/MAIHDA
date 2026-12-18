@@ -5,9 +5,9 @@ replaces the long intersectional axis labels with an UpSet-style
 category matrix. Three panels share one column order: a top bar of
 intersection (stratum) sizes, a middle matrix encoding each stratum's
 category on every dimension, and a bottom panel of predicted values with
-conditional intervals. Columns are ordered by intersection size (largest
-first) by default, or by any other `order_by` rule – `"predicted_desc"`
-turns the view into the ranked caterpillar of
+95% intervals. Columns are ordered by intersection size (largest first)
+by default, or by any other `order_by` rule – `"predicted_desc"` turns
+the view into the ranked caterpillar of
 [`plot_predicted_strata()`](https://hdbt.github.io/MAIHDA/reference/plot_predicted_strata.md)
 drawn against the category matrix instead of long text labels. Binary
 0/1 (or logical) dimensions collapse to a single present/absent row;

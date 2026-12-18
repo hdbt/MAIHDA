@@ -1,6 +1,31 @@
 # Changelog
 
+## MAIHDA (development version)
+
+### API changes
+
+- [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on a
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  analysis draws `type = "predicted"` and `type = "upset"` from the
+  adjusted model, with a “Null model” / “Adjusted model” subtitle, and
+  [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  ranks strata by it (`which = "adjusted"` is the default), so its
+  `random_effect`, `re_lower` and `re_upper` columns (“Stratum RE”) are
+  the adjusted model’s stratum effects; `model = "null"` and
+  `which = "null"` give the null model’s.
+- `plot(type = "predicted")`, `plot(type = "upset")` and
+  [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  show 95% intervals for the stratum’s predicted value on lme4 and brms
+  fits, with the fixed effects’ and the stratum effect’s uncertainty
+  together (and the dimension effects’ on a crossed-dimensions fit), in
+  place of the stratum effect’s own interval; WeMix, ordinal and
+  cumulative brms fits keep that interval. On lme4 the bars take the
+  variance estimates as known and run short of 95% where the stratum
+  variance is estimated near zero.
+
 ## MAIHDA 0.3.1
+
+CRAN release: 2026-11-19
 
 ### New features
 

@@ -31,11 +31,11 @@ We fit with
 than a bare
 [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
 because [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on the
-analysis routes each view to the model it is valid on: the VPC,
-predicted, and shrinkage views below read the **null** model (the total
-between-stratum inequality), while the effect-decomposition views read
-the **adjusted** model (whose fixed effects carry the additive part, so
-the stratum random effect is the pure interaction).
+analysis routes each view to the model it is valid on: the VPC and
+shrinkage views below read the **null** model (the total between-stratum
+inequality), while the predicted-value and effect-decomposition views
+read the **adjusted** model (whose fixed effects carry the additive
+part, so the stratum random effect is the pure interaction).
 [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on a single
 [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
 fit shows every view on that one model – with this formula that would be
@@ -70,8 +70,13 @@ plot(model, type = "predicted")
 
 **How to read it.** Each point is a stratum’s model-based prediction
 with a 95% interval, ordered so you can see which intersections sit
-above or below the average. The estimates are shrunken toward the
-overall mean. For a binomial model the axis is the predicted probability
+above or below the average. The predictions come from the adjusted
+model, so a small stratum is drawn toward the value its dimensions’ main
+effects imply rather than toward the overall mean (`model = "null"`
+shows the null model’s predictions, which are shrunken toward the
+overall mean). The interval is one for the predicted value itself: it
+carries the uncertainty of the main effects and of the stratum effect
+together. For a binomial model the axis is the predicted probability
 instead of the outcome mean.
 
 ## `obs_vs_shrunken` – shrinkage made visible
