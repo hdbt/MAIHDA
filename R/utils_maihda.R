@@ -5694,6 +5694,19 @@ maihda_brms_linpred_mean <- function(model, ...) {
   as.numeric(colMeans(draws))
 }
 
+# Draws (ndraws x rows) of a brms fit's linear predictor, for the joint bars of the
+# stratum predictions; NULL when brms returns no such matrix (a summary, a single
+# draw, or a categorical model's three-dimensional array), where the caller reads the
+# posterior mean with maihda_brms_linpred_mean() instead.
+maihda_brms_linpred_draws <- function(model, newdata, re_formula) {
+  draws <- brms::posterior_linpred(model, newdata = newdata, re_formula = re_formula)
+  if (!is.matrix(draws) || !is.numeric(draws) || nrow(draws) < 2L ||
+      ncol(draws) != nrow(newdata) || "Estimate" %in% colnames(draws)) {
+    return(NULL)
+  }
+  draws
+}
+
 # brms counterpart of maihda_count_marginal_mu_lme4(): lambda_i =
 # exp(eta_i + v_i/2) with eta the posterior-mean fixed-part linear predictor
 # and v_i built from the posterior-mean covariance blocks -- point-estimate
@@ -6623,6 +6636,189 @@ maihda_weighted_stratum_aggregate <- function(pred_df, cols) {
   out
 }
 
+# Stratum-by-row weights of the per-stratum prediction: column j holds each row's
+# share of stratum j's weighted mean, the weights maihda_weighted_stratum_aggregate()
+# applies. Rows with a non-finite value or weight carry no share. Returns the sparse
+# n x G matrix `A` and the stratum names `groups` in the aggregate's order.
+maihda_stratum_mean_weights <- function(key, weight, ok) {
+  groups <- sort(unique(key))
+  g <- match(key, groups)
+  use <- ok & is.finite(weight) & !is.na(g)
+  w_sum <- as.numeric(tapply(weight[use], factor(g[use], levels = seq_along(groups)), sum))
+  share <- weight[use] / w_sum[g[use]]
+  keep <- is.finite(share)
+  list(groups = groups,
+       A = Matrix::sparseMatrix(i = which(use)[keep], j = g[use][keep], x = share[keep],
+                                dims = c(length(key), length(groups))))
+}
+
+# 95% bars of the per-stratum predictions of an lme4 fit, from the joint covariance of
+# the random and fixed effects (maihda_lme4_combination_var()). The predicted value of a
+# stratum is the weighted mean over its rows of g^-1(eta_i), eta_i the fixed part plus
+# the stratum intercept effect (plus the dimension effects of a crossed-dimensions fit);
+# its derivative in (b, beta) keeps exactly those random effects, so a contextual effect
+# or any other term the prediction leaves out adds nothing to the bar. The interval is a
+# delta-method one on the identity, logit (binomial) or log (log link) scale, with the
+# variance parameters taken as known. `eta` is that linear predictor per fitted row.
+# Returns a data frame with `stratum`, `centre`, `lower`, `upper`, or NULL when the
+# design is not the fitted rows'.
+maihda_lme4_stratum_joint_interval <- function(object, eta, key, weight,
+                                               scale = c("response", "link")) {
+  scale <- match.arg(scale)
+  model <- object$model
+  if (!inherits(model, "merMod")) {
+    return(NULL)
+  }
+  X <- lme4::getME(model, "X")
+  Z <- lme4::getME(model, "Z")
+  n <- length(eta)
+  if (nrow(X) != n || nrow(Z) != n || length(key) != n || length(weight) != n) {
+    return(NULL)
+  }
+  cc <- object$cc_info
+  group <- if (!is.null(cc)) cc$interaction_group else "stratum"
+  dims <- if (!is.null(cc)) gsub("`", "", unname(cc$dim_groups), fixed = TRUE) else character()
+  cnms <- lme4::getME(model, "cnms")
+  Gp <- lme4::getME(model, "Gp")
+  term_group <- gsub("`", "", names(cnms), fixed = TRUE)
+  keep <- numeric(ncol(Z))
+  for (t in seq_along(cnms)) {
+    cols <- seq.int(Gp[t] + 1L, Gp[t + 1L])
+    if (term_group[t] %in% dims) {
+      keep[cols] <- 1
+    } else if (identical(term_group[t], group)) {
+      # The prediction adds the stratum intercept effect alone, so a stratum term
+      # that also carries slopes is not described by this derivative.
+      if (!identical(cnms[[t]], "(Intercept)")) {
+        return(NULL)
+      }
+      keep[cols] <- 1
+    }
+  }
+  if (!group %in% term_group) {
+    return(NULL)
+  }
+
+  fam <- maihda_family(model)
+  on_response <- identical(scale, "response")
+  if (on_response && !is.function(fam$mu.eta)) {
+    return(NULL)
+  }
+  value <- if (on_response) maihda_linkinv(fam)(eta) else eta
+  slope <- if (on_response) fam$mu.eta(eta) else rep(1, n)
+  interval_scale <- if (!on_response || identical(fam$link, "identity")) {
+    "identity"
+  } else if (identical(fam$family, "binomial")) {
+    "logit"
+  } else if (identical(fam$link, "log")) {
+    "log"
+  } else {
+    "identity"
+  }
+
+  ok <- is.finite(eta) & is.finite(value) & is.finite(slope)
+  sm <- maihda_stratum_mean_weights(key, as.numeric(weight), ok)
+  centre <- as.numeric(Matrix::crossprod(sm$A, ifelse(ok, value, 0)))
+  AS <- Matrix::Diagonal(x = ifelse(ok, slope, 0)) %*% sm$A
+  v <- maihda_lme4_combination_var(
+    model, Matrix::Diagonal(x = keep) %*% Matrix::crossprod(Z, AS),
+    as.matrix(Matrix::crossprod(X, AS)))
+  ci <- maihda_delta_interval(centre, sqrt(v), interval_scale, 0.95)
+  empty <- Matrix::colSums(sm$A) <= 0
+  data.frame(stratum = sm$groups,
+             centre = ifelse(empty, NA_real_, centre),
+             lower = ifelse(empty, NA_real_, ci$lower),
+             upper = ifelse(empty, NA_real_, ci$upper),
+             stringsAsFactors = FALSE)
+}
+
+# 95% bars of the per-stratum predictions of a brms fit, from the posterior draws: per
+# draw, the weighted stratum mean of g^-1(base_i + u_stratum(i)), with `base` the draws
+# of the linear predictor without the stratum effect (ndraws x rows) and `u` the draws of
+# the stratum intercept effect (ndraws x strata, columns named by stratum); the bar is
+# the 2.5% and 97.5% quantile of those means. Rows go through in blocks of `block`
+# columns (by default about two million values each), so the working copies stay small
+# beside `base`. A row with a non-finite value in any draw, or a non-finite weight, is
+# left out of its stratum's mean. Returns a data frame with `stratum`, `lower`, `upper`,
+# or NULL when the two sets of draws do not line up.
+maihda_brms_stratum_joint_interval <- function(base, u, key, weight, transform,
+                                               block = NULL) {
+  if (!is.matrix(base) || !is.matrix(u) || is.null(colnames(u)) ||
+      nrow(base) != nrow(u) || ncol(base) != length(key) || nrow(base) < 2L) {
+    return(NULL)
+  }
+  nd <- nrow(base)
+  n <- ncol(base)
+  if (is.null(block)) {
+    block <- max(1L, floor(2e6 / nd))
+  }
+  idx <- match(key, colnames(u))
+  groups <- sort(unique(key))
+  g <- match(key, groups)
+  w <- as.numeric(weight)
+  sums <- matrix(0, nd, length(groups))
+  w_sum <- numeric(length(groups))
+  for (start in seq(1L, n, by = block)) {
+    cols <- start:min(n, start + block - 1L)
+    value <- transform(base[, cols, drop = FALSE] + u[, idx[cols], drop = FALSE])
+    dim(value) <- c(nd, length(cols))
+    ok <- !is.na(idx[cols]) & is.finite(w[cols]) & colSums(!is.finite(value)) == 0
+    if (!any(ok)) {
+      next
+    }
+    W <- Matrix::sparseMatrix(i = seq_len(sum(ok)), j = g[cols][ok], x = w[cols][ok],
+                              dims = c(sum(ok), length(groups)))
+    sums <- sums + as.matrix(value[, ok, drop = FALSE] %*% W)
+    w_sum <- w_sum + Matrix::colSums(W)
+  }
+  empty <- !(w_sum > 0)
+  means <- sweep(sums, 2, ifelse(empty, 1, w_sum), "/")
+  q <- apply(means, 2, stats::quantile, probs = c(0.025, 0.975), names = FALSE)
+  data.frame(stratum = groups,
+             lower = ifelse(empty, NA_real_, q[1, ]),
+             upper = ifelse(empty, NA_real_, q[2, ]),
+             stringsAsFactors = FALSE)
+}
+
+# Attach the joint bars to a per-stratum prediction table as `lower_joint` /
+# `upper_joint`, beside `lower_row` / `upper_row`, which stay the stratum effect's own
+# interval around the fixed part. NA where no joint bar is available, where the point
+# is not finite (the bar leaves out the rows that made it so), and where the bar's
+# centre is not the plotted point.
+maihda_attach_joint_interval <- function(agg, joint) {
+  agg$lower_joint <- NA_real_
+  agg$upper_joint <- NA_real_
+  if (is.null(joint)) {
+    return(agg)
+  }
+  idx <- match(as.character(agg$stratum), as.character(joint$stratum))
+  agg$lower_joint <- joint$lower[idx]
+  agg$upper_joint <- joint$upper[idx]
+  drop <- !is.finite(agg$predicted_row)
+  if ("centre" %in% names(joint)) {
+    off <- abs(joint$centre[idx] - agg$predicted_row) >
+      1e-8 * (1 + abs(agg$predicted_row))
+    drop <- drop | is.na(off) | off
+  }
+  agg$lower_joint[drop] <- NA_real_
+  agg$upper_joint[drop] <- NA_real_
+  agg
+}
+
+# The bars a stratum-prediction view or table shows: the joint bar where the engine
+# gives one, otherwise the stratum effect's interval around the fixed part.
+maihda_prediction_bounds <- function(pred) {
+  lower <- pred$lower_row
+  upper <- pred$upper_row
+  has <- rep(FALSE, length(lower))
+  if (all(c("lower_joint", "upper_joint") %in% names(pred))) {
+    has <- is.finite(pred$lower_joint) & is.finite(pred$upper_joint)
+    lower[has] <- pred$lower_joint[has]
+    upper[has] <- pred$upper_joint[has]
+  }
+  list(lower = lower, upper = upper, joint = has)
+}
+
 # Build a random-effects prediction formula (~ (lhs | g) + ...) that keeps ONLY
 # the grouping factors named in `groups`, for a re.form-/re_formula-scoped
 # predict(). Returns NA (predict with the fixed effects only) when no term
@@ -6911,7 +7107,10 @@ maihda_lme4_fixed_link <- function(model, newdata, offset = NULL,
   eta
 }
 
-maihda_stratum_predictions_lme4 <- function(object, summary_obj, scale = c("response", "link")) {
+# `joint = FALSE` leaves out the joint bars (lower_joint / upper_joint), for callers
+# that read only the points and the stratum effect's interval.
+maihda_stratum_predictions_lme4 <- function(object, summary_obj, scale = c("response", "link"),
+                                            joint = TRUE) {
   scale <- match.arg(scale)
   if (!is.null(object$longitudinal_info)) {
     # Backstop: a single per-stratum prediction adds only the random INTERCEPT and
@@ -6987,9 +7186,17 @@ maihda_stratum_predictions_lme4 <- function(object, summary_obj, scale = c("resp
   # proportionally more (consistent with the weighted VPC). Identical to the plain
   # unweighted means for an ordinary unweighted model. These are prior/precision (and
   # trial) weights, not a complex survey design (not survey-representative).
-  maihda_weighted_stratum_aggregate(
+  agg <- maihda_weighted_stratum_aggregate(
     pred_df, c("predicted_row", "lower_row", "upper_row", "fixed_row")
   )
+  if (!isTRUE(joint)) {
+    return(agg)
+  }
+  bars <- tryCatch(
+    maihda_lme4_stratum_joint_interval(
+      object, eta_base + stratum_est$random_effect[idx], key, prior_w, scale = scale),
+    error = function(e) NULL)
+  maihda_attach_joint_interval(agg, bars)
 }
 
 maihda_apply_autobin_info <- function(strata_data, autobin_info) {
@@ -7526,7 +7733,9 @@ maihda_prepare_prediction_data <- function(object, newdata, type = "individual",
   newdata
 }
 
-maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("response", "link")) {
+# `joint` as in maihda_stratum_predictions_lme4().
+maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("response", "link"),
+                                            joint = TRUE) {
   scale <- match.arg(scale)
   if (!is.null(object$longitudinal_info)) {
     # Backstop: as in the lme4 helper, the scalar per-stratum prediction drops the
@@ -7548,7 +7757,6 @@ maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("resp
   fam <- maihda_family(model)
   linkinv <- maihda_linkinv(fam)
   prior_w <- maihda_prediction_weights(object)
-  eta_fixed <- maihda_brms_linpred_mean(model, newdata = data, re_formula = NA)
 
   # A cumulative (ordinal) brms fit's response scale is the EXPECTED CATEGORY
   # SCORE sum_k k * P(Y = k) in [1, K], NOT the scalar inverse link (which would
@@ -7592,15 +7800,25 @@ maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("resp
   # which predicting all REs and subtracting only u_stratum would leave in the
   # baseline and leak into the ranked stratum prediction. Scope the baseline to the
   # dimension REs only (re_formula); the interaction RE is added per row below.
-  eta_base <- eta_fixed
+  re_base <- NA
   if (!is.null(object$cc_info)) {
     f <- model$formula
     if (inherits(f, "brmsformula") && inherits(f$formula, "formula")) {
       f <- f$formula
     }
-    re_form <- maihda_re_form_for_groups(f, unname(object$cc_info$dim_groups))
-    eta_base <- maihda_brms_linpred_mean(model, newdata = data,
-                                         re_formula = re_form)
+    re_base <- maihda_re_form_for_groups(f, unname(object$cc_info$dim_groups))
+  }
+  # The joint bars need the draws of that baseline, and their column means are the
+  # posterior-mean baseline of the points, so the draws are read once for both. A
+  # cumulative fit keeps the stratum effect's interval and reads only the mean.
+  base_draws <- if (isTRUE(joint) && !is_ordinal) {
+    tryCatch(maihda_brms_linpred_draws(model, newdata = data, re_formula = re_base),
+             error = function(e) NULL)
+  }
+  eta_base <- if (!is.null(base_draws)) {
+    as.numeric(colMeans(base_draws))
+  } else {
+    maihda_brms_linpred_mean(model, newdata = data, re_formula = re_base)
   }
 
   pred_df <- data.frame(
@@ -7619,9 +7837,24 @@ maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("resp
   # proportionally more (consistent with the weighted VPC). Identical to the plain
   # unweighted means for an ordinary unweighted model. These are prior/precision (and
   # trial) weights, not a complex survey design (not survey-representative).
-  maihda_weighted_stratum_aggregate(
+  agg <- maihda_weighted_stratum_aggregate(
     pred_df, c("predicted_row", "lower_row", "upper_row", "fixed_row")
   )
+  if (!isTRUE(joint)) {
+    return(agg)
+  }
+  # Joint bars from the draws of the same linear predictor and of the stratum effect.
+  # A cumulative fit's score is built from point thresholds, so it keeps the bars above
+  # (no draws were read for it).
+  bars <- if (is.null(base_draws)) NULL else tryCatch({
+    group <- if (!is.null(object$cc_info)) object$cc_info$interaction_group else "stratum"
+    u_all <- brms::ranef(model, summary = FALSE)[[group]]
+    effect <- match(TRUE, dimnames(u_all)[[3]] %in% c("Intercept", "(Intercept)"))
+    u <- matrix(u_all[, , effect], nrow = dim(u_all)[1],
+                dimnames = list(NULL, dimnames(u_all)[[2]]))
+    maihda_brms_stratum_joint_interval(base_draws, u, key, prior_w, transform_eta)
+  }, error = function(e) NULL)
+  maihda_attach_joint_interval(agg, bars)
 }
 
 maihda_add_strata_columns <- function(data, strata_info) {

@@ -123,7 +123,8 @@ plot(analysis, type = "vpc")
 ```
 
 ```{r maihda-plot-predicted, fig.height = 10}
-# Predicted stratum values with 95% CIs -- null model.
+# Predicted stratum values with 95% CIs -- adjusted model
+# (model = "null" draws them from the null model).
 # 50 strata (Gender x Race x Education), so the figure is tall to keep the
 # rotated stratum labels readable.
 plot(analysis, type = "predicted")

@@ -2,7 +2,7 @@
 #'
 #' Creates various plots for visualizing MAIHDA model results including
 #' variance partition coefficient comparisons, observed vs. shrunken estimates,
-#' and predicted subgroup values with conditional intervals.
+#' and predicted subgroup values with 95\% intervals.
 #'
 #' @param x A maihda_model object from \code{fit_maihda()}.
 #' @param type Character string specifying plot type:
@@ -13,20 +13,28 @@
 #'       covariate-adjusted model the distance from the diagonal reflects both
 #'       shrinkage \emph{and} covariate adjustment, not shrinkage alone; it is a
 #'       pure shrinkage view only for an intercept-only (null) model
-#'     \item "predicted": Predicted values for each stratum with
-#'       \strong{conditional} (random-effect) intervals: the stratum random
-#'       effect's own interval -- a Wald interval on the conditional SD of the
-#'       BLUP for the likelihood engines, the posterior interval of \eqn{u_j}
-#'       for brms -- shifted onto the outcome scale by the fixed-effect
-#'       prediction, which is held at its point estimate. They answer
-#'       \dQuote{does this stratum depart from the dashed across-strata
-#'       reference?}, which is what a caterpillar plot is read for; they are
-#'       \emph{not} intervals for the predicted value itself. Holding the fixed
-#'       effects at a point estimate stops the fixed-effect uncertainty carried
-#'       inside the random-effect interval from cancelling against the random
-#'       effect it is correlated with, so these intervals are \emph{wider} than
-#'       a full interval for the stratum's predicted outcome, markedly so when
-#'       there are few strata. By default the strata are ordered
+#'     \item "predicted": Predicted values for each stratum with 95\% intervals.
+#'       For an lme4 or brms fit the interval is one for the stratum's predicted
+#'       value itself: it carries the uncertainty of the fixed effects and of the
+#'       stratum effect together, with their correlation, and of the dimension
+#'       effects on a crossed-dimensions fit, whose prediction includes them -- for lme4 from the
+#'       joint covariance of the fixed and random effects by the delta method
+#'       (on the logit scale for a binomial model, the log scale under a log
+#'       link), for brms the 2.5\% and 97.5\% quantiles of the posterior draws of
+#'       the stratum's predicted value. The lme4 interval takes the estimated
+#'       variance components as known, so it runs narrow when the stratum
+#'       variance is poorly determined, most of all when it is estimated at or
+#'       near zero, as it often is on the adjusted model of a design with a small
+#'       interaction: the bar then leaves out the uncertainty about the
+#'       interaction, and covers the stratum's value less often than 95\%. For
+#'       a WeMix or ordinal (\code{clmm}) fit, and for a cumulative brms fit,
+#'       the interval is the stratum effect's own, around
+#'       the fixed-effect prediction held at its point estimate. As an interval
+#'       for the predicted value it runs narrow on WeMix and \code{clmm} fits,
+#'       whose stratum-effect interval leaves the fixed effects' uncertainty out,
+#'       and wide on a cumulative brms fit, whose posterior interval of the
+#'       stratum effect carries the part of the fixed effects' uncertainty that
+#'       cancels in their sum. By default the strata are ordered
 #'       highest-to-lowest predicted value (a ranked caterpillar plot); see
 #'       \code{order_by} to change or disable the ordering
 #'     \item "upset": UpSet-style alternative to \code{"predicted"} -- an
@@ -892,9 +900,11 @@ plot_obs_vs_shrunken <- function(object, summary_obj, highlight = NULL, only_fla
   stratum_est <- summary_obj$stratum_estimates
   if (!is.null(stratum_est)) {
     pred_data <- if (object$engine == "lme4") {
-      maihda_stratum_predictions_lme4(object, summary_obj, scale = "response")
+      maihda_stratum_predictions_lme4(object, summary_obj, scale = "response",
+                                      joint = FALSE)
     } else if (object$engine == "brms") {
-      maihda_stratum_predictions_brms(object, summary_obj, scale = "response")
+      maihda_stratum_predictions_brms(object, summary_obj, scale = "response",
+                                      joint = FALSE)
     } else if (object$engine == "wemix") {
       maihda_stratum_predictions_wemix(object, summary_obj, scale = "response")
     } else if (object$engine == "ordinal") {
@@ -1156,7 +1166,7 @@ plot_predicted_strata <- function(object, summary_obj, n_strata, scale = c("resp
     highlight = highlight, only_flagged = only_flagged, select = select)
   if (isTRUE(prep$no_flagged)) {
     return(maihda_no_flagged_plot(
-      "Predicted Subgroup Values with Conditional 95% Intervals", prep$screen_label,
+      "Predicted Subgroup Values with 95% Intervals", prep$screen_label,
       highlight))
   }
   stratum_est <- prep$stratum_est
@@ -1204,7 +1214,7 @@ plot_predicted_strata <- function(object, summary_obj, n_strata, scale = c("resp
     pt_layers +
     geom_hline(yintercept = fixed_reference, linetype = "dashed", color = "red", alpha = 0.7) +
     labs(
-      title = "Predicted Subgroup Values with Conditional 95% Intervals",
+      title = "Predicted Subgroup Values with 95% Intervals",
       x = "Stratum",
       y = "Predicted Value",
       caption = caption_txt
@@ -1227,24 +1237,35 @@ plot_predicted_strata <- function(object, summary_obj, n_strata, scale = c("resp
 
 # Shared data preparation for the two stratum-prediction views: the text
 # `predicted` plot and the `upset` composite. Computes each stratum's predicted
-# value + conditional interval, the across-strata reference (the dashed line),
+# value + 95% interval, the across-strata reference (the dashed line),
 # the flag/highlight membership, and applies the only_flagged filter / n_strata
 # cap / `select` rule -- everything both views need before they diverge on
 # layout. Returns a list with `stratum_est` (the kept strata, carrying
 # predicted/lower/upper/n/.maihda_flag/display_label), `fixed_reference`,
 # `caption_txt`, `screen_label`, and `no_flagged` (TRUE when only_flagged found
-# nothing flagged, so the caller returns its own titled empty panel).
+# nothing flagged, so the caller returns its own titled empty panel). `joint = FALSE`
+# skips the joint bars, for a view that does not draw `lower` / `upper`.
 maihda_prepare_predicted_strata <- function(object, summary_obj, n_strata,
                                             scale = c("response", "link"),
                                             highlight = NULL, only_flagged = FALSE,
-                                            select = c("order", "deviation")) {
+                                            select = c("order", "deviation"),
+                                            joint = TRUE) {
   scale <- match.arg(scale)
   select <- match.arg(select)
 
+  # With only_flagged and nothing highlighted the caller draws its own titled empty
+  # panel, so no prediction is computed. A growth model goes on to the prediction
+  # functions, which refuse it.
+  summary_strata <- summary_obj$stratum_estimates$stratum
+  if (only_flagged && is.null(object$longitudinal_info) && length(summary_strata) > 0L &&
+      !any(as.character(summary_strata) %in% highlight)) {
+    return(list(no_flagged = TRUE, screen_label = maihda_highlight_screen_label(highlight)))
+  }
+
   pred_data <- if (object$engine == "lme4") {
-    maihda_stratum_predictions_lme4(object, summary_obj, scale = scale)
+    maihda_stratum_predictions_lme4(object, summary_obj, scale = scale, joint = joint)
   } else if (object$engine == "brms") {
-    maihda_stratum_predictions_brms(object, summary_obj, scale = scale)
+    maihda_stratum_predictions_brms(object, summary_obj, scale = scale, joint = joint)
   } else if (object$engine == "wemix") {
     maihda_stratum_predictions_wemix(object, summary_obj, scale = scale)
   } else if (object$engine == "ordinal") {
@@ -1267,8 +1288,9 @@ maihda_prepare_predicted_strata <- function(object, summary_obj, n_strata,
 
   pred_idx <- match(as.character(stratum_est$stratum), as.character(pred_data$stratum))
   stratum_est$predicted <- pred_data$predicted_row[pred_idx]
-  stratum_est$lower <- pred_data$lower_row[pred_idx]
-  stratum_est$upper <- pred_data$upper_row[pred_idx]
+  bounds <- maihda_prediction_bounds(pred_data)
+  stratum_est$lower <- bounds$lower[pred_idx]
+  stratum_est$upper <- bounds$upper[pred_idx]
   # Carry the stratum size through for the upset view's intersection-size bars;
   # the text view ignores it.
   stratum_est$n <- pred_data$n[pred_idx]
@@ -1387,7 +1409,7 @@ maihda_prepare_predicted_strata <- function(object, summary_obj, n_strata,
 #' replaces the long intersectional axis labels with an UpSet-style category
 #' matrix. Three panels share one column order: a top bar of intersection
 #' (stratum) sizes, a middle matrix encoding each stratum's category on every
-#' dimension, and a bottom panel of predicted values with conditional intervals.
+#' dimension, and a bottom panel of predicted values with 95\% intervals.
 #' Columns are ordered by intersection size (largest first) by default, or by any
 #' other \code{order_by} rule -- \code{"predicted_desc"} turns the view into the
 #' ranked caterpillar of \code{plot_predicted_strata()} drawn against the category
@@ -1436,9 +1458,12 @@ plot_upset_strata <- function(object, summary_obj, n_strata, scale = c("response
          call. = FALSE)
   }
 
+  # The interaction panel draws the stratum effect's own interval, so the joint bars
+  # of the predicted values are not computed for it.
   prep <- maihda_prepare_predicted_strata(
     object, summary_obj, n_strata, scale = scale,
-    highlight = highlight, only_flagged = only_flagged, select = select)
+    highlight = highlight, only_flagged = only_flagged, select = select,
+    joint = !is_interaction)
   if (isTRUE(prep$no_flagged)) {
     return(maihda_no_flagged_plot(plot_title, prep$screen_label, highlight))
   }

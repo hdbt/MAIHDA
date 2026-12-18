@@ -46,7 +46,7 @@ run_brfss_precompute <- function(data_dir = file.path("data", "brfss-2024"),
     data = d, family = "binomial", interactions = "BH"))
 
   g  <- as.data.frame(generics::glance(fit))
-  tab <- maihda_table(fit)
+  tab <- maihda_table(fit, which = "null")
   mt <- tab$models
   mstat <- function(s, col) { v <- mt[mt$statistic == s, col]; if (length(v)) as.numeric(v[1]) else NA_real_ }
 
@@ -115,7 +115,7 @@ run_brfss_precompute <- function(data_dir = file.path("data", "brfss-2024"),
   save_fig(plot(fit, type = "vpc"), "brfss_vpc.png", h = 4.2)
   # UpSet-style alternative to the text "predicted" view: a category matrix replaces
   # the long intersectional axis labels (legible at 432 strata).
-  save_fig(plot(fit, type = "upset", n_strata = 20, select = "deviation",
+  save_fig(plot(fit, type = "upset", model = "null", n_strata = 20, select = "deviation",
                 highlight_interactions = TRUE, highlight_by = "rope", rope = 0.4),
            "brfss_upset.png", h = 8.5, w = 8)
   save_fig(plot(fit, type = "effect_decomp",

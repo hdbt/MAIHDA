@@ -153,8 +153,8 @@ test_that("plot(type = 'vpc') honours model = null / adjusted / both", {
                   c("Null model", "Adjusted model"))
   expect_match(p_both$labels$subtitle, "PCV")
 
-  # `model` applies to the VPC view only.
-  expect_error(plot(a, type = "predicted", model = "adjusted"), "vpc")
+  # `model` applies to the VPC and stratum-prediction views only.
+  expect_error(plot(a, type = "obs_vs_shrunken", model = "adjusted"), "vpc")
 })
 
 test_that("plot(type = 'vpc', model = ) on a crossed-dimensions analysis", {

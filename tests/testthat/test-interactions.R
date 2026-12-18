@@ -270,7 +270,7 @@ test_that("a precomputed maihda_interactions object can drive the highlight", {
   p <- plot(a, type = "effect_decomp", highlight_interactions = mi)
   expect_s3_class(p, "ggplot")
 
-  # Works on the predicted view too (routed to the null model, flags reused).
+  # Works on the predicted view too (flags reused).
   p2 <- plot(a, type = "predicted", highlight_interactions = mi)
   expect_s3_class(p2, "ggplot")
 })

@@ -175,7 +175,7 @@ The null model gives a **VPC of `r fmt(pc$vpc)`** (about `r pct(pc$vpc)` of the 
 
 ## Which strata drive the pattern?
 
-`maihda_table()` ranks strata by their null-model predicted risk (the simple-intersectional stratum predictions; pass `which = "adjusted"` to rank by the adjusted model).
+`maihda_table(brfss_fit, which = "null")` ranks strata by their null-model predicted risk (the simple-intersectional stratum predictions; the default, `which = "adjusted"`, ranks by the adjusted model).
 
 ```{r ranked-strata-cached, echo = FALSE}
 ts <- pc$top_strata
@@ -221,7 +221,7 @@ knitr::include_graphics("figures/brfss_vpc.png")
 The next two views highlight strata by the **ROPE decision** rather than the zero-centred flag: `highlight_by = "rope"` marks the strata classified practically *relevant* at `rope = 0.4` -- here just the `r pc$rope_primary$relevant` strata whose interaction interval clears ±0.4. (Compare the FDR flag, which marks `r pc$n_flagged`.) The first is an **UpSet-style** view that swaps the unreadable intersectional axis labels for a category matrix -- a top bar of stratum sizes, a matrix of which level of each dimension defines the stratum, and the predicted values below, all sharing one column order.
 
 ```{r plot-code, eval = FALSE}
-plot(brfss_fit, type = "upset", n_strata = 20, select = "deviation",
+plot(brfss_fit, type = "upset", model = "null", n_strata = 20, select = "deviation",
      highlight_interactions = TRUE, highlight_by = "rope", rope = 0.4)
 plot(brfss_fit, type = "effect_decomp",
      highlight_interactions = TRUE, highlight_by = "rope", rope = 0.4)
