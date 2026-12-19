@@ -59,7 +59,9 @@ maihda_app_upload_accept <- if (maihda_app_has_haven) {
   ".csv"
 }
 
-ui <- page_navbar(
+# A function of the request: Shiny restores a bookmark URL's inputs only into a
+# UI built for each request (see ?enableBookmarking).
+ui <- function(request) page_navbar(
   id = "main_tabs",
   window_title = "MAIHDA Analysis Dashboard",
   title = tags$span(class = "maihda-brand", icon("layer-group"), "MAIHDA Dashboard"),
@@ -216,14 +218,33 @@ server <- function(input, output, session) {
   group_choices <- NULL
   covariate_choices <- NULL
 
+  # The pickers get their choices from the server, so the first fill below
+  # selects a bookmark URL's picker values: column names, as the Bookmark button
+  # writes them. restoreInput() gives NULL for a value the URL does not hold.
+  restored_value <- function(id) {
+    value <- restoreInput(id, NULL)
+    if (is.character(value) && is.null(dim(value))) value
+  }
+  restored_picks <- list(outcome = restored_value("outcome"),
+                         group_vars = restored_value("group_vars"),
+                         covariates = restored_value("covariates"))
+  if (all(vapply(restored_picks, is.null, logical(1)))) restored_picks <- NULL
+
   observe({
     req(reactive_data())
     cols <- names(reactive_data())
 
-    # Preserve selections if still valid
+    # Preserve selections if still valid; the first fill takes a bookmark URL's
+    # selections instead, under the same rules.
     curr_outcome <- isolate(input$outcome)
     curr_group <- isolate(input$group_vars)
     curr_covars <- isolate(input$covariates)
+    if (!is.null(restored_picks)) {
+      curr_outcome <- if (length(restored_picks$outcome) == 1) restored_picks$outcome
+      curr_group <- restored_picks$group_vars
+      curr_covars <- restored_picks$covariates
+      restored_picks <<- NULL
+    }
 
     # Dataset-aware defaults (fixes the NHANES dataset, whose columns are
     # capitalised); preserve the user's current selections when still valid.
