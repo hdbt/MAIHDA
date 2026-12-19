@@ -2,6 +2,7 @@
 
 ## API changes
 
+* Gaussian lme4 growth fits with quadratic or higher growth whose kept fit does not stand at an optimum of its criterion (singular or not) are refitted once more, from where `minqa::bobyqa()` ends when it minimises the criterion from lme4's default start with each random-effect block centred and scaled; a fit kept on a variance bound above the REML optimum now gives way to the optimum (`PCV_intercept` 0.968 in place of 1.000 on one simulated design). minqa joins Imports.
 * `plot()` on a `maihda()` analysis draws `type = "predicted"` and `type = "upset"` from the adjusted model, with a "Null model" / "Adjusted model" subtitle, and `maihda_table()` ranks strata by it (`which = "adjusted"` is the default), so its `random_effect`, `re_lower` and `re_upper` columns ("Stratum RE") are the adjusted model's stratum effects; `model = "null"` and `which = "null"` give the null model's.
 * `plot(type = "predicted")`, `plot(type = "upset")` and `maihda_table()` show 95% intervals for the stratum's predicted value on lme4 and brms fits, with the fixed effects' and the stratum effect's uncertainty together (and the dimension effects' on a crossed-dimensions fit), in place of the stratum effect's own interval; WeMix, ordinal and cumulative brms fits keep that interval. On lme4 the bars take the variance estimates as known and run short of 95% where the stratum variance is estimated near zero.
 

@@ -744,8 +744,8 @@ maihda_growth_restart_starts <- function(theta, cnms, id, scale = 0.5) {
 # the optimum does not have. lme4 checks no gradient on a singular fit
 # or on a model with ten or more covariance parameters (a quadratic model with a stratum
 # slope has twelve), so such a fit is mostly recorded as converged: all 132 misses with a
-# stratum slope, 25 of 33 without. fit_maihda() refits it from two more starts
-# (maihda_fit_lmer_growth()):
+# stratum slope, 25 of 33 without. fit_maihda() refits it from two more starts, and from a
+# third where the fit kept does not stand at an optimum (below; maihda_fit_lmer_growth()):
 #
 # - lmer's fit of the same model on time centred at the middle of its range, carried
 #   back to the model's own time (maihda_growth_centred_start()). Shifting time
@@ -763,6 +763,24 @@ maihda_growth_restart_starts <- function(theta, cnms, id, scale = 0.5) {
 # On the balanced design the two leave 0 of 672 quadratic fits and 2 of 78 cubic ones more
 # than 0.01 above the exact REML optimum (lmer's own fit: 132 and 35), at about twice the
 # time of lmer's own fit.
+#
+# Which of the two reaches the optimum can differ between machines with the same R and
+# package versions. Where the refit from the centred start does not, the refit from the
+# diagonal start can end on two bounds of the stratum block 0.015 above the optimum, at a
+# point that stands at no optimum (the criterion's Hessian is not positive definite there) and
+# that refits from starts near it do not leave. With the refit from the centred start left
+# out, 46 of 240 fits of 120 balanced designs (time units 0.2, 1 and 1.8, with a stratum
+# slope) ended more than 1e-3 above the exact optimum (15 more than 0.01, the largest 0.45),
+# 30 of them not singular. So the fit kept is refitted once more where it does not stand at an
+# optimum (maihda_lmer_at_optimum(), singular or not): minqa::bobyqa() minimises the criterion
+# from lme4's default start with each block's terms centred and scaled
+# (maihda_lmer_standardised_start()), the model is refitted from where that ends, and the
+# refit is kept when lower by more than 1e-4. On those designs it ran on 107 of the 240 fits
+# and left none more than 1e-3 above the optimum; with the refit from the centred start made
+# it ran on 11 and changed 6, by less than 7e-4 each. With lme4's own optimiser in place of
+# bobyqa the refit ended more than 1e-3 above the optimum in 9 of the 240 fits (up to 1.07),
+# with bobyqa in none. The check adds about 15 per cent to the median time of a quadratic fit
+# with a stratum slope.
 
 # Lower-triangular factor L, with a non-negative diagonal, of a symmetric positive
 # semi-definite matrix S = L L': lme4's form of a random-effect block. Where a pivot is
@@ -987,8 +1005,17 @@ maihda_lme4_calls_singular <- function(model) {
 # above the optimum found one, 0.049 above, in 364 data sets. FALSE for anything that is not
 # an lmer fit.
 maihda_lme4_singular_at_optimum <- function(model, tol = 1e-4) {
-  if (!inherits(model, "lmerMod") || !maihda_lme4_calls_singular(model) ||
-      maihda_lme4_optimizer_failed(model)) {
+  maihda_lme4_calls_singular(model) && maihda_lmer_at_optimum(model, tol)
+}
+
+# Whether the lmer fit `model` stands at an optimum of its criterion, singular or not: its
+# optimiser reported no failure (maihda_lme4_optimizer_failed()) and
+# maihda_lmer_stationary_distance() puts it within `tol` of a stationary point of the criterion
+# where the Hessian is positive definite (a distance below sqrt(tol)). lme4 runs no gradient
+# check on a model of ten or more variance parameters, a quadratic growth model with a stratum
+# slope among them. FALSE for anything that is not an lmer fit.
+maihda_lmer_at_optimum <- function(model, tol = 1e-4) {
+  if (!inherits(model, "lmerMod") || maihda_lme4_optimizer_failed(model)) {
     return(FALSE)
   }
   distance <- tryCatch(maihda_lmer_stationary_distance(model), error = function(e) NA_real_)
@@ -1111,8 +1138,12 @@ maihda_signal_conditions <- function(conditions) {
 # model whose time polynomial (in the model's time variable `time`) has degree 2 or more
 # from the start of maihda_growth_centred_start() and, when that refit and lmer's fit
 # differ by more than `differ` or there is no such refit, from the start of
-# maihda_growth_diagonal_start(). A restart that fails is passed over. `first`, a value /
-# conditions pair of maihda_eval_holding_conditions(), is taken as lmer's fit instead of
+# maihda_growth_diagonal_start(); and, when the fit so kept does not stand at an optimum of
+# its criterion (maihda_lmer_at_optimum()), from the start maihda_lmer_standardised_start()
+# returns with minqa::bobyqa() as its optimiser, that refit taking the kept fit's place only
+# when its criterion is lower by more than `tol`. A restart that fails is passed over.
+# `first`, a value / conditions pair of maihda_eval_holding_conditions(), is taken as lmer's
+# fit instead of
 # evaluating `fit_call` (a bootstrap draw's refit from the fitted model).
 maihda_fit_lmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, time = NULL,
                                    time_degree = 1L, differ = 0.01, first = NULL) {
@@ -1153,15 +1184,28 @@ maihda_fit_lmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, time = NUL
       fits[[length(fits) + 1L]] <- refit(start)
     }
   }
-  crit <- vapply(fits, criterion, numeric(1))
-  flagged <- vapply(fits, function(f) maihda_lme4_check_flagged(f$value), logical(1))
-  accepted <- vapply(fits, function(f) maihda_lme4_check_accepted(f$value), logical(1))
-  bounds <- lapply(fits, function(f) maihda_lme4_bounds_reached(f$value))
-  n_bounds <- vapply(bounds, function(b) if (is.null(b)) NA_integer_ else sum(b), integer(1))
-  choice <- maihda_pick_lowest(crit, tol)
-  at_optimum <- maihda_singular_fits_beside(fits, crit, bounds, choice, tol)
-  choice <- maihda_pick_singular(crit, n_bounds, at_optimum, choice, tol)
-  kept <- fits[[maihda_pick_accepted(crit, flagged, accepted, choice, tol)]]
+  pick <- function(fits) {
+    crit <- vapply(fits, criterion, numeric(1))
+    flagged <- vapply(fits, function(f) maihda_lme4_check_flagged(f$value), logical(1))
+    accepted <- vapply(fits, function(f) maihda_lme4_check_accepted(f$value), logical(1))
+    bounds <- lapply(fits, function(f) maihda_lme4_bounds_reached(f$value))
+    n_bounds <- vapply(bounds, function(b) if (is.null(b)) NA_integer_ else sum(b), integer(1))
+    choice <- maihda_pick_lowest(crit, tol)
+    at_optimum <- maihda_singular_fits_beside(fits, crit, bounds, choice, tol)
+    choice <- maihda_pick_singular(crit, n_bounds, at_optimum, choice, tol)
+    fits[[maihda_pick_accepted(crit, flagged, accepted, choice, tol)]]
+  }
+  kept <- pick(fits)
+  if (isTRUE(time_degree >= 2) && !maihda_lmer_at_optimum(kept$value, tol)) {
+    standardised <- tryCatch(maihda_lmer_standardised_start(kept$value, minqa::bobyqa),
+                             error = function(e) list())
+    for (start in standardised) {
+      further <- refit(start)
+      if (isTRUE(criterion(further) < criterion(kept) - tol)) {
+        kept <- further
+      }
+    }
+  }
   maihda_signal_conditions(kept$conditions)
   kept$value
 }
