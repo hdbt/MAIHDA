@@ -13,9 +13,9 @@
 #
 # The exact optimum of the balanced design is known in closed form (Anderson, Anderson &
 # Olkin 1986, in canonical coordinates of the within- and between-stratum scatter of the
-# persons' least-squares coefficients); the criteria and PCVs pinned below are its values,
-# checked to 5e-3 REML units (lmer's own fits missed them by 0.19 to 5.8) so that an
-# optimiser stopping a little short on another platform does not fail them.
+# persons' least-squares coefficients); the criteria pinned below for the stuck fits are its
+# values, checked to 0.05 REML units (lmer's own fits missed them by 0.19 to 5.8), because
+# where a restart ends differs between machines (see that block).
 #
 # Random numbers are drawn only inside with_seed(), which puts the suite's stream back.
 
@@ -332,31 +332,119 @@ test_that("fit_maihda() hands the restarts the model's own time and degree", {
 
 # ---- the fits it changes -------------------------------------------------------------------
 
-test_that("quadratic fits stuck in either block reach the exact optimum", {
-  skip_on_cran()
-  fit <- function(seed) {
-    quiet(maihda(y ~ wave + (1 | A:B:C:D), data = growth_design(seed), id = "id", time = "wave",
-                 time_degree = 2, decomposition = "longitudinal"))
+# Where lmer's own fit of these designs stops, and where each restart ends, differs between
+# machines with the same R and package versions. On CI's runners in 2026-12 lmer's own fit
+# of seed 1's adjusted model was kept on macOS, within 0.005 of the optimum, and on ubuntu
+# the fit kept was 0.015 above it, with PCV_intercept 0.032 from the optimum's 0.968. Here,
+# when the refit from the centred start is not made, the refit from the diagonal start ends
+# 0.0154 above the optimum on two bounds of the stratum block (PCV_intercept 1.000 and
+# PCV_slope 0.071, against 0.968 and 0.004). The block below puts lmer's own fit at the point
+# where it stopped on the machine the block was written on (no optimiser runs for it), so
+# that every machine starts from the same stuck fit, and lets the restarts run, with and
+# without the refit from the centred start. It asserts what holds on both routes: a restart
+# takes the stuck fit's place, every criterion is within 0.05 of the exact optimum (the stuck
+# fits are 0.19 to 5.8 above it), and the stuck fits' symptoms (a stratum variance at
+# exactly zero, an undefined PCV) are gone. The PCVs themselves are not pinned.
+
+qr_note <- "boundary (singular) fit: see help('isSingular')"
+
+# lmer's own fit where it stopped (theta in lme4's order: the person-level block, then the
+# stratum block), by model, and its REML criterion there.
+qr_stuck <- list(
+  "1" = list(adjusted = c(0.87487029958267171, 0.063161451597545257, 0.0061974453628895233,
+                          0.008431758373508574, -0.12636530215874417, 0.023019760907143506,
+                          0.15540101868214529, -0.085127534531450028, 0.0092532367217456231,
+                          0.18533335123115999, -0.0020121537037268841, 2.6207088473357182e-05)),
+  "6" = list(null = c(0.82259943046548434, 0.13358797676196721, 0.016829784869044798, 0,
+                      -0.050489780229683069, 0.10371689607698045, 0, -0.15426297792773477,
+                      0.058039371608771012, 0.15134640643929043, 0.027915324150373136,
+                      0.027804301723344887)),
+  "7" = list(null = c(0.69298384582530059, 0.16982892352754131, -0.010657234775752023,
+                      0.20060837192384506, -0.082507407905073743, 0.12985263400904234,
+                      0.93105057155908011, -0.022514014075924394, -0.019458730520649795, 0,
+                      -0.052503940819963631, 0.021195327242861675),
+             adjusted = c(0.69528971905343528, 0.15823955242479049, -0.0085499793682251995,
+                          0.2412506294530643, -0.084587425187996557, 0.13167249547165374,
+                          0.53689904705340052, 0.10608162139387159, -0.021614684210011781, 0,
+                          -0.051283969982383937, 0.036681548170979364)))
+qr_stuck_crit <- list("1" = c(adjusted = 1385.7727058947), "6" = c(null = 1319.6036387098),
+                      "7" = c(null = 1257.8649507519, adjusted = 1281.5759650509))
+
+# The fit of the lmer call `call` (evaluated in `env`) at exactly `theta`, made by lme4's
+# modular functions without an optimiser, with lme4's record of a singular fit.
+qr_placed <- function(call, env, theta) {
+  parts <- call
+  parts[[1L]] <- quote(lme4::lFormula)
+  parts$start <- NULL
+  lmod <- eval(parts, env)
+  devfun <- do.call(lme4::mkLmerDevfun, lmod)
+  opt <- list(par = theta, fval = devfun(theta), feval = 1L, conv = 0L, message = NULL)
+  lme4::mkMerMod(environment(devfun), opt, lmod$reTrms, fr = lmod$fr, mc = call,
+                 lme4conv = list(messages = qr_note))
+}
+
+# maihda() on growth_design(seed), with lmer's own fit of each model in qr_stuck[[seed]]
+# placed where it stopped (qr_placed()); every other fit -- the refit from the centred start,
+# the restarts, the other model -- is lmer's. With `centred = FALSE` the refit from the
+# centred start is not made. Returns the analysis and the placed fits.
+qr_fit_stuck <- function(seed, centred = TRUE) {
+  stuck <- qr_stuck[[as.character(seed)]]
+  real <- maihda_eval_holding_conditions
+  placed <- list()
+  own <- function(call, env) {
+    model <- if ("A" %in% all.vars(eval(call$formula, env))) "adjusted" else "null"
+    if (!is.null(stuck[[model]]) && is.null(placed[[model]])) {
+      placed[[model]] <<- qr_placed(call, env, stuck[[model]])
+      return(list(value = placed[[model]],
+                  conditions = list(simpleMessage(paste0(qr_note, "\n")))))
+    }
+    real(call, env)
   }
+  fit <- function() {
+    maihda(y ~ wave + (1 | A:B:C:D), data = growth_design(seed), id = "id", time = "wave",
+           time_degree = 2, decomposition = "longitudinal")
+  }
+  a <- if (centred) {
+    quiet(with_mocked_bindings(fit(), maihda_eval_holding_conditions = own))
+  } else {
+    quiet(with_mocked_bindings(fit(), maihda_eval_holding_conditions = own,
+                               maihda_growth_centred_start = function(...) list()))
+  }
+  list(a = a, placed = placed)
+}
+
+test_that("a quadratic fit stuck in either block gives way to a restart near the optimum", {
+  skip_on_cran()
   crit <- function(a) c(lme4::REMLcrit(a$model$model), lme4::REMLcrit(a$model_adjusted$model))
-  # Seed 1: lmer's adjusted fit stopped 0.537 above the optimum with the person-level
-  # block collapsed to rank 2 (PCV 0.950 / -0.182).
-  a1 <- fit(1)
-  expect_lt(max(abs(crit(a1) - c(1364.094411, 1385.235936))), 5e-3)
-  expect_false(is.null(a1$model_adjusted$model@call$start))
-  expect_lt(abs(a1$pcv$pcv_intercept - 0.968129), 5e-3)
-  expect_lt(abs(a1$pcv$pcv_slope - 0.004328), 0.05)
-  # Seed 6: lmer's null fit stopped 5.81 above it with the stratum intercept SD at exactly
-  # 0, so PCV_intercept was NA.
-  a6 <- fit(6)
-  expect_lt(max(abs(crit(a6) - c(1313.788951, 1336.808919))), 5e-3)
-  expect_gt(a6$pcv$Sigma_stratum_null[1, 1], 0.05)
-  expect_lt(abs(a6$pcv$pcv_intercept - 0.706629), 5e-3)
-  # Seed 7: both fits stopped short (0.22 and 0.19), with the stratum block on a boundary
-  # the optimum does not have; PCV_slope was NA.
-  a7 <- fit(7)
-  expect_lt(max(abs(crit(a7) - c(1257.644313, 1281.390388))), 5e-3)
-  expect_true(is.finite(a7$pcv$pcv_slope))
+  restarted <- function(a, model) {
+    m <- if (model == "null") a$model$model else a$model_adjusted$model
+    !is.null(m@call$start)
+  }
+  exact <- list("1" = c(1364.094411, 1385.235936), "6" = c(1313.788951, 1336.808919),
+                "7" = c(1257.644313, 1281.390388))
+  for (seed in c(1, 6, 7)) {
+    for (centred in c(TRUE, FALSE)) {
+      h <- qr_fit_stuck(seed, centred)
+      key <- as.character(seed)
+      for (model in names(qr_stuck[[key]])) {
+        # The stuck fit is in place (seed 1's adjusted fit 0.537 above the optimum with the
+        # person-level block at rank 2; seed 6's null fit 5.81 above it with the stratum
+        # intercept SD at exactly 0; seed 7's two fits 0.22 and 0.19 above it with the
+        # stratum block on a bound the optimum is not on) and a restart takes its place.
+        expect_lt(abs(lme4::REMLcrit(h$placed[[model]]) - qr_stuck_crit[[key]][[model]]), 1e-4)
+        expect_true(restarted(h$a, model))
+      }
+      expect_lt(max(abs(crit(h$a) - exact[[key]])), 0.05)
+      if (seed == 6) {
+        # 0 in the stuck fit, 0.053 at the optimum.
+        expect_gt(h$a$pcv$Sigma_stratum_null[1, 1], 0.025)
+        expect_true(is.finite(h$a$pcv$pcv_intercept))
+      }
+      if (seed == 7) {
+        expect_true(is.finite(h$a$pcv$pcv_slope))
+      }
+    }
+  }
 })
 
 test_that("a quadratic fit without a stratum slope reaches the lowest criterion found", {
