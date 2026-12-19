@@ -409,9 +409,15 @@ fit_maihda(
   correlation; with quadratic or higher growth one start is lmer's fit
   of the same model on time centred at the middle of its range, and,
   when that refit and lmer's fit differ by more than 0.01, another has
-  both covariance blocks diagonal. Pass `start` through `...` to fit
-  from your own starting values only; they are on the internal time when
-  `time` is scaled (see `time`).
+  both covariance blocks diagonal; when the fit so kept does not stand
+  at an optimum by the package's own measure, singular or not, the
+  criterion is minimised by
+  [`bobyqa`](https://rdrr.io/pkg/minqa/man/bobyqa.html) from lme4's
+  default start with each random-effect block's terms centred and
+  scaled, the model is refitted from where that ends, and the refit is
+  kept when its criterion is lower by more than 1e-4. Pass `start`
+  through `...` to fit from your own starting values only; they are on
+  the internal time when `time` is scaled (see `time`).
 
 - interactions:
 

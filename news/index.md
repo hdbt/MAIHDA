@@ -4,6 +4,14 @@
 
 ### API changes
 
+- Gaussian lme4 growth fits with quadratic or higher growth whose kept
+  fit does not stand at an optimum of its criterion (singular or not)
+  are refitted once more, from where
+  [`minqa::bobyqa()`](https://rdrr.io/pkg/minqa/man/bobyqa.html) ends
+  when it minimises the criterion from lme4’s default start with each
+  random-effect block centred and scaled; a fit kept on a variance bound
+  above the REML optimum now gives way to the optimum (`PCV_intercept`
+  0.968 in place of 1.000 on one simulated design). minqa joins Imports.
 - [`plot()`](https://rdrr.io/r/graphics/plot.default.html) on a
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
   analysis draws `type = "predicted"` and `type = "upset"` from the
