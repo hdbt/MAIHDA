@@ -8,6 +8,7 @@
 
 ## Bug fixes
 
+* The Shiny app refuses a fit whose outcome, grouping variables and covariates share a column, or that uses a data column named `stratum` as one of them, with an error naming the columns; an uploaded `stratum` column was replaced by the app's own stratum ids.
 * The Shiny app drops a selected covariate that is then chosen as the outcome or as a grouping variable, and a grouping variable then chosen as the outcome, and no longer offers them there; such a column was used in both roles (a stratum dimension among the covariates left the PCV unavailable).
 
 # MAIHDA 0.3.1

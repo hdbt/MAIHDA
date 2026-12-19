@@ -224,6 +224,62 @@ maihda_app_attach_vpc_ci <- function(summary_obj, vpc_ci, conf_level = 0.95) {
   summary_obj
 }
 
+# The outcome, the grouping variables and the covariates are separate roles, and
+# maihda_app_fit_models() writes the strata into a column named 'stratum'. A column
+# in two roles would be used in both (a grouping variable among the covariates
+# enters the null model as a fixed effect and takes its share of the between-stratum
+# variance; the outcome among the grouping variables makes strata of the outcome
+# itself), and a data column named 'stratum' in any role would be replaced by the
+# stratum ids. Returns the sentences of the refusal, character(0) when the roles
+# are clean.
+maihda_app_role_problems <- function(outcome_var, grouping_vars,
+                                     additional_covars = character()) {
+  quote_cols <- function(x) {
+    x <- paste0("'", x, "'")
+    if (length(x) <= 1) {
+      return(x)
+    }
+    paste(paste(x[-length(x)], collapse = ", "), "and", x[length(x)])
+  }
+
+  clashes <- character()
+  if (outcome_var %in% grouping_vars) {
+    clashes <- c(clashes, paste("the outcome", quote_cols(outcome_var),
+                                "is also a grouping variable"))
+  }
+  if (outcome_var %in% additional_covars) {
+    clashes <- c(clashes, paste("the outcome", quote_cols(outcome_var),
+                                "is also a covariate"))
+  }
+  in_both <- unique(grouping_vars[grouping_vars %in% additional_covars &
+                                    grouping_vars != outcome_var])
+  if (length(in_both) == 1) {
+    clashes <- c(clashes, paste(quote_cols(in_both),
+                                "is both a grouping variable and a covariate"))
+  } else if (length(in_both) > 1) {
+    clashes <- c(clashes, paste(quote_cols(in_both),
+                                "are both grouping variables and covariates"))
+  }
+
+  problems <- character()
+  if (length(clashes) > 0) {
+    problems <- paste0("Each column can take only one role: ",
+                       paste(clashes, collapse = "; "), ".")
+  }
+  stratum_roles <- c("the outcome", "a grouping variable", "a covariate")[c(
+    "stratum" %in% outcome_var,
+    "stratum" %in% grouping_vars,
+    "stratum" %in% additional_covars
+  )]
+  if (length(stratum_roles) > 0) {
+    problems <- c(problems, paste0(
+      "The strata are built in a column named 'stratum', so the data's own ",
+      "'stratum' column cannot be ", paste(stratum_roles, collapse = " or "),
+      "; rename it first."))
+  }
+  problems
+}
+
 maihda_app_fit_models <- function(dat, outcome_var, grouping_vars,
                                   additional_covars = character(),
                                   family = "gaussian", use_boot = FALSE,
@@ -246,6 +302,13 @@ maihda_app_fit_models <- function(dat, outcome_var, grouping_vars,
   missing_cols <- setdiff(all_required_cols, names(dat))
   if (length(missing_cols) > 0) {
     stop("Variables not found in data: ", paste(missing_cols, collapse = ", "), call. = FALSE)
+  }
+
+  # Refuse a column in two roles, or the data's own 'stratum' column in any role,
+  # before anything is built or fitted.
+  role_problems <- maihda_app_role_problems(outcome_var, grouping_vars, additional_covars)
+  if (length(role_problems) > 0) {
+    stop(paste(role_problems, collapse = " "), call. = FALSE)
   }
 
   complete_dat <- dat[stats::complete.cases(dat[, all_required_cols, drop = FALSE]), , drop = FALSE]
