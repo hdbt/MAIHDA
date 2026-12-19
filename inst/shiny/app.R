@@ -212,6 +212,10 @@ server <- function(input, output, session) {
     }
   })
 
+  # The grouping and covariate choices last sent to the browser.
+  group_choices <- NULL
+  covariate_choices <- NULL
+
   observe({
     req(reactive_data())
     cols <- names(reactive_data())
@@ -227,6 +231,10 @@ server <- function(input, output, session) {
     new_outcome <- if (!is.null(curr_outcome) && curr_outcome %in% cols) curr_outcome else spec$outcome
     new_group <- if (!is.null(curr_group) && all(curr_group %in% cols)) curr_group else spec$groups
 
+    # The outcome is not offered as a grouping variable
+    avail_groups <- setdiff(cols, new_outcome)
+    new_group <- intersect(new_group, avail_groups)
+
     # Calculate available covariates by excluding outcome and strata variables
     used_vars <- c(new_outcome, new_group)
     avail_covars <- setdiff(cols, used_vars)
@@ -234,10 +242,44 @@ server <- function(input, output, session) {
     # Filter current covariates that might have been pushed out
     new_covars <- intersect(curr_covars, avail_covars)
 
+    group_choices <<- avail_groups
+    covariate_choices <<- avail_covars
     updateSelectizeInput(session, "outcome", choices = cols, selected = new_outcome, server = TRUE)
-    updateSelectizeInput(session, "group_vars", choices = cols, selected = new_group, server = TRUE)
+    updateSelectizeInput(session, "group_vars", choices = avail_groups, selected = new_group, server = TRUE)
     updateSelectizeInput(session, "covariates", choices = avail_covars, selected = new_covars, server = TRUE)
   })
+
+  # The observer above sets the choices when the data change; the two below keep
+  # them in step with the selections: the outcome is not offered or kept as a
+  # grouping variable, and the outcome and the grouping variables are not offered
+  # or kept as covariates. While a server-side picker reloads its choices it
+  # reports an empty selection ("" or NULL), so both wait for an outcome, the
+  # covariate observer also for grouping variables, and each sends only when its
+  # choices change or a selected column is no longer offered (a send while a
+  # picker reloads would clear the selection the observer above kept).
+  observeEvent(list(input$outcome, input$group_vars), {
+    dat <- reactive_data()
+    req(dat, input$outcome)
+    avail_groups <- setdiff(names(dat), input$outcome)
+    keep <- input$group_vars %in% avail_groups
+    if (!identical(avail_groups, group_choices) || !all(keep)) {
+      group_choices <<- avail_groups
+      updateSelectizeInput(session, "group_vars", choices = avail_groups,
+                           selected = input$group_vars[keep], server = TRUE)
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(list(input$outcome, input$group_vars, input$covariates), {
+    dat <- reactive_data()
+    req(dat, input$outcome, input$group_vars)
+    avail_covars <- setdiff(names(dat), c(input$outcome, input$group_vars))
+    keep <- input$covariates %in% avail_covars
+    if (!identical(avail_covars, covariate_choices) || !all(keep)) {
+      covariate_choices <<- avail_covars
+      updateSelectizeInput(session, "covariates", choices = avail_covars,
+                           selected = input$covariates[keep], server = TRUE)
+    }
+  }, ignoreInit = TRUE)
 
   observe({
     # Grey out fit button if no grouping vars are selected
