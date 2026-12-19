@@ -38,6 +38,10 @@
   as the outcome, and no longer offers them there; such a column was
   used in both roles (a stratum dimension among the covariates left the
   PCV unavailable).
+- A URL from the Shiny app’s Bookmark button opens the app with the
+  settings it saved, the selected outcome, grouping variables and
+  covariates included where they are columns of the data; it opened with
+  every input at its default.
 
 ## MAIHDA 0.3.1
 
