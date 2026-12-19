@@ -73,12 +73,12 @@ bm19_query <- function(...) {
   paste0("?_inputs_&", paste(names(json), enc, sep = "=", collapse = "&"))
 }
 
-# Two URLs as the Bookmark button wrote them in a browser, from the module and
-# layout inputs on: PISA with outcome reading, grouping variables gender and
-# country, covariate escs; NHANES with outcome Education, grouping variables
-# Gender, Race, Age and Poverty, covariate BMI. Both with family binomial, the
-# crossed-dimensions decomposition, no auto-binning and 50 bootstrap samples with
-# seed 7.
+# Two bookmark URLs that also name the layout and module inputs, which a URL still
+# sets when it names them (the Bookmark button writes the setup only): PISA with
+# outcome reading, grouping variables gender and country, covariate escs; NHANES
+# with outcome Education, grouping variables Gender, Race, Age and Poverty,
+# covariate BMI. Both with family binomial, the crossed-dimensions decomposition,
+# no auto-binning and 50 bootstrap samples with seed 7.
 bm19_tail <- paste0("&family=%22binomial%22&decomposition=%22crossed-dimensions%22",
                     "&autobin=false&use_boot=true&n_boot=50&seed=7")
 bm19_head <- paste0("?_inputs_&dark_mode=%22light%22",
