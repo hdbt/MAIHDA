@@ -31,6 +31,14 @@
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
 
+### Bug fixes
+
+- The Shiny app drops a selected covariate that is then chosen as the
+  outcome or as a grouping variable, and a grouping variable then chosen
+  as the outcome, and no longer offers them there; such a column was
+  used in both roles (a stratum dimension among the covariates left the
+  PCV unavailable).
+
 ## MAIHDA 0.3.1
 
 CRAN release: 2026-11-19

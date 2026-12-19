@@ -60,6 +60,10 @@
 <li>
 <code>plot(type = "predicted")</code>, <code>plot(type = "upset")</code> and <code><a href="../reference/maihda_table.html">maihda_table()</a></code> show 95% intervals for the stratum’s predicted value on lme4 and brms fits, with the fixed effects’ and the stratum effect’s uncertainty together (and the dimension effects’ on a crossed-dimensions fit), in place of the stratum effect’s own interval; WeMix, ordinal and cumulative brms fits keep that interval. On lme4 the bars take the variance estimates as known and run short of 95% where the stratum variance is estimated near zero.</li>
 </ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<ul><li>The Shiny app drops a selected covariate that is then chosen as the outcome or as a grouping variable, and a grouping variable then chosen as the outcome, and no longer offers them there; such a column was used in both roles (a stratum dimension among the covariates left the PCV unavailable).</li>
+</ul></div>
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.1" id="maihda-031">MAIHDA 0.3.1<a class="anchor" aria-label="anchor" href="#maihda-031"></a></h2><p class="text-muted">CRAN release: 2026-11-19</p>
