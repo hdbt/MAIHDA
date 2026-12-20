@@ -56,6 +56,8 @@
 <h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
 <ul><li>
 <code><a href="../reference/stepwise_pcv.html">stepwise_pcv()</a></code> and <code><a href="../reference/pcv_importance.html">pcv_importance()</a></code> gain <code>covariates</code>: columns held as fixed effects in the null model and in every step, subset and bootstrap refit, so the attribution splits the PCV left after them and, with the covariates of a <code><a href="../reference/maihda.html">maihda()</a></code> formula, adds up to the PCV <code><a href="../reference/maihda.html">maihda()</a></code> reports (<a href="https://github.com/hdbt/MAIHDA/issues/80" class="external-link">#80</a>).</li>
+<li>
+<code><a href="../reference/maihda_contrasts.html">maihda_contrasts()</a></code> estimates differences, differences-in-differences and other linear combinations of the predicted stratum means <code><a href="../reference/maihda_table.html">maihda_table()</a></code> ranks, with Wald intervals from the joint uncertainty of the predictions, on Gaussian lme4 fits (<a href="https://github.com/hdbt/MAIHDA/issues/77" class="external-link">#77</a>).</li>
 </ul></div>
 <div class="section level3">
 <h3 id="api-changes-development-version">API changes<a class="anchor" aria-label="anchor" href="#api-changes-development-version"></a></h3>

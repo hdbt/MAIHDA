@@ -52,6 +52,7 @@
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_containment_df.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_context_summary_brms.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_context_summary_lme4.html</loc></url>
+<url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_contrasts.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_country_data.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_cross_classified_formula.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/maihda_cumulative.html</loc></url>
@@ -123,6 +124,7 @@
 <url><loc>https://hdbt.github.io/MAIHDA/reference/predict.maihda_model.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/predict_maihda.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/print.maihda_analysis.html</loc></url>
+<url><loc>https://hdbt.github.io/MAIHDA/reference/print.maihda_contrasts.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/print.maihda_describe.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/print.maihda_group_comparison.html</loc></url>
 <url><loc>https://hdbt.github.io/MAIHDA/reference/print.maihda_ic.html</loc></url>

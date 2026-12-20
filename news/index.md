@@ -14,6 +14,13 @@
   formula, adds up to the PCV
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
   reports ([\#80](https://github.com/hdbt/MAIHDA/issues/80)).
+- [`maihda_contrasts()`](https://hdbt.github.io/MAIHDA/reference/maihda_contrasts.md)
+  estimates differences, differences-in-differences and other linear
+  combinations of the predicted stratum means
+  [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  ranks, with Wald intervals from the joint uncertainty of the
+  predictions, on Gaussian lme4 fits
+  ([\#77](https://github.com/hdbt/MAIHDA/issues/77)).
 
 ### API changes
 

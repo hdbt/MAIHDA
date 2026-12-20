@@ -572,6 +572,8 @@ A BibTeX entry for LaTeX users is:
   a Complete MAIHDA Analysis
 - [`maihda_auc()`](https://hdbt.github.io/MAIHDA/reference/maihda_auc.md)
   : Area under the ROC curve (C-statistic), rank-based
+- [`maihda_contrasts()`](https://hdbt.github.io/MAIHDA/reference/maihda_contrasts.md)
+  : Contrasts of predicted stratum means
 - [`maihda_country_data`](https://hdbt.github.io/MAIHDA/reference/maihda_country_data.md)
   : Cross-National Educational Achievement Data for MAIHDA
 - [`maihda_cumulative()`](https://hdbt.github.io/MAIHDA/reference/maihda_cumulative.md)
@@ -636,6 +638,8 @@ A BibTeX entry for LaTeX users is:
   : Predict from MAIHDA Model
 - [`print(`*`<maihda_analysis>`*`)`](https://hdbt.github.io/MAIHDA/reference/print.maihda_analysis.md)
   : Print a MAIHDA Analysis
+- [`print(`*`<maihda_contrasts>`*`)`](https://hdbt.github.io/MAIHDA/reference/print.maihda_contrasts.md)
+  : Print contrasts of predicted stratum means
 - [`print(`*`<maihda_describe>`*`)`](https://hdbt.github.io/MAIHDA/reference/print.maihda_describe.md)
   : Print a MAIHDA sample description
 - [`print(`*`<maihda_group_comparison>`*`)`](https://hdbt.github.io/MAIHDA/reference/print.maihda_group_comparison.md)
