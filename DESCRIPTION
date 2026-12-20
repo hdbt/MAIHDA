@@ -44,6 +44,8 @@ Suggests:
     haven,
     shinyjs,
     shinycssloaders,
+    htmltools,
+    later,
     brms (>= 2.15.0),
     digest,
     WeMix (>= 4.0.0),
