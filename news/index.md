@@ -42,6 +42,10 @@
   settings it saved, the selected outcome, grouping variables and
   covariates included where they are columns of the data; it opened with
   every input at its default.
+- A URL from the Shiny app’s Bookmark button holds the dataset choice,
+  the variables and the model options only; it also held the state of
+  the tables and plots shown, every row index of the Data View table
+  included (over 26,000 characters on PISA).
 
 ## MAIHDA 0.3.1
 
