@@ -359,10 +359,12 @@ maihda_app_fit_models <- function(dat, outcome_var, grouping_vars,
   pcv <- maihda_app_calculate_pcv_safe(null_model, adjusted_model, use_boot, n_boot)
   vpc_ci <- maihda_app_bootstrap_vpc_cis(null_model, adjusted_model, use_boot, n_boot)
 
-  # Stepwise PCV: pass the raw grouping/covariate names. model_dat carries the
-  # strata auto-bin recipe (strata_autobin_info), so stepwise_pcv() reconstructs an
-  # auto-binned numeric dimension as the SAME tertile factor used by the adjusted
-  # model (.maihda_dim_*), keeping the sequential decomposition consistent with it.
+  # Stepwise PCV: the grouping dimensions are the steps and the selected covariates
+  # sit in every model, the null included, as in the PCV above -- so the last step's
+  # Total_PCV is that PCV. model_dat carries the strata auto-bin recipe
+  # (strata_autobin_info), so stepwise_pcv() reconstructs an auto-binned numeric
+  # dimension as the SAME tertile factor used by the adjusted model (.maihda_dim_*),
+  # keeping the sequential decomposition consistent with it.
   #
   # Like the point PCV above, the stepwise decomposition is undefined when the null
   # model's between-stratum variance sits at the zero boundary (a singular fit):
@@ -374,9 +376,10 @@ maihda_app_fit_models <- function(dat, outcome_var, grouping_vars,
     stepwise_pcv(
       model_dat,
       outcome = outcome_var,
-      vars = c(grouping_vars, additional_covars),
+      vars = grouping_vars,
       engine = engine,
-      family = family
+      family = family,
+      covariates = additional_covars
     ),
     error = function(e) NULL
   )
@@ -532,12 +535,19 @@ maihda_app_generate_code <- function(outcome_var, grouping_vars,
   }
 
   if (emit_stepwise) {
+    covariates_arg <- if (length(additional_covars) > 0) {
+      sprintf(", covariates = %s", as_char_vec(additional_covars))
+    } else {
+      ""
+    }
     lines <- c(lines,
       "",
-      "# 5. Stepwise PCV decomposition: adds each grouping dimension, then any covariates,",
-      "#    one at a time (an auto-binned dimension enters as its tertile factor).",
-      sprintf('stepwise_pcv(data, outcome = %s, vars = %s, family = "%s")',
-              quote_string(outcome_var), as_char_vec(fixed_terms), family)
+      "# 5. Stepwise PCV decomposition: adds each grouping dimension one at a time (an",
+      "#    auto-binned dimension enters as its tertile factor), holding any covariates",
+      "#    in every model, the null included.",
+      sprintf('stepwise_pcv(data, outcome = %s, vars = %s%s, family = "%s")',
+              quote_string(outcome_var), as_char_vec(grouping_vars), covariates_arg,
+              family)
     )
   }
 
