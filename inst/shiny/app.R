@@ -168,13 +168,19 @@ ui <- function(request) page_navbar(
 
 server <- function(input, output, session) {
 
-  # URL bookmarking captures the analysis *configuration* (built-in dataset +
-  # variable/family/seed selections), not the fitted results. Exclude the file
-  # upload (an uploaded file cannot be restored from a URL) and the action controls
-  # (so a restored bookmark never auto-triggers a fit). Module run-buttons are
-  # excluded inside their own modules.
-  setBookmarkExclude(c("upload", "fit_btn", "help", "show_code",
-                       "overview_start", "overview_help"))
+  # A bookmark URL holds the analysis setup: the dataset choice, the variables and
+  # the model options. Every other input stays out of it: the file upload (a file
+  # cannot be restored from a URL), the buttons (a restored bookmark never starts a
+  # fit), the theme, the open tab and panels, the plot and explorer settings, and
+  # the state that tables and plots report as inputs (a table's row indices would
+  # make the URL grow with the data). Inputs appear as outputs are drawn, so the
+  # exclusion follows the input names, ahead of Shiny's observer that writes the
+  # bookmark.
+  bookmark_inputs <- c("dataset", "outcome", "group_vars", "covariates", "autobin",
+                       "family", "decomposition", "use_boot", "n_boot", "seed")
+  observe({
+    setBookmarkExclude(setdiff(names(input), bookmark_inputs))
+  }, priority = 1)
 
   # Load data: built-in PISA / NHANES datasets, or an uploaded file
   reactive_data <- reactive({
