@@ -18,7 +18,8 @@ pcv_importance(
   bootstrap = FALSE,
   n_boot = 1000,
   conf_level = 0.95,
-  estimation = c("fitted", "ML")
+  estimation = c("fitted", "ML"),
+  covariates = NULL
 )
 }
 \arguments{
@@ -89,6 +90,17 @@ only}; the cost is \code{n_boot} times the number of subset models (up to
 attribution differences across subset models, \code{"fitted"} (default) or
 \code{"ML"}; see \code{\link{calculate_pcv}}. Affects Gaussian \code{lmer} fits
 only.}
+
+\item{covariates}{Optional character vector of columns held as fixed effects in the
+null model and in every subset and bootstrap refit, such as survey country and
+sector in a pooled analysis. They take no share: the contributions split the PCV
+beyond them, and with the stratum dimensions as \code{vars} and the covariates of
+a \code{\link{maihda}} formula here (and the same \code{context},
+\code{sampling_weights} and \code{estimation}), they sum to the PCV that
+\code{maihda()} reports (on brms, up to the Monte Carlo error of separate Stan
+runs). A covariate may not be one of \code{vars}, the outcome, a \code{context}
+column or one of the dimensions \code{\link{make_strata}} built the strata from.
+Default \code{NULL} (none).}
 }
 \value{
 An object of class \code{maihda_pcv_importance}: a list with
@@ -107,6 +119,7 @@ An object of class \code{maihda_pcv_importance}: a list with
   \item{conditional, complete_dominance}{\code{method = "dominance"} only:
     the conditional dominance matrix (variables x adjustment-set size) and
     the pairwise complete-dominance matrix.}
+  \item{covariates}{The covariates held in every model (\code{NULL} when none).}
   \item{method, approx, n_perm, n_fits, n_obs, engine, family, context,
     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
     interval_reliable, estimation, estimation_used, ml_variances}{Metadata;
@@ -165,6 +178,13 @@ Monte-Carlo approximation, for any \code{n_perm}) sum exactly to the
 full-model total PCV. This is the multilevel-PCV analogue of the LMG /
 Shorrocks-Shapley decomposition of \eqn{R^2} (Groemping 2006; Shorrocks 2013).
 
+\strong{Covariates held in every model.} With \code{covariates} \eqn{C}, the null
+model and every subset model hold them, so
+\eqn{v(S) = 1 - V(C \cup S) / V(C)}{v(S) = 1 - V(C + S) / V(C)}: the
+share of the between-stratum variance left after the covariates that \eqn{S}
+explains. The covariates never enter an entry order, and the bootstrap refits every
+subset model with them.
+
 \strong{Exact vs. Monte-Carlo cost.} The exact attribution fits
 \eqn{2^k - 1} non-empty subset models plus the null -- \eqn{2^k} fits in
 total, with every fit cached and reused across all marginal differences:
@@ -221,6 +241,11 @@ strata <- make_strata(maihda_sim_data, c("gender", "race"))
 imp <- pcv_importance(strata$data, "health_outcome", c("gender", "race", "age"))
 print(imp)
 plot(imp)
+
+# Age held in every model: the two dimensions split the PCV of
+# maihda(health_outcome ~ age + (1 | gender:race), ...)
+pcv_importance(strata$data, "health_outcome", c("gender", "race"),
+               covariates = "age")
 
 # Dominance analysis: adds conditional / complete dominance detail
 pcv_importance(strata$data, "health_outcome", c("gender", "race", "age"),

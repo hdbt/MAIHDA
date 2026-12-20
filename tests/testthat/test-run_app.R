@@ -81,7 +81,8 @@ test_that("Shiny app fit helper builds the model objects used by the dashboard",
   expect_s3_class(res$stepwise, "maihda_stepwise")
   expect_identical(row.names(res$null_model$data), row.names(res$model$data))
   expect_equal(res$model$strata_vars, c("gender", "race"))
-  expect_equal(nrow(res$stepwise), 4)
+  # age is held in every stepwise model, so the steps are the null and the two dimensions.
+  expect_equal(nrow(res$stepwise), 3)
 })
 
 test_that("maihda_app_fit_models degrades gracefully when baseline between-stratum variance is zero", {
@@ -367,8 +368,9 @@ test_that("Reproducible code export mirrors the fitted model specification", {
   expect_true(grepl('family = "gaussian"', code, fixed = TRUE))
   expect_true(grepl("set.seed(7)", code, fixed = TRUE))
   # The stepwise PCV must rerun under the same family as the dashboard fit (a
-  # Poisson/binomial app fit would otherwise reproduce as Gaussian).
-  expect_true(grepl('stepwise_pcv(data, outcome = "math", vars = c("gender", "ses", "escs"), family = "gaussian")',
+  # Poisson/binomial app fit would otherwise reproduce as Gaussian), holding the
+  # covariate in every model as the dashboard's panel does.
+  expect_true(grepl('stepwise_pcv(data, outcome = "math", vars = c("gender", "ses"), covariates = c("escs"), family = "gaussian")',
                     code, fixed = TRUE))
 })
 

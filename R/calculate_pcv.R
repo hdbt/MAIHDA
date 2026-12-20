@@ -1446,6 +1446,55 @@ maihda_stepwise_context_variance <- function(mod, context) {
   sum(v[present], na.rm = TRUE)
 }
 
+# The `covariates` of stepwise_pcv() and pcv_importance(): columns held as fixed effects
+# in the null model and in every step, subset and bootstrap refit, so the attribution
+# splits the PCV beyond them. The one refusal behind both entry points (the Shiny app
+# reaches it through stepwise_pcv()). NULL or an empty vector means no covariates and
+# returns NULL. A stratum dimension is refused: maihda() never holds one in its null
+# model, and an auto-binned dimension would enter as a raw number instead of the tertile
+# factor that defines the strata.
+maihda_validate_pcv_covariates <- function(covariates, vars, outcome, context,
+                                           strata_vars, fn) {
+  if (is.null(covariates) || (is.character(covariates) && length(covariates) == 0L)) {
+    return(NULL)
+  }
+  if (!is.character(covariates) || anyNA(covariates) || !all(nzchar(covariates))) {
+    stop(fn, "(): 'covariates' must be a character vector of column names.",
+         call. = FALSE)
+  }
+  if (anyDuplicated(covariates)) {
+    stop(fn, "(): 'covariates' contains duplicated names: ",
+         paste(unique(covariates[duplicated(covariates)]), collapse = ", "), ".",
+         call. = FALSE)
+  }
+  in_vars <- intersect(covariates, vars)
+  if (length(in_vars) > 0) {
+    stop(fn, "(): ", paste(in_vars, collapse = ", "), " is in both 'vars' and ",
+         "'covariates'. A variable is either attributed ('vars') or held in every ",
+         "model ('covariates').", call. = FALSE)
+  }
+  if (outcome %in% covariates) {
+    stop(fn, "(): the outcome ", outcome, " cannot be a covariate.", call. = FALSE)
+  }
+  if ("stratum" %in% covariates) {
+    stop(fn, "(): 'stratum' cannot be a covariate; it is the random-effect grouping.",
+         call. = FALSE)
+  }
+  in_context <- intersect(covariates, context)
+  if (length(in_context) > 0) {
+    stop(fn, "(): ", paste(in_context, collapse = ", "), " is a context column, a ",
+         "random intercept in every model, and cannot also be a covariate.",
+         call. = FALSE)
+  }
+  in_dims <- intersect(covariates, strata_vars)
+  if (length(in_dims) > 0) {
+    stop(fn, "(): ", paste(in_dims, collapse = ", "), " defines the strata and cannot ",
+         "be a covariate. List it in 'vars' to attribute its share of the PCV.",
+         call. = FALSE)
+  }
+  covariates
+}
+
 # Shared preamble for the model-series PCV attributions -- stepwise_pcv() and
 # pcv_importance() -- extracted verbatim from stepwise_pcv() so the two entry
 # points cannot drift on any of these semantics: input validation, the
@@ -1461,16 +1510,18 @@ maihda_stepwise_context_variance <- function(mod, context) {
 # with the calling function's name and `what` names the statistic in the
 # family auto-detection warnings ("the stepwise PCV" / "the PCV attribution").
 #
-# Returns list(data, model_terms, engine, family, context, sampling_weights):
-# the filtered/augmented analytic data, the model terms aligned with `vars`
-# (identical except that an auto-binned dimension is replaced by its
-# reconstructed .maihda_dim_* factor), and the resolved engine/family/
-# context/weights to forward to every fit_maihda() call.
+# Returns list(data, model_terms, engine, family, context, sampling_weights,
+# covariates): the filtered/augmented analytic data, the model terms aligned with
+# `vars` (identical except that an auto-binned dimension is replaced by its
+# reconstructed .maihda_dim_* factor), the resolved engine/family/context/weights to
+# forward to every fit_maihda() call, and the covariates every model holds (NULL for
+# none).
 maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
                                          context, sampling_weights,
                                          engine_missing, family_missing,
                                          fn = "stepwise_pcv",
-                                         what = "the stepwise PCV") {
+                                         what = "the stepwise PCV",
+                                         covariates = NULL) {
   if (!"stratum" %in% names(data)) {
     stop("Variable 'stratum' not found in data. Please run make_strata() first.")
   }
@@ -1480,6 +1531,8 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
   # normalise and confirm existence so the context columns can join the shared
   # complete-case filter below (and every fit then holds the (1 | context) effect).
   context <- maihda_validate_context(context, data)
+  covariates <- maihda_validate_pcv_covariates(covariates, vars, outcome, context,
+                                               attr(data, "strata_vars"), fn)
   # Sampling weights select the design-weighted engine, mirroring fit_maihda();
   # the weight column joins the complete-case filter below so all fits share one
   # analytic sample.
@@ -1495,7 +1548,8 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
            "engine = \"wemix\" or \"brms\".", call. = FALSE)
     }
   }
-  required_vars <- unique(c(outcome, "stratum", vars, context, sampling_weights))
+  required_vars <- unique(c(outcome, "stratum", vars, covariates, context,
+                            sampling_weights))
   missing_vars <- setdiff(required_vars, names(data))
   if (length(missing_vars) > 0) {
     stop("Variables not found in data: ", paste(missing_vars, collapse = ", "))
@@ -1602,7 +1656,17 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
   }
 
   list(data = data, model_terms = model_terms, engine = engine, family = family,
-       context = context, sampling_weights = sampling_weights)
+       context = context, sampling_weights = sampling_weights,
+       covariates = covariates)
+}
+
+# The subject of the degenerate-null stop: the null model holds the covariates, which
+# may be what absorbed the between-stratum variance.
+maihda_pcv_null_subject <- function(covariates) {
+  if (length(covariates) == 0L) {
+    return("the null model")
+  }
+  paste0("the null model (with the covariates ", paste(covariates, collapse = ", "), ")")
 }
 
 #' Stepwise Proportional Change in Variance (PCV)
@@ -1647,6 +1711,17 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
 #' @param estimation Variance-estimation basis for the between-stratum variances
 #'   compared across steps, \code{"fitted"} (default) or \code{"ML"}; see
 #'   \code{\link{calculate_pcv}}. Affects Gaussian \code{lmer} fits only.
+#' @param covariates Optional character vector of columns held as fixed effects in the
+#'   null model and in every step, such as survey country and sector in a pooled
+#'   analysis. They are never added as steps: \code{Step_PCV} and \code{Total_PCV} are
+#'   then changes in the between-stratum variance left after the covariates. With the
+#'   stratum dimensions as \code{vars} and the covariates of a \code{\link{maihda}}
+#'   formula here (and the same \code{context}, \code{sampling_weights} and
+#'   \code{estimation}), the last \code{Total_PCV} is the PCV that \code{maihda()}
+#'   reports (on brms, up to the Monte Carlo error of separate Stan runs). A covariate
+#'   may not be one of \code{vars}, the outcome, a \code{context} column or one of the
+#'   dimensions \code{\link{make_strata}} built the strata from. Default \code{NULL}
+#'   (none).
 #'
 #' @return A data.frame (class \code{maihda_stepwise}) showing the sequential
 #'   models, the between-stratum variance at each step, and both the step-specific
@@ -1684,10 +1759,16 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
 #'   \code{"undefined_step_pcv"} attribute and noted by \code{print()}. \code{Total_PCV}
 #'   is unaffected, since it divides by the null model's variance.
 #'
+#'   With \code{covariates}, every model holds them, step 0 included: its
+#'   \code{Added_Variable} reads \code{"None (covariates: ...)"} and, for a binary
+#'   outcome, its \code{AUC} is that of the covariates and the strata together. A
+#'   \code{"covariates"} attribute names them, and \code{print()} lists them.
+#'
 #' @details
-#' All models are fit on the complete cases for \code{outcome}, \code{stratum},
-#' and all variables in \code{vars} so that each sequential variance comparison
-#' uses the same analytic sample.
+#' All models are fit on the complete cases for \code{outcome}, \code{stratum}, all
+#' variables in \code{vars} and \code{covariates}, any \code{context} column and the
+#' \code{sampling_weights} column, so that each sequential variance comparison uses
+#' the same analytic sample.
 #'
 #' For a binary (or ordinal) outcome the sequential between-stratum variances
 #' live on the latent scale, whose level-1 variance is fixed by the link: a step
@@ -1724,6 +1805,11 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
 #' strata_result <- make_strata(maihda_sim_data, c("gender", "race"))
 #' stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race", "age"))
 #'
+#' # Age held in every model: the steps add the dimensions only, and the last
+#' # Total_PCV is the PCV of maihda(health_outcome ~ age + (1 | gender:race), ...)
+#' stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race"),
+#'              covariates = "age")
+#'
 #' # Contextual cross-classified stepwise PCV: strata crossed with a higher-level
 #' # context (country). Step_PCV / Total_PCV are then net of the country intercept,
 #' # and a Context_Variance column reports the between-country variance per step.
@@ -1734,14 +1820,14 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
 #' @export
 stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussian",
                          context = NULL, sampling_weights = NULL,
-                         estimation = c("fitted", "ML")) {
+                         estimation = c("fitted", "ML"), covariates = NULL) {
   estimation <- match.arg(estimation)
 
   setup <- maihda_pcv_attribution_setup(
     data, outcome, vars, engine = engine, family = family, context = context,
     sampling_weights = sampling_weights,
     engine_missing = missing(engine), family_missing = missing(family),
-    fn = "stepwise_pcv", what = "the stepwise PCV"
+    fn = "stepwise_pcv", what = "the stepwise PCV", covariates = covariates
   )
   data <- setup$data
   model_terms <- setup$model_terms
@@ -1749,6 +1835,9 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   family <- setup$family
   context <- setup$context
   sampling_weights <- setup$sampling_weights
+  # Held as fixed effects in the null model and every step, ahead of the steps' terms
+  # (the order maihda() writes its adjusted model in).
+  covariates <- setup$covariates
 
   results <- data.frame(
     Step = integer(length(vars) + 1),
@@ -1765,7 +1854,7 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   # (estimation = "ML" refits a REML lmer fit with ML; "fitted", the default, keeps
   # it -- see calculate_pcv()); a no-op for glmer/wemix/ordinal binary fits used for
   # the DA trajectory below.
-  null_fmla <- maihda_formula_with_stratum(outcome)
+  null_fmla <- maihda_formula_with_stratum(outcome, as.character(covariates))
   null_mod <- maihda_pcv_apply_estimation(
     fit_maihda(null_fmla, data, engine = engine,
                family = family, context = context,
@@ -1788,7 +1877,7 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   # up front with the same lme4 singularity guard calculate_pcv() applies to its
   # reference model, rather than tabulating a degenerate denominator.
   if (maihda_pcv_null_at_boundary(null_mod)) {
-    maihda_pcv_degenerate_null_stop("the null model")
+    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates))
   }
 
   # Discriminatory-accuracy trajectory (binary outcomes only): read the AUC and MOR
@@ -1834,7 +1923,11 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   results[1, ] <- list(
     Step = 0,
     Model = "Null Model",
-    Added_Variable = "None (Intercept only)",
+    Added_Variable = if (length(covariates) > 0) {
+      paste0("None (covariates: ", paste(covariates, collapse = ", "), ")")
+    } else {
+      "None (Intercept only)"
+    },
     Variance = null_var,
     Step_PCV = 0,
     Total_PCV = 0
@@ -1859,7 +1952,7 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   for (i in seq_along(vars)) {
     current_terms <- c(current_terms, model_terms[i])
 
-    fmla <- maihda_formula_with_stratum(outcome, current_terms)
+    fmla <- maihda_formula_with_stratum(outcome, c(covariates, current_terms))
     mod <- maihda_pcv_apply_estimation(
       fit_maihda(fmla, data, engine = engine,
                  family = family, context = context,
@@ -1952,6 +2045,8 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   attr(results, "ml_variances") <- ml_variances
   attr(results, "boundary_steps") <- boundary_steps
   attr(results, "undefined_step_pcv") <- undefined_step_pcv
+  # Set only when covariates are held, so a table without them carries no such attribute.
+  attr(results, "covariates") <- covariates
   class(results) <- c("maihda_stepwise", "data.frame")
   return(results)
 }
@@ -1964,6 +2059,13 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
 #' @export
 print.maihda_stepwise <- function(x, ...) {
   print(as.data.frame(x), row.names = FALSE, digits = 4)
+  covs <- attr(x, "covariates")
+  if (length(covs) > 0) {
+    cat(maihda_palette()$muted(sprintf(paste0(
+        "\nCovariates held in every model, the null included: %s.\n",
+        "Step_PCV / Total_PCV are changes in the between-stratum variance left after them.\n"),
+        paste(covs, collapse = ", "))))
+  }
   if (all(c("AUC", "Step_AUC", "Total_AUC") %in% names(x))) {
     cat(maihda_palette()$muted(paste0(
         "\nStep_PCV / Total_PCV are proportional changes in between-stratum variance;\n",

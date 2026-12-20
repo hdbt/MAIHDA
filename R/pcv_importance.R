@@ -7,7 +7,9 @@
 # where V0 is the null model's between-stratum variance and V(S) the
 # between-stratum variance after adding the variable subset S as fixed effects
 # -- i.e. v(S) is exactly the Total_PCV that stepwise_pcv() reports when its
-# path ends at S. Subsets are encoded as bitmasks over seq_along(vars)
+# path ends at S. Any `covariates` sit in the null model and in every subset
+# model, so V0 = V(covariates) and V(S) = V(covariates + S). Subsets are encoded
+# as bitmasks over seq_along(vars)
 # (bit i-1 set <=> vars[i] in S), each subset model is fit AT MOST ONCE and
 # cached, and the attribution methods are pure functions of the resulting
 # v-lookup -- which is what lets the parametric bootstrap re-run the identical
@@ -171,6 +173,16 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #'   attribution differences across subset models, \code{"fitted"} (default) or
 #'   \code{"ML"}; see \code{\link{calculate_pcv}}. Affects Gaussian \code{lmer} fits
 #'   only.
+#' @param covariates Optional character vector of columns held as fixed effects in the
+#'   null model and in every subset and bootstrap refit, such as survey country and
+#'   sector in a pooled analysis. They take no share: the contributions split the PCV
+#'   beyond them, and with the stratum dimensions as \code{vars} and the covariates of
+#'   a \code{\link{maihda}} formula here (and the same \code{context},
+#'   \code{sampling_weights} and \code{estimation}), they sum to the PCV that
+#'   \code{maihda()} reports (on brms, up to the Monte Carlo error of separate Stan
+#'   runs). A covariate may not be one of \code{vars}, the outcome, a \code{context}
+#'   column or one of the dimensions \code{\link{make_strata}} built the strata from.
+#'   Default \code{NULL} (none).
 #'
 #' @return An object of class \code{maihda_pcv_importance}: a list with
 #'   \item{importance}{Data frame with one row per variable (in the order of
@@ -188,6 +200,7 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #'   \item{conditional, complete_dominance}{\code{method = "dominance"} only:
 #'     the conditional dominance matrix (variables x adjustment-set size) and
 #'     the pairwise complete-dominance matrix.}
+#'   \item{covariates}{The covariates held in every model (\code{NULL} when none).}
 #'   \item{method, approx, n_perm, n_fits, n_obs, engine, family, context,
 #'     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
 #'     interval_reliable, estimation, estimation_used, ml_variances}{Metadata;
@@ -224,6 +237,13 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #' Monte-Carlo approximation, for any \code{n_perm}) sum exactly to the
 #' full-model total PCV. This is the multilevel-PCV analogue of the LMG /
 #' Shorrocks-Shapley decomposition of \eqn{R^2} (Groemping 2006; Shorrocks 2013).
+#'
+#' \strong{Covariates held in every model.} With \code{covariates} \eqn{C}, the null
+#' model and every subset model hold them, so
+#' \eqn{v(S) = 1 - V(C \cup S) / V(C)}{v(S) = 1 - V(C + S) / V(C)}: the
+#' share of the between-stratum variance left after the covariates that \eqn{S}
+#' explains. The covariates never enter an entry order, and the bootstrap refits every
+#' subset model with them.
 #'
 #' \strong{Exact vs. Monte-Carlo cost.} The exact attribution fits
 #' \eqn{2^k - 1} non-empty subset models plus the null -- \eqn{2^k} fits in
@@ -280,6 +300,11 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #' print(imp)
 #' plot(imp)
 #'
+#' # Age held in every model: the two dimensions split the PCV of
+#' # maihda(health_outcome ~ age + (1 | gender:race), ...)
+#' pcv_importance(strata$data, "health_outcome", c("gender", "race"),
+#'                covariates = "age")
+#'
 #' # Dominance analysis: adds conditional / complete dominance detail
 #' pcv_importance(strata$data, "health_outcome", c("gender", "race", "age"),
 #'                method = "dominance")
@@ -315,7 +340,7 @@ pcv_importance <- function(data, outcome, vars,
                            engine = "lme4", family = "gaussian",
                            context = NULL, sampling_weights = NULL,
                            bootstrap = FALSE, n_boot = 1000, conf_level = 0.95,
-                           estimation = c("fitted", "ML")) {
+                           estimation = c("fitted", "ML"), covariates = NULL) {
   method <- match.arg(method)
   approx_missing <- missing(approx)
   approx <- match.arg(approx)
@@ -353,7 +378,7 @@ pcv_importance <- function(data, outcome, vars,
     data, outcome, vars, engine = engine, family = family, context = context,
     sampling_weights = sampling_weights,
     engine_missing = missing(engine), family_missing = missing(family),
-    fn = "pcv_importance", what = "the PCV attribution"
+    fn = "pcv_importance", what = "the PCV attribution", covariates = covariates
   )
   data <- setup$data
   model_terms <- setup$model_terms
@@ -361,6 +386,9 @@ pcv_importance <- function(data, outcome, vars,
   family <- setup$family
   context <- setup$context
   sampling_weights <- setup$sampling_weights
+  # Held as fixed effects in the null model and every subset model, ahead of the
+  # subset's terms (the order maihda() writes its adjusted model in); never a player.
+  covariates <- setup$covariates
 
   # Resolve the attribution route. 'approx' only ever means anything for the
   # Shapley method: dominance needs every subset (its conditional/complete
@@ -447,7 +475,7 @@ pcv_importance <- function(data, outcome, vars,
     entry <- cache[[key]]
     if (!is.null(entry)) return(entry)
     terms_s <- model_terms[maihda_mask_bits(mask, k)]
-    fmla <- maihda_formula_with_stratum(outcome, terms_s)
+    fmla <- maihda_formula_with_stratum(outcome, c(covariates, terms_s))
     mod <- tryCatch(
       maihda_pcv_apply_estimation(
         fit_maihda(fmla, data, engine = engine,
@@ -491,7 +519,7 @@ pcv_importance <- function(data, outcome, vars,
   # which passes a plain > 0 test) would explode the whole attribution. The lme4
   # singularity guard calculate_pcv()/stepwise_pcv() apply covers both.
   if (isTRUE(null_entry$at_boundary)) {
-    maihda_pcv_degenerate_null_stop("the null model")
+    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates))
   }
   # The other engines (brms/wemix/ordinal) are not flagged above; a non-positive
   # null variance there still has no PCV to attribute.
@@ -629,6 +657,8 @@ pcv_importance <- function(data, outcome, vars,
     complete_dominance = dominance$complete,
     bootstrap = FALSE
   )
+  # Added only when covariates are held, so a result without them is unchanged.
+  result$covariates <- covariates
 
   # ---- parametric bootstrap ---------------------------------------------------
   # Simulate responses from the FULL model (all vars -- the analogue of
@@ -769,6 +799,11 @@ print.maihda_pcv_importance <- function(x, digits = 4, ...) {
     cat(sprintf("Context: %s (contributions are net of the context random intercept).\n",
                 paste(x$context, collapse = ", ")))
   }
+  if (length(x$covariates) > 0) {
+    cat(sprintf(paste0("Covariates: %s (held in every model, the null included; the\n",
+                       "contributions split the PCV beyond them).\n"),
+                paste(x$covariates, collapse = ", ")))
+  }
   cat(sprintf("\nBetween-stratum variance: null %.6f -> full model %.6f\n",
               x$null_variance, x$full_variance))
   cat(sprintf("Total PCV (null -> all variables): %s\n\n",
@@ -897,6 +932,10 @@ plot.maihda_pcv_importance <- function(x, ...) {
   )
   caption <- sprintf("Contributions sum to the full-model Total PCV = %.3f.",
                      x$total_pcv)
+  if (length(x$covariates) > 0) {
+    caption <- paste0(caption, "\nCovariates held in every model: ",
+                      paste(x$covariates, collapse = ", "), ".")
+  }
 
   p <- ggplot(df, aes(x = .data$Variable, y = .data$Contribution)) +
     geom_col(fill = "#0072B2") +

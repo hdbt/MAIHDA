@@ -12,7 +12,8 @@ stepwise_pcv(
   family = "gaussian",
   context = NULL,
   sampling_weights = NULL,
-  estimation = c("fitted", "ML")
+  estimation = c("fitted", "ML"),
+  covariates = NULL
 )
 }
 \arguments{
@@ -55,6 +56,18 @@ sample.}
 \item{estimation}{Variance-estimation basis for the between-stratum variances
 compared across steps, \code{"fitted"} (default) or \code{"ML"}; see
 \code{\link{calculate_pcv}}. Affects Gaussian \code{lmer} fits only.}
+
+\item{covariates}{Optional character vector of columns held as fixed effects in the
+null model and in every step, such as survey country and sector in a pooled
+analysis. They are never added as steps: \code{Step_PCV} and \code{Total_PCV} are
+then changes in the between-stratum variance left after the covariates. With the
+stratum dimensions as \code{vars} and the covariates of a \code{\link{maihda}}
+formula here (and the same \code{context}, \code{sampling_weights} and
+\code{estimation}), the last \code{Total_PCV} is the PCV that \code{maihda()}
+reports (on brms, up to the Monte Carlo error of separate Stan runs). A covariate
+may not be one of \code{vars}, the outcome, a \code{context} column or one of the
+dimensions \code{\link{make_strata}} built the strata from. Default \code{NULL}
+(none).}
 }
 \value{
 A data.frame (class \code{maihda_stepwise}) showing the sequential
@@ -92,6 +105,11 @@ A data.frame (class \code{maihda_stepwise}) showing the sequential
   undefined rather than small. Those steps are listed in an
   \code{"undefined_step_pcv"} attribute and noted by \code{print()}. \code{Total_PCV}
   is unaffected, since it divides by the null model's variance.
+
+  With \code{covariates}, every model holds them, step 0 included: its
+  \code{Added_Variable} reads \code{"None (covariates: ...)"} and, for a binary
+  outcome, its \code{AUC} is that of the covariates and the strata together. A
+  \code{"covariates"} attribute names them, and \code{print()} lists them.
 }
 \description{
 Estimates the proportional change in variance (PCV) sequentially by fitting
@@ -102,9 +120,10 @@ sequential it is order-dependent: it reflects each variable's marginal,
 model-dependent change, not an order-invariant \dQuote{unique} contribution.
 }
 \details{
-All models are fit on the complete cases for \code{outcome}, \code{stratum},
-and all variables in \code{vars} so that each sequential variance comparison
-uses the same analytic sample.
+All models are fit on the complete cases for \code{outcome}, \code{stratum}, all
+variables in \code{vars} and \code{covariates}, any \code{context} column and the
+\code{sampling_weights} column, so that each sequential variance comparison uses
+the same analytic sample.
 
 For a binary (or ordinal) outcome the sequential between-stratum variances
 live on the latent scale, whose level-1 variance is fixed by the link: a step
@@ -135,6 +154,11 @@ strata.
 \donttest{
 strata_result <- make_strata(maihda_sim_data, c("gender", "race"))
 stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race", "age"))
+
+# Age held in every model: the steps add the dimensions only, and the last
+# Total_PCV is the PCV of maihda(health_outcome ~ age + (1 | gender:race), ...)
+stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race"),
+             covariates = "age")
 
 # Contextual cross-classified stepwise PCV: strata crossed with a higher-level
 # context (country). Step_PCV / Total_PCV are then net of the country intercept,

@@ -924,7 +924,7 @@ server <- function(input, output, session) {
       card_header("Stepwise Proportional Change in Variance Decomposition"),
       card_body(
         markdown("
-        This table shows the proportional change in between-stratum variance as covariates are added step by step. It is a model-dependent, order-dependent comparison, not a causal decomposition of inequality.
+        This table shows the proportional change in between-stratum variance as the stratum dimensions are added step by step. Any selected covariates are held in every model, the null included, so the last step's Total_PCV equals the PCV in the **PCV summary** sub-tab. It is a model-dependent, order-dependent comparison, not a causal decomposition of inequality.
 
         *   **Step_PCV**: Proportional change in between-stratum variance relative to the *previous* model step.
         *   **Total_PCV**: Proportional change relative to the *null* model (Step 0).
