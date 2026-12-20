@@ -80,7 +80,8 @@ model-dependent change, not an order-invariant “unique” contribution.</p>
 <span>  family <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
 <span>  context <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sampling_weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  estimation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fitted"</span>, <span class="st">"ML"</span><span class="op">)</span></span>
+<span>  estimation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fitted"</span>, <span class="st">"ML"</span><span class="op">)</span>,</span>
+<span>  covariates <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -143,6 +144,20 @@ sample.</p></dd>
 compared across steps, <code>"fitted"</code> (default) or <code>"ML"</code>; see
 <code><a href="calculate_pcv.html">calculate_pcv</a></code>. Affects Gaussian <code>lmer</code> fits only.</p></dd>
 
+
+<dt id="arg-covariates">covariates<a class="anchor" aria-label="anchor" href="#arg-covariates"></a></dt>
+<dd><p>Optional character vector of columns held as fixed effects in the
+null model and in every step, such as survey country and sector in a pooled
+analysis. They are never added as steps: <code>Step_PCV</code> and <code>Total_PCV</code> are
+then changes in the between-stratum variance left after the covariates. With the
+stratum dimensions as <code>vars</code> and the covariates of a <code><a href="maihda.html">maihda</a></code>
+formula here (and the same <code>context</code>, <code>sampling_weights</code> and
+<code>estimation</code>), the last <code>Total_PCV</code> is the PCV that <code><a href="maihda.html">maihda()</a></code>
+reports (on brms, up to the Monte Carlo error of separate Stan runs). A covariate
+may not be one of <code>vars</code>, the outcome, a <code>context</code> column or one of the
+dimensions <code><a href="make_strata.html">make_strata</a></code> built the strata from. Default <code>NULL</code>
+(none).</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -179,12 +194,17 @@ compared across steps, <code>"fitted"</code> (default) or <code>"ML"</code>; see
   undefined rather than small. Those steps are listed in an
   <code>"undefined_step_pcv"</code> attribute and noted by <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>. <code>Total_PCV</code>
   is unaffected, since it divides by the null model's variance.</p>
+<p>With <code>covariates</code>, every model holds them, step 0 included: its
+  <code>Added_Variable</code> reads <code>"None (covariates: ...)"</code> and, for a binary
+  outcome, its <code>AUC</code> is that of the covariates and the strata together. A
+  <code>"covariates"</code> attribute names them, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> lists them.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>All models are fit on the complete cases for <code>outcome</code>, <code>stratum</code>,
-and all variables in <code>vars</code> so that each sequential variance comparison
-uses the same analytic sample.</p>
+    <p>All models are fit on the complete cases for <code>outcome</code>, <code>stratum</code>, all
+variables in <code>vars</code> and <code>covariates</code>, any <code>context</code> column and the
+<code>sampling_weights</code> column, so that each sequential variance comparison uses
+the same analytic sample.</p>
 <p>For a binary (or ordinal) outcome the sequential between-stratum variances
 live on the latent scale, whose level-1 variance is fixed by the link: a step
 that adds an <em>individual-level</em> variable (one varying within strata)
@@ -226,6 +246,21 @@ neighbourhoods and health. <em>PLOS ONE</em>, 11(4), e0153778.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     1    Model 1                gender   30.863  -0.1553   -0.1553</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     2    Model 2                  race    2.346   0.9240    0.9122</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     3    Model 3                   age    3.032  -0.2922    0.8865</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Variance basis: as fitted (REML for Gaussian lmer, matching summary())</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Age held in every model: the steps add the dimensions only, and the last</span></span></span>
+<span class="r-in"><span><span class="co"># Total_PCV is the PCV of maihda(health_outcome ~ age + (1 | gender:race), ...)</span></span></span>
+<span class="r-in"><span><span class="fu">stepwise_pcv</span><span class="op">(</span><span class="va">strata_result</span><span class="op">$</span><span class="va">data</span>, <span class="st">"health_outcome"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gender"</span>, <span class="st">"race"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>             covariates <span class="op">=</span> <span class="st">"age"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Step      Model         Added_Variable Variance Step_PCV Total_PCV</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     0 Null Model None (covariates: age)   26.267   0.0000    0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     1    Model 1                 gender   30.540  -0.1627   -0.1627</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     2    Model 2                   race    3.032   0.9007    0.8846</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Covariates held in every model, the null included: age.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Step_PCV / Total_PCV are changes in the between-stratum variance left after them.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Variance basis: as fitted (REML for Gaussian lmer, matching summary())</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

@@ -39,7 +39,8 @@ pcv_importance(
   bootstrap = FALSE,
   n_boot = 1000,
   conf_level = 0.95,
-  estimation = c("fitted", "ML")
+  estimation = c("fitted", "ML"),
+  covariates = NULL
 )
 ```
 
@@ -145,6 +146,23 @@ pcv_importance(
   [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md).
   Affects Gaussian `lmer` fits only.
 
+- covariates:
+
+  Optional character vector of columns held as fixed effects in the null
+  model and in every subset and bootstrap refit, such as survey country
+  and sector in a pooled analysis. They take no share: the contributions
+  split the PCV beyond them, and with the stratum dimensions as `vars`
+  and the covariates of a
+  [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) formula
+  here (and the same `context`, `sampling_weights` and `estimation`),
+  they sum to the PCV that
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  reports (on brms, up to the Monte Carlo error of separate Stan runs).
+  A covariate may not be one of `vars`, the outcome, a `context` column
+  or one of the dimensions
+  [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+  built the strata from. Default `NULL` (none).
+
 ## Value
 
 An object of class `maihda_pcv_importance`: a list with
@@ -177,6 +195,10 @@ An object of class `maihda_pcv_importance`: a list with
   `method = "dominance"` only: the conditional dominance matrix
   (variables x adjustment-set size) and the pairwise complete-dominance
   matrix.
+
+- covariates:
+
+  The covariates held in every model (`NULL` when none).
 
 - method, approx, n_perm, n_fits, n_obs, engine, family, context,
   bootstrap, conf_level, n_boot_ok, n_boot_boundary,
@@ -222,6 +244,12 @@ here (including the Monte-Carlo approximation, for any `n_perm`) sum
 exactly to the full-model total PCV. This is the multilevel-PCV analogue
 of the LMG / Shorrocks-Shapley decomposition of \\R^2\\ (Groemping 2006;
 Shorrocks 2013).
+
+**Covariates held in every model.** With `covariates` \\C\\, the null
+model and every subset model hold them, so \\v(S) = 1 - V(C \cup S) /
+V(C)\\: the share of the between-stratum variance left after the
+covariates that \\S\\ explains. The covariates never enter an entry
+order, and the bootstrap refits every subset model with them.
 
 **Exact vs. Monte-Carlo cost.** The exact attribution fits \\2^k - 1\\
 non-empty subset models plus the null – \\2^k\\ fits in total, with
@@ -328,6 +356,34 @@ print(imp)
 #> 
 plot(imp)
 
+
+# Age held in every model: the two dimensions split the PCV of
+# maihda(health_outcome ~ age + (1 | gender:race), ...)
+pcv_importance(strata$data, "health_outcome", c("gender", "race"),
+               covariates = "age")
+#> PCV Attribution Across Predictors
+#> =================================
+#> 
+#> Method:  Shapley values (exact)
+#> Outcome: health_outcome   Engine: lme4 (gaussian(identity))
+#> Analytic sample: 500 observations; 4 models fit (incl. null).
+#> Variance basis: as fitted (REML for Gaussian lmer, matching summary())
+#> Covariates: age (held in every model, the null included; the
+#> contributions split the PCV beyond them).
+#> 
+#> Between-stratum variance: null 26.267307 -> full model 3.031707
+#> Total PCV (null -> all variables): 0.8846
+#> 
+#>  Variable Contribution   Share
+#>    gender      -0.0988  -11.2%
+#>      race       0.9834 +111.2%
+#>     Total       0.8846  100.0%
+#> 
+#> Contributions are shares of the null model's between-stratum variance
+#> explained (the PCV scale) and sum to the full-model Total PCV (efficiency).
+#> Negative contributions flag suppression: the variable tends to RAISE the
+#> between-stratum variance; signed values are reported (no normalisation).
+#> 
 
 # Dominance analysis: adds conditional / complete dominance detail
 pcv_importance(strata$data, "health_outcome", c("gender", "race", "age"),

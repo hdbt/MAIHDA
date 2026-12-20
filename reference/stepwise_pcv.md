@@ -19,7 +19,8 @@ stepwise_pcv(
   family = "gaussian",
   context = NULL,
   sampling_weights = NULL,
-  estimation = c("fitted", "ML")
+  estimation = c("fitted", "ML"),
+  covariates = NULL
 )
 ```
 
@@ -88,6 +89,23 @@ stepwise_pcv(
   [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md).
   Affects Gaussian `lmer` fits only.
 
+- covariates:
+
+  Optional character vector of columns held as fixed effects in the null
+  model and in every step, such as survey country and sector in a pooled
+  analysis. They are never added as steps: `Step_PCV` and `Total_PCV`
+  are then changes in the between-stratum variance left after the
+  covariates. With the stratum dimensions as `vars` and the covariates
+  of a [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  formula here (and the same `context`, `sampling_weights` and
+  `estimation`), the last `Total_PCV` is the PCV that
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  reports (on brms, up to the Monte Carlo error of separate Stan runs).
+  A covariate may not be one of `vars`, the outcome, a `context` column
+  or one of the dimensions
+  [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+  built the strata from. Default `NULL` (none).
+
 ## Value
 
 A data.frame (class `maihda_stepwise`) showing the sequential models,
@@ -132,11 +150,18 @@ listed in an `"undefined_step_pcv"` attribute and noted by
 [`print()`](https://rdrr.io/r/base/print.html). `Total_PCV` is
 unaffected, since it divides by the null model's variance.
 
+With `covariates`, every model holds them, step 0 included: its
+`Added_Variable` reads `"None (covariates: ...)"` and, for a binary
+outcome, its `AUC` is that of the covariates and the strata together. A
+`"covariates"` attribute names them, and
+[`print()`](https://rdrr.io/r/base/print.html) lists them.
+
 ## Details
 
-All models are fit on the complete cases for `outcome`, `stratum`, and
-all variables in `vars` so that each sequential variance comparison uses
-the same analytic sample.
+All models are fit on the complete cases for `outcome`, `stratum`, all
+variables in `vars` and `covariates`, any `context` column and the
+`sampling_weights` column, so that each sequential variance comparison
+uses the same analytic sample.
 
 For a binary (or ordinal) outcome the sequential between-stratum
 variances live on the latent scale, whose level-1 variance is fixed by
@@ -183,6 +208,21 @@ stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race", "age"))
 #>     1    Model 1                gender   30.863  -0.1553   -0.1553
 #>     2    Model 2                  race    2.346   0.9240    0.9122
 #>     3    Model 3                   age    3.032  -0.2922    0.8865
+#> 
+#> Variance basis: as fitted (REML for Gaussian lmer, matching summary())
+#> 
+
+# Age held in every model: the steps add the dimensions only, and the last
+# Total_PCV is the PCV of maihda(health_outcome ~ age + (1 | gender:race), ...)
+stepwise_pcv(strata_result$data, "health_outcome", c("gender", "race"),
+             covariates = "age")
+#>  Step      Model         Added_Variable Variance Step_PCV Total_PCV
+#>     0 Null Model None (covariates: age)   26.267   0.0000    0.0000
+#>     1    Model 1                 gender   30.540  -0.1627   -0.1627
+#>     2    Model 2                   race    3.032   0.9007    0.8846
+#> 
+#> Covariates held in every model, the null included: age.
+#> Step_PCV / Total_PCV are changes in the between-stratum variance left after them.
 #> 
 #> Variance basis: as fitted (REML for Gaussian lmer, matching summary())
 #> 

@@ -2,8 +2,24 @@
 
 ## MAIHDA (development version)
 
+### New features
+
+- [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  gain `covariates`: columns held as fixed effects in the null model and
+  in every step, subset and bootstrap refit, so the attribution splits
+  the PCV left after them and, with the covariates of a
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  formula, adds up to the PCV
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  reports ([\#80](https://github.com/hdbt/MAIHDA/issues/80)).
+
 ### API changes
 
+- The Shiny app’s stepwise panel and its exported script hold the
+  selected covariates in every model in place of adding them as steps,
+  so the last `Total_PCV` equals the app’s PCV.
 - Gaussian lme4 growth fits with quadratic or higher growth whose kept
   fit does not stand at an optimum of its criterion (singular or not)
   are refitted once more, from where

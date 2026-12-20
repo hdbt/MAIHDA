@@ -122,7 +122,8 @@ latent-scale caveat below for non-Gaussian families).</p>
 <span>  bootstrap <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  n_boot <span class="op">=</span> <span class="fl">1000</span>,</span>
 <span>  conf_level <span class="op">=</span> <span class="fl">0.95</span>,</span>
-<span>  estimation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fitted"</span>, <span class="st">"ML"</span><span class="op">)</span></span>
+<span>  estimation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fitted"</span>, <span class="st">"ML"</span><span class="op">)</span>,</span>
+<span>  covariates <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -225,6 +226,19 @@ attribution differences across subset models, <code>"fitted"</code> (default) or
 <code>"ML"</code>; see <code><a href="calculate_pcv.html">calculate_pcv</a></code>. Affects Gaussian <code>lmer</code> fits
 only.</p></dd>
 
+
+<dt id="arg-covariates">covariates<a class="anchor" aria-label="anchor" href="#arg-covariates"></a></dt>
+<dd><p>Optional character vector of columns held as fixed effects in the
+null model and in every subset and bootstrap refit, such as survey country and
+sector in a pooled analysis. They take no share: the contributions split the PCV
+beyond them, and with the stratum dimensions as <code>vars</code> and the covariates of
+a <code><a href="maihda.html">maihda</a></code> formula here (and the same <code>context</code>,
+<code>sampling_weights</code> and <code>estimation</code>), they sum to the PCV that
+<code><a href="maihda.html">maihda()</a></code> reports (on brms, up to the Monte Carlo error of separate Stan
+runs). A covariate may not be one of <code>vars</code>, the outcome, a <code>context</code>
+column or one of the dimensions <code><a href="make_strata.html">make_strata</a></code> built the strata from.
+Default <code>NULL</code> (none).</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -253,6 +267,9 @@ only.</p></dd>
 <dd><p><code>method = "dominance"</code> only:
     the conditional dominance matrix (variables x adjustment-set size) and
     the pairwise complete-dominance matrix.</p></dd>
+
+  <dt>covariates</dt>
+<dd><p>The covariates held in every model (<code>NULL</code> when none).</p></dd>
 
   <dt>method, approx, n_perm, n_fits, n_obs, engine, family, context,
     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
@@ -293,6 +310,12 @@ to \(v(N)\), the contributions of <em>every</em> method here (including the
 Monte-Carlo approximation, for any <code>n_perm</code>) sum exactly to the
 full-model total PCV. This is the multilevel-PCV analogue of the LMG /
 Shorrocks-Shapley decomposition of \(R^2\) (Groemping 2006; Shorrocks 2013).</p>
+<p><strong>Covariates held in every model.</strong> With <code>covariates</code> \(C\), the null
+model and every subset model hold them, so
+\(v(S) = 1 - V(C \cup S) / V(C)\): the
+share of the between-stratum variance left after the covariates that \(S\)
+explains. The covariates never enter an entry order, and the bootstrap refits every
+subset model with them.</p>
 <p><strong>Exact vs. Monte-Carlo cost.</strong> The exact attribution fits
 \(2^k - 1\) non-empty subset models plus the null – \(2^k\) fits in
 total, with every fit cached and reused across all marginal differences:
@@ -390,6 +413,34 @@ Economic Inequality</em>, 11, 99-126.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">imp</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="pcv_importance-1.png" alt="" width="700" height="433"></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Age held in every model: the two dimensions split the PCV of</span></span></span>
+<span class="r-in"><span><span class="co"># maihda(health_outcome ~ age + (1 | gender:race), ...)</span></span></span>
+<span class="r-in"><span><span class="fu">pcv_importance</span><span class="op">(</span><span class="va">strata</span><span class="op">$</span><span class="va">data</span>, <span class="st">"health_outcome"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gender"</span>, <span class="st">"race"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>               covariates <span class="op">=</span> <span class="st">"age"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">PCV Attribution Across Predictors</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> =================================</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Method:  <span style="color: #D78700;">Shapley values (exact)</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Outcome: health_outcome   Engine: lme4 (gaussian(identity))</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Analytic sample: 500 observations; 4 models fit (incl. null).</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Variance basis: as fitted (REML for Gaussian lmer, matching summary())</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Covariates: age (held in every model, the null included; the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> contributions split the PCV beyond them).</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Between-stratum variance: null 26.267307 -&gt; full model 3.031707</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Total PCV (null -&gt; all variables): <span style="color: #D78700;">0.8846</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Variable Contribution   Share</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    gender      -0.0988  -11.2%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      race       0.9834 +111.2%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Total       0.8846  100.0%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Contributions are shares of the null model's between-stratum variance</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">explained (the PCV scale) and sum to the full-model Total PCV (efficiency).</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Negative contributions flag suppression: the variable tends to RAISE the</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">between-stratum variance; signed values are reported (no normalisation).</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Dominance analysis: adds conditional / complete dominance detail</span></span></span>
 <span class="r-in"><span><span class="fu">pcv_importance</span><span class="op">(</span><span class="va">strata</span><span class="op">$</span><span class="va">data</span>, <span class="st">"health_outcome"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gender"</span>, <span class="st">"race"</span>, <span class="st">"age"</span><span class="op">)</span>,</span></span>
