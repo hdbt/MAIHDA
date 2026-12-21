@@ -4,9 +4,9 @@ Builds the standard “Table 1” descriptives of a MAIHDA analytic sample
 *before* any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension,
-family-aware per-stratum outcome summaries, missing-data accounting, and
-– for a contextual cross-classified design – the context units. It is
-the pre-model counterpart of
+family-aware outcome summaries per stratum and per dimension level,
+missing-data accounting, and – for a contextual cross-classified design
+– the context units. It is the pre-model counterpart of
 [`maihda_table`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md).
 
 The description comes from the *same machinery* as the model: the strata
@@ -154,18 +154,25 @@ metadata:
 
 - dimensions:
 
-  counts and percentages for each level of each MAIHDA dimension (`NULL`
-  when the dimensions are unknown, e.g. a hand-built `stratum` column)
+  one row per level of each MAIHDA dimension: `dimension`, `level`, `n`,
+  `pct`, and `n_weighted`/`pct_weighted` for a weighted description;
+  then `n_analytic` (the level's rows in the analytic sample),
+  `n_missing_outcome` and `pct_missing_outcome` (out of `n`), and the
+  family-aware outcome summary columns over the level's analytic rows,
+  pooled over the other dimensions (`NULL` when the dimensions are
+  unknown, e.g. a hand-built `stratum` column)
 
 - strata:
 
   one row per stratum: `stratum`, `label`, the dimension values, `n`,
   `n_analytic`, `n_missing_outcome`, `pct_missing_outcome`, the
-  family-aware outcome summary columns, and the `small`/`empty` flags
+  family-aware outcome summary columns over the stratum's rows with an
+  observed outcome, and the `small`/`empty` flags
 
 - outcome_overall:
 
-  the same family-aware outcome summary over the whole sample
+  the same family-aware outcome summary over every row with an observed
+  outcome
 
 - outcome_levels:
 
@@ -204,10 +211,10 @@ metadata:
 
 ## Details
 
-**Family-aware outcome summaries.** The per-stratum (and overall)
-outcome summary depends on the resolved family, and the applied summary
-type is recorded in `$outcome_summary` – a 0/1 outcome is never
-described with a Gaussian mean/SD as if continuous:
+**Family-aware outcome summaries.** The outcome summaries per stratum,
+per dimension level and overall depend on the resolved family, and the
+applied summary type is recorded in `$outcome_summary` – a 0/1 outcome
+is never described with a Gaussian mean/SD as if continuous:
 
 - gaussian (and other continuous families): mean, SD, median, min, max;
 
@@ -224,6 +231,20 @@ described with a Gaussian mean/SD as if continuous:
   (categories scored 1..K in level order, the same convention as the
   package's plots), with the full category distribution in
   `$outcome_levels`.
+
+**Rows behind each summary.** `$strata` and `$outcome_overall` summarise
+every row with an observed outcome, which can include rows a model
+drops, for example for a missing covariate. `$dimensions` summarises
+each level over its rows in the analytic sample, the rows a model fits,
+pooling the strata that share the level row by row: a level's mean is
+the mean of its rows, not of its stratum means. Its `n` and
+`n_missing_outcome` count every row with the level. For a fitted model
+the analytic rows are found through the row names of its stored analytic
+frame, and are used only when the rows these point to hold the frame's
+own strata, model variables and weights. Otherwise, as can happen for a
+`brms` fit with `sampling_weights` that dropped rows of a tibble,
+`n_analytic` and the level summaries are `NA`, and describing the
+formula and data gives them.
 
 **Intersectional sparsity.** `$overview` contrasts `n_strata_observed`
 with `n_strata_expected` (the full Cartesian product of the observed

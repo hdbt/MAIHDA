@@ -3,9 +3,9 @@
 before any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension, family-aware
-per-stratum outcome summaries, missing-data accounting, and – for a
-contextual cross-classified design – the context units. It is the pre-model
-counterpart of maihda_table.
+outcome summaries per stratum and per dimension level, missing-data
+accounting, and – for a contextual cross-classified design – the context
+units. It is the pre-model counterpart of maihda_table.
 The description comes from the same machinery as the model: the strata
 are built by make_strata via the same formula-shorthand
 resolution as fit_maihda, the analytic sample reproduces the
@@ -18,9 +18,9 @@ formula and data exactly."><meta property="og:description" content="Builds the s
 before any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension, family-aware
-per-stratum outcome summaries, missing-data accounting, and – for a
-contextual cross-classified design – the context units. It is the pre-model
-counterpart of maihda_table.
+outcome summaries per stratum and per dimension level, missing-data
+accounting, and – for a contextual cross-classified design – the context
+units. It is the pre-model counterpart of maihda_table.
 The description comes from the same machinery as the model: the strata
 are built by make_strata via the same formula-shorthand
 resolution as fit_maihda, the analytic sample reproduces the
@@ -86,9 +86,9 @@ formula and data exactly."><meta property="og:image" content="https://hdbt.githu
 <em>before</em> any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension, family-aware
-per-stratum outcome summaries, missing-data accounting, and – for a
-contextual cross-classified design – the context units. It is the pre-model
-counterpart of <code><a href="maihda_table.html">maihda_table</a></code>.</p>
+outcome summaries per stratum and per dimension level, missing-data
+accounting, and – for a contextual cross-classified design – the context
+units. It is the pre-model counterpart of <code><a href="maihda_table.html">maihda_table</a></code>.</p>
 <p>The description comes from the <em>same machinery</em> as the model: the strata
 are built by <code><a href="make_strata.html">make_strata</a></code> via the same formula-shorthand
 resolution as <code><a href="fit_maihda.html">fit_maihda</a></code>, the analytic sample reproduces the
@@ -217,19 +217,25 @@ its weights). Supply it by name.</p></dd>
     fitted longitudinal model</p></dd>
 
   <dt>dimensions</dt>
-<dd><p>counts and percentages for each level of each MAIHDA
-    dimension (<code>NULL</code> when the dimensions are unknown, e.g. a hand-built
-    <code>stratum</code> column)</p></dd>
+<dd><p>one row per level of each MAIHDA dimension:
+    <code>dimension</code>, <code>level</code>, <code>n</code>, <code>pct</code>, and
+    <code>n_weighted</code>/<code>pct_weighted</code> for a weighted description; then
+    <code>n_analytic</code> (the level's rows in the analytic sample),
+    <code>n_missing_outcome</code> and <code>pct_missing_outcome</code> (out of
+    <code>n</code>), and the family-aware outcome summary columns over the level's
+    analytic rows, pooled over the other dimensions (<code>NULL</code> when the
+    dimensions are unknown, e.g. a hand-built <code>stratum</code> column)</p></dd>
 
   <dt>strata</dt>
 <dd><p>one row per stratum: <code>stratum</code>, <code>label</code>, the
     dimension values, <code>n</code>, <code>n_analytic</code>, <code>n_missing_outcome</code>,
-    <code>pct_missing_outcome</code>, the family-aware outcome summary columns, and
-    the <code>small</code>/<code>empty</code> flags</p></dd>
+    <code>pct_missing_outcome</code>, the family-aware outcome summary columns over
+    the stratum's rows with an observed outcome, and the
+    <code>small</code>/<code>empty</code> flags</p></dd>
 
   <dt>outcome_overall</dt>
-<dd><p>the same family-aware outcome summary over the whole
-    sample</p></dd>
+<dd><p>the same family-aware outcome summary over every row
+    with an observed outcome</p></dd>
 
   <dt>outcome_levels</dt>
 <dd><p>the outcome's category distribution (binomial /
@@ -264,10 +270,10 @@ its weights). Supply it by name.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><strong>Family-aware outcome summaries.</strong> The per-stratum (and overall)
-outcome summary depends on the resolved family, and the applied summary type
-is recorded in <code>$outcome_summary</code> – a 0/1 outcome is never described
-with a Gaussian mean/SD as if continuous:</p><ul><li><p>gaussian (and other continuous families): mean, SD, median, min, max;</p></li>
+    <p><strong>Family-aware outcome summaries.</strong> The outcome summaries per stratum,
+per dimension level and overall depend on the resolved family, and the
+applied summary type is recorded in <code>$outcome_summary</code> – a 0/1 outcome
+is never described with a Gaussian mean/SD as if continuous:</p><ul><li><p>gaussian (and other continuous families): mean, SD, median, min, max;</p></li>
 <li><p>binomial (including an aggregated outcome written either as
     <code>cbind(success, failure)</code> or, for <code>brms</code>, as
     <code>success | trials(n)</code>): event count, trials, and the observed
@@ -279,7 +285,20 @@ with a Gaussian mean/SD as if continuous:</p><ul><li><p>gaussian (and other cont
     (categories scored 1..K in level order, the same convention as the
     package's plots), with the full category distribution in
     <code>$outcome_levels</code>.</p></li>
-</ul><p><strong>Intersectional sparsity.</strong> <code>$overview</code> contrasts
+</ul><p><strong>Rows behind each summary.</strong> <code>$strata</code> and
+<code>$outcome_overall</code> summarise every row with an observed outcome, which
+can include rows a model drops, for example for a missing covariate.
+<code>$dimensions</code> summarises each level over its rows in the analytic
+sample, the rows a model fits, pooling the strata that share the level row by
+row: a level's mean is the mean of its rows, not of its stratum means. Its
+<code>n</code> and <code>n_missing_outcome</code> count every row with the level. For a
+fitted model the analytic rows are found through the row names of its stored
+analytic frame, and are used only when the rows these point to hold the
+frame's own strata, model variables and weights. Otherwise, as can happen for
+a <code>brms</code> fit with <code>sampling_weights</code> that dropped rows of a tibble,
+<code>n_analytic</code> and the level summaries are <code>NA</code>, and describing the
+formula and data gives them.</p>
+<p><strong>Intersectional sparsity.</strong> <code>$overview</code> contrasts
 <code>n_strata_observed</code> with <code>n_strata_expected</code> (the full Cartesian
 product of the observed dimension levels) and <code>n_empty_strata</code>; with
 <code>include_empty_strata = TRUE</code> the empty combinations are enumerated as

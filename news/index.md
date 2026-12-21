@@ -21,6 +21,10 @@
   ranks, with Wald intervals from the joint uncertainty of the
   predictions, on Gaussian lme4 fits
   ([\#77](https://github.com/hdbt/MAIHDA/issues/77)).
+- `maihda_describe()$dimensions` gains `n_analytic`,
+  `n_missing_outcome`, `pct_missing_outcome` and the family-aware
+  outcome summaries of each dimension level, pooled from the rows of the
+  analytic sample ([\#76](https://github.com/hdbt/MAIHDA/issues/76)).
 
 ### API changes
 
