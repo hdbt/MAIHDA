@@ -68,7 +68,10 @@
 #'
 #' \strong{Rows behind each summary.} \code{$strata} and
 #' \code{$outcome_overall} summarise every row with an observed outcome, which
-#' can include rows a model drops, for example for a missing covariate.
+#' can include rows a model drops, for example for a missing covariate. When
+#' \code{x} is a formula and the outcome is binary, a value other than the two
+#' levels the model fits counts as a missing outcome in a row with a missing
+#' \code{context}.
 #' \code{$dimensions} summarises each level over its rows in the analytic
 #' sample, the rows a model fits, pooling the strata that share the level row by
 #' row: a level's mean is the mean of its rows, not of its stratum means. Its
@@ -350,17 +353,20 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   }
 
   # Family: auto-detect with the fitters' own detection (on the same analytic
-  # sample, incl. the weighted engines' weight-based row drops), or resolve an
-  # explicit specification with the fitters' own resolver.
+  # sample, incl. the weighted engines' weight-based row drops and the rows with a
+  # missing context, which enters the formula only below), or resolve an explicit
+  # specification with the fitters' own resolver.
   family_detected <- FALSE
   if (is.null(family)) {
     if (isTRUE(tryCatch(
-      maihda_response_is_binary(formula, data, weights = detect_weights),
+      maihda_response_is_binary(formula, data, weights = detect_weights,
+                                extra_vars = context),
       error = function(e) FALSE))) {
       fam_obj <- stats::binomial()
       family_detected <- TRUE
     } else if (isTRUE(tryCatch(
-      maihda_response_is_ordinal(formula, data, weights = detect_weights),
+      maihda_response_is_ordinal(formula, data, weights = detect_weights,
+                                 extra_vars = context),
       error = function(e) FALSE))) {
       fam_obj <- maihda_cumulative("logit")
       family_detected <- TRUE
@@ -632,6 +638,29 @@ maihda_describe_response_expr <- function(formula) {
   resp
 }
 
+# The outcome values `y` of a formula-path description, with a value other than the two
+# levels of a binary outcome set to missing in the rows without a context
+# (`no_context`), which no model fits. The two levels are those of the analytic rows
+# `keep`. Every other row, one dropped for a covariate included, and the outcome of any
+# other family are returned as they are. fit_maihda()'s 0/1 recoding of a bare outcome
+# column under binomial() makes such a value missing too
+# (maihda_prepare_binomial_response()).
+maihda_describe_drop_context_values <- function(y, fam_obj, keep, no_context) {
+  fam_name <- maihda_normalize_family_name(fam_obj$family)
+  if (!fam_name %in% c("binomial", "quasibinomial", "bernoulli") ||
+      !is.null(dim(y)) || length(y) != length(keep) ||
+      !maihda_is_binary_vector(y[keep])) {
+    return(y)
+  }
+  levels_2 <- as.character(maihda_binary_levels(y[keep]))
+  stray <- no_context & !is.na(y) & !as.character(y) %in% levels_2
+  if (!any(stray)) {
+    return(y)
+  }
+  y[stray] <- NA
+  if (is.factor(y)) droplevels(y) else y
+}
+
 # Assemble the maihda_describe object from resolved pieces. `data` is the full
 # pre-model data (with the stratum column; NA stratum = outside every stratum),
 # `analytic_data` the complete-case rows an engine fits (formula path: the
@@ -656,6 +685,14 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     error = function(e) stop("maihda_describe(): could not evaluate the outcome '",
                              outcome_name, "' in the data: ",
                              conditionMessage(e), call. = FALSE))
+  # On the formula path only, and not for a response with a brms addition term, whose
+  # value can be a count of successes (y | trials(n)).
+  if (!is.null(analytic_rows) && !is.null(context_vars) &&
+      identical(resp_expr, formula[[2]])) {
+    outcome_vals <- maihda_describe_drop_context_values(
+      outcome_vals, fam_obj, analytic_rows,
+      no_context = !stats::complete.cases(data[, context_vars, drop = FALSE]))
+  }
   # An aggregated-binomial brms response keeps its denominator in a `trials()`
   # addition term (`y | trials(n)`), which the leftmost-leaf extraction above
   # strips off with the rest of the `|` expression. Recover the trial counts from

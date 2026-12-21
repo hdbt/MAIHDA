@@ -406,8 +406,8 @@ plot.maihda_comparison <- function(x, ...) {
 #'   (cumulative link mixed model via \code{ordinal::clmm()}; selected
 #'   automatically for an ordinal family or an ordered-factor outcome).
 #' @param family Model family. Default "gaussian". As in \code{\link{fit_maihda}},
-#'   a binary outcome is auto-detected once on the full data and switched to
-#'   "binomial" (with a warning) so every group uses the same family.
+#'   a binary outcome is auto-detected once, over the rows of all groups together,
+#'   and switched to "binomial" (with a warning) so every group uses the same family.
 #' @param shared_strata Logical. When TRUE (default) intersectional strata are
 #'   defined once on the full data so that a stratum denotes the same combination
 #'   in every group; this makes the stratum \emph{definitions} comparable across
@@ -725,6 +725,12 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   } else {
     weights_value
   }
+  # The rows of the groups: `subset`, less the rows without a group, which no group's
+  # model fits. The groups are formed below from as.character(), so a row in an explicit
+  # NA level has no group either, while NaN makes one. The engine and the family are
+  # chosen, and shared strata cut, on these rows.
+  grouped_rows <- maihda_row_mask(data, subset = subset_value) &
+    !is.na(as.character(data[[group]]))
 
   # Ordinal (cumulative) family <-> engine handshake, mirroring fit_maihda():
   # the per-group fits receive 'engine' explicitly, so fit_maihda()'s own
@@ -734,12 +740,14 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # on the analytic sample (subset/weights applied), not the raw outcome column,
   # so the engine choice cannot contradict the analytic family (e.g. an ordered
   # factor subset to two observed levels resolves binomial, not ordinal, and
-  # would otherwise fail every group with an engine/family contradiction).
+  # would otherwise fail every group with an engine/family contradiction). A row
+  # without a context or a group is not looked at: no group's model fits it.
   if (missing(family) && missing(engine) && is.null(sampling_weights) &&
       isTRUE(tryCatch(maihda_response_is_ordinal(formula, data,
-                                                 subset = subset_value,
+                                                 subset = grouped_rows,
                                                  weights = detect_weights,
-                                                 offset = offset_value),
+                                                 offset = offset_value,
+                                                 extra_vars = context),
                       error = function(e) FALSE))) {
     engine <- "ordinal"
     message("compare_maihda_groups(): the outcome is an ordered factor; using ",
@@ -855,13 +863,15 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     })
   }
 
-  # ---- resolve family once on the full data (mirrors fit_maihda) ----
-  # Detect on the analytic sample (transformations, subset and weight-NA applied),
-  # not the raw outcome column.
+  # ---- resolve family once for every group (mirrors fit_maihda) ----
+  # Detect on the analytic rows of all groups together (transformations, subset and
+  # weight-NA applied, rows without a context or a group left out), not the raw outcome
+  # column.
   if (missing(family)) {
     is_binary <- tryCatch(
-      maihda_response_is_binary(formula, data, subset = subset_value,
-                                weights = detect_weights, offset = offset_value),
+      maihda_response_is_binary(formula, data, subset = grouped_rows,
+                                weights = detect_weights, offset = offset_value,
+                                extra_vars = context),
       error = function(e) FALSE)
     if (isTRUE(is_binary)) {
       warning("The outcome variable appears to be binary. Using family = 'binomial' ",
@@ -869,8 +879,9 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
               "family = 'gaussian' explicitly.", call. = FALSE)
       family <- "binomial"
     } else if (isTRUE(tryCatch(
-      maihda_response_is_ordinal(formula, data, subset = subset_value,
-                                 weights = detect_weights, offset = offset_value),
+      maihda_response_is_ordinal(formula, data, subset = grouped_rows,
+                                 weights = detect_weights, offset = offset_value,
+                                 extra_vars = context),
       error = function(e) FALSE))) {
       warning("The outcome variable is an ordered factor. Using the cumulative ",
               "(ordinal) model, family = 'ordinal', for every group. Specify a ",
@@ -913,14 +924,14 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # groups are modelled and never moves another group's estimates. maihda(group = )'s
   # overall model fits those rows too, so its cut-points and the comparison's agree
   # unless a row has no group.
-  # The same rows as fit_maihda()'s strata_bin_rows, less those with a missing
-  # group (which no group fits). Per-group (non-shared) strata are binned inside each
+  # The same rows as fit_maihda()'s strata_bin_rows, less those without a group
+  # (grouped_rows above). Per-group (non-shared) strata are binned inside each
   # fit_maihda() call on that group's rows, so they need no pooled mask here.
   bin_rows <- NULL
   if (isTRUE(shared_strata)) {
-    bin_rows <- maihda_strata_bin_rows(formula, data, subset = subset_value,
+    bin_rows <- maihda_strata_bin_rows(formula, data, subset = grouped_rows,
                                        weights = detect_weights, offset = offset_value,
-                                       extra_vars = c(context, group))
+                                       extra_vars = context)
   }
   prepared <- maihda_prepare_group_strata(formula, data, shared_strata, autobin,
                                           bin_rows = bin_rows)

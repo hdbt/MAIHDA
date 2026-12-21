@@ -168,7 +168,10 @@ is never described with a Gaussian mean/SD as if continuous:
 
 \strong{Rows behind each summary.} \code{$strata} and
 \code{$outcome_overall} summarise every row with an observed outcome, which
-can include rows a model drops, for example for a missing covariate.
+can include rows a model drops, for example for a missing covariate. When
+\code{x} is a formula and the outcome is binary, a value other than the two
+levels the model fits counts as a missing outcome in a row with a missing
+\code{context}.
 \code{$dimensions} summarises each level over its rows in the analytic
 sample, the rows a model fits, pooling the strata that share the level row by
 row: a level's mean is the mean of its rows, not of its stratum means. Its

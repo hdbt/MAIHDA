@@ -3388,17 +3388,25 @@ maihda_normalize_subset <- function(subset, n, row_names = NULL) {
 # those transformations are dropped (na.omit). This is what the family
 # auto-detection and the 0/1 recoding key off, so they see the rows `formula` leaves
 # rather than the raw columns -- which ignore transformations (e.g. log(x) of a
-# non-positive value), subsetting, and weight-based row removal. A column `formula`
-# does not hold yet, such as a `context` that fit_maihda() adds later, drops no row.
+# non-positive value), subsetting, and weight-based row removal. The family is chosen
+# before a `context`, an id or a time enters the formula, so callers name those columns
+# in `extra_vars`. Each joins the frame as a further term, as lme4 will see it: the
+# response is evaluated first and na.omit then drops a row missing any of them, which
+# matters for a response computed from its whole column, such as I(z > median(z)).
 # Returns NULL when the frame cannot be built (callers fall back to a raw check).
 maihda_analytic_model_frame <- function(formula, data, subset = NULL,
-                                        weights = NULL, offset = NULL) {
+                                        weights = NULL, offset = NULL,
+                                        extra_vars = NULL) {
   keep <- maihda_row_mask(data, subset = subset, weights = weights, offset = offset)
   data <- data[keep, , drop = FALSE]
 
   fr_form <- tryCatch(reformulas::subbars(formula), error = function(e) NULL)
   if (is.null(fr_form)) {
     return(NULL)
+  }
+  rhs <- length(fr_form)
+  for (v in intersect(extra_vars, names(data))) {
+    fr_form[[rhs]] <- call("+", fr_form[[rhs]], as.name(v))
   }
   environment(fr_form) <- environment(formula)
   tryCatch(
@@ -3479,7 +3487,8 @@ maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
 }
 
 # The model response over the analytic sample (post-transformation, post-NA,
-# post-subset, post-weight-NA and post-offset-NA).
+# post-subset, post-weight-NA and post-offset-NA), less the rows missing one of
+# `extra_vars` (see maihda_analytic_model_frame()).
 #
 # The response is EVALUATED, so an expression is classified by what it computes
 # rather than refused for not being a bare column. It used to short-circuit on
@@ -3500,12 +3509,14 @@ maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
 # fit_maihda() refuses explicitly rather than letting the engine raise a
 # confusing error (see maihda_binomial_expression_is_engine_ready).
 maihda_analytic_response <- function(formula, data, subset = NULL,
-                                     weights = NULL, offset = NULL) {
+                                     weights = NULL, offset = NULL,
+                                     extra_vars = NULL) {
   if (length(formula) != 3L) {
     return(NULL)
   }
   fr <- maihda_analytic_model_frame(formula, data, subset = subset,
-                                    weights = weights, offset = offset)
+                                    weights = weights, offset = offset,
+                                    extra_vars = extra_vars)
   if (is.null(fr)) {
     return(NULL)
   }
@@ -3598,12 +3609,15 @@ maihda_prepare_binomial_response <- function(data, formula, subset = NULL,
 #
 # The check is evaluated on the analytic sample lme4/brms actually fits -- the
 # model frame after transformations, missing-row dropping, any `subset`, and the
-# removal of rows with a missing prior weight -- so a response that is 0/1 only
-# once excluded rows are removed is still recognised as Bernoulli.
+# removal of rows with a missing prior weight or a missing value in `extra_vars` (a
+# context, id or time column the formula does not hold yet) -- so a response that is
+# 0/1 only once excluded rows are removed is still recognised as Bernoulli.
 maihda_response_is_binary <- function(formula, data, subset = NULL,
-                                      weights = NULL, offset = NULL) {
+                                      weights = NULL, offset = NULL,
+                                      extra_vars = NULL) {
   resp <- maihda_analytic_response(formula, data, subset = subset,
-                                   weights = weights, offset = offset)
+                                   weights = weights, offset = offset,
+                                   extra_vars = extra_vars)
   if (is.null(resp)) {
     return(FALSE)
   }
@@ -3615,10 +3629,13 @@ maihda_response_is_binary <- function(formula, data, subset = NULL,
 # default-family auto-detection, after the binary check (a 2-level ordered
 # factor is a binomial model). An unordered factor stays FALSE: its level order
 # is not declared meaningful, so silently treating it as ordinal would be wrong.
+# `extra_vars` as in maihda_response_is_binary().
 maihda_response_is_ordinal <- function(formula, data, subset = NULL,
-                                       weights = NULL, offset = NULL) {
+                                       weights = NULL, offset = NULL,
+                                       extra_vars = NULL) {
   resp <- maihda_analytic_response(formula, data, subset = subset,
-                                   weights = weights, offset = offset)
+                                   weights = weights, offset = offset,
+                                   extra_vars = extra_vars)
   if (is.null(resp)) {
     return(FALSE)
   }

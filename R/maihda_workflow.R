@@ -580,13 +580,15 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
   # from the raw column could select engine = "ordinal" while fit_maihda()'s
   # analytic-sample detection resolves a binomial family (e.g. an ordered factor
   # subset to two observed levels), a contradiction that then errors inside
-  # fit_maihda().
+  # fit_maihda(). As there, a row missing a context, id or time is not looked at.
   if (missing(family) && missing(engine) && is.null(sampling_weights)) {
+    later_vars <- c(context, id, time)
     is_ord_outcome <- isTRUE(tryCatch(
       maihda_response_is_ordinal(formula, data,
                                  subset = dots_eval[["subset"]],
                                  weights = dots_eval[["weights"]],
-                                 offset = dots_eval[["offset"]]),
+                                 offset = dots_eval[["offset"]],
+                                 extra_vars = later_vars),
       error = function(e) FALSE))
     if (is_ord_outcome) {
       engine <- "ordinal"
