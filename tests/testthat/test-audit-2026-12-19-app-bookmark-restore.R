@@ -268,6 +268,7 @@ test_that("an upload bookmark's selections wait for the file", {
 
 test_that("a session without bookmarked selections keeps the pickers' own", {
   skip_on_cran()
+  skip_if_not_installed("shiny")  # used before bm19_source_app() can skip
   # A session not opened from a bookmark, and a bookmark that holds no picker
   # values: the first fill keeps the selections the pickers report.
   sessions <- list(shiny::MockShinySession$new(),
