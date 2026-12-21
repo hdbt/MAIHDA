@@ -91,11 +91,12 @@
 #'
 #' \strong{Missing data.} \code{$overview} separates the rows outside every
 #' stratum -- with a missing stratum dimension (\code{make_strata()} routes them to
-#' the NA stratum), or with a value of an auto-binned dimension outside its
-#' cut-points, which only a row the model drops can have -- from rows with a
-#' missing outcome, and reports the resulting complete-case
-#' \code{n_analytic} -- computed with the same row mask the engines apply, so it
-#' equals \code{nrow(fit_maihda(...)$data)}.
+#' the NA stratum), with a value of an auto-binned dimension outside its
+#' cut-points, which only a row the model drops can have, or with every dimension
+#' observed but no stratum, as when \code{make_strata()} drops a combination with
+#' fewer rows than \code{min_n} -- from rows with a missing outcome, and reports
+#' the resulting complete-case \code{n_analytic} -- computed with the same row mask
+#' the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}.
 #'
 #' \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 #' outcome means/proportions are reported alongside the unweighted ones, and
@@ -378,7 +379,7 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   }
 
   # The analytic (complete-case) sample: exactly the rows an engine would fit --
-  # transformed terms honoured, NA stratum (a missing or out-of-range dimension) /
+  # transformed terms honoured, NA stratum (a row outside every stratum) /
   # missing outcome / covariates / context dropped, and missing/non-positive
   # sampling weights excluded the way the weighted engines exclude them.
   keep <- maihda_analytic_keep_mask(formula, data, weights = detect_weights)
@@ -1199,27 +1200,30 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
   }
 
   if (n_rows_missing_dimensions > 0) {
-    per_dim <- ""
-    cnts <- integer(0)
-    # Rows with every dimension observed but an auto-binned value outside the
-    # stored cut-points, which span the rows the model fits: such a row is in no
-    # stratum without a missing value. A row with a missing dimension is counted
-    # among the rows with a missing dimension, whatever its other values.
-    n_out <- 0L
-    out_txt <- character(0)
-    if (have_dims) {
-      cnts <- vapply(strata_vars, function(v) sum(is.na(data[[v]])), integer(1))
+    pct_outside <- 100 * n_rows_missing_dimensions / n_total
+    if (!have_dims) {
+      # A hand-built stratum column: no dimension is recorded to look for a cause in.
+      add("missing_dimensions", sprintf(
+        "%d rows (%.1f%%) have no value in the stratum column and fall outside every stratum. They are excluded from the model's analytic sample.",
+        n_rows_missing_dimensions, pct_outside))
+    } else {
+      # The rows outside every stratum, each counted under one cause: a missing
+      # dimension, whatever its other values; else a value outside the stored
+      # cut-points of an auto-binned dimension, which span the rows the model fits;
+      # else none that the dimensions show, as for a combination make_strata()
+      # dropped below its min_n (the data does not record min_n).
+      outside <- is.na(data$stratum)
+      miss_row <- outside &
+        !stats::complete.cases(data[, strata_vars, drop = FALSE])
+      cnts <- vapply(strata_vars, function(v) sum(miss_row & is.na(data[[v]])),
+                     integer(1))
       cnts <- cnts[cnts > 0]
-      if (length(cnts) > 0) {
-        per_dim <- sprintf(" (per dimension: %s)",
-                           paste(sprintf("%s %d", names(cnts), cnts),
-                                 collapse = ", "))
-      }
-      miss_row <- !stats::complete.cases(data[, strata_vars, drop = FALSE])
+      per_dim <- paste(sprintf("%s %d", names(cnts), cnts), collapse = ", ")
       out_row <- rep(FALSE, nrow(data))
+      out_txt <- character(0)
       for (v in intersect(intersect(names(autobin_info), strata_vars),
                           names(binned_dims))) {
-        out_v <- !miss_row & is.na(binned_dims[[v]])
+        out_v <- outside & !miss_row & is.na(binned_dims[[v]])
         if (any(out_v)) {
           lim <- range(autobin_info[[v]]$breaks, na.rm = TRUE)
           out_txt <- c(out_txt, sprintf("%s %d, outside [%s, %s]", v, sum(out_v),
@@ -1227,28 +1231,33 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
           out_row <- out_row | out_v
         }
       }
-      n_out <- sum(out_row)
-    }
-    if (n_out == 0) {
-      add("missing_dimensions", sprintf(
-        "%d rows (%.1f%%) have a missing stratum dimension and fall outside every stratum%s. They are excluded from the model's analytic sample.",
-        n_rows_missing_dimensions, 100 * n_rows_missing_dimensions / n_total,
-        per_dim))
-    } else {
-      parts <- character(0)
       n_miss <- sum(miss_row)
-      if (n_miss > 0) {
-        parts <- c(parts, sprintf("%d have a missing stratum dimension (%s)", n_miss,
-                                  paste(sprintf("%s %d", names(cnts), cnts),
-                                        collapse = ", ")))
+      n_out <- sum(out_row)
+      n_other <- n_rows_missing_dimensions - n_miss - n_out
+      if (n_miss == n_rows_missing_dimensions) {
+        add("missing_dimensions", sprintf(
+          "%d rows (%.1f%%) have a missing stratum dimension and fall outside every stratum (per dimension: %s). They are excluded from the model's analytic sample.",
+          n_rows_missing_dimensions, pct_outside, per_dim))
+      } else {
+        parts <- character(0)
+        if (n_miss > 0) {
+          parts <- c(parts, sprintf("%d have a missing stratum dimension (%s)",
+                                    n_miss, per_dim))
+        }
+        if (n_out > 0) {
+          parts <- c(parts, sprintf(
+            "%d have a value outside the cut-points of an auto-binned dimension, which span the rows the model fits (%s)",
+            n_out, paste(out_txt, collapse = "; ")))
+        }
+        if (n_other > 0) {
+          parts <- c(parts, sprintf(
+            "%d have every stratum dimension observed but no stratum, as when make_strata() drops a combination with fewer rows than min_n",
+            n_other))
+        }
+        add("missing_dimensions", sprintf(
+          "%d rows (%.1f%%) fall outside every stratum: %s. They are excluded from the model's analytic sample.",
+          n_rows_missing_dimensions, pct_outside, paste(parts, collapse = "; ")))
       }
-      parts <- c(parts, sprintf(
-        "%d have a value outside the cut-points of an auto-binned dimension, which span the rows the model fits (%s)",
-        n_out, paste(out_txt, collapse = "; ")))
-      add("missing_dimensions", sprintf(
-        "%d rows (%.1f%%) fall outside every stratum: %s. They are excluded from the model's analytic sample.",
-        n_rows_missing_dimensions, 100 * n_rows_missing_dimensions / n_total,
-        paste(parts, collapse = "; ")))
     }
   }
 

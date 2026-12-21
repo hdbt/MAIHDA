@@ -11,7 +11,9 @@
 # the same rows alone; maihda() and compare_maihda_groups() followed it. All of them
 # now take the cut-points from the rows the fit uses (maihda_strata_bin_rows()). A row
 # outside the cut-points is in no stratum, and the description's warning says so
-# rather than calling one of its dimensions missing.
+# rather than calling one of its dimensions missing. Nor does it call one missing for a
+# row of a combination make_strata(min_n = ) dropped, or for a row without a value in a
+# hand-built stratum column.
 #
 # Every random draw runs inside ab20_keep_seed(), so this file leaves the random
 # stream the later test files read as it found it (see setup-seed.R).
@@ -87,6 +89,20 @@ ab20_expect_route <- function(desc, fit, d, ok) {
 
 ab20_missing_dims_message <- function(desc) {
   desc$warnings$message[desc$warnings$check == "missing_dimensions"]
+}
+
+# The limits of the cut-points as the warning prints them.
+ab20_limits <- function(breaks) {
+  sprintf("[%s, %s]", signif(breaks[1], 6), signif(breaks[length(breaks)], 6))
+}
+
+# The rows of the pairs of `a` and `b` that occur in fewer than `min_n` rows, pairs with
+# a missing value left out: the rows make_strata(min_n = ) puts in no stratum.
+ab20_small_rows <- function(a, b, min_n) {
+  pair <- paste(a, b)
+  pair[is.na(a) | is.na(b)] <- NA
+  n <- table(pair)
+  pair %in% names(n)[n < min_n]
 }
 
 test_that("maihda_describe() takes the auto-bin cut-points from the rows the model fits", {
@@ -295,7 +311,6 @@ test_that("the warning says why each row is outside every stratum", {
   young <- order(d$age)[1:30]
   d$x[young] <- NA
   f <- y ~ x + (1 | g:age)
-  lim <- function(b) sprintf("[%s, %s]", signif(b[1], 6), signif(b[4], 6))
 
   # Rows outside the cut-points, none with a missing value.
   desc <- ab20_quiet(maihda_describe(f, data = d))
@@ -303,7 +318,7 @@ test_that("the warning says why each row is outside every stratum", {
   expect_identical(msg, paste0(
     "30 rows (10.0%) fall outside every stratum: 30 have a value outside the ",
     "cut-points of an auto-binned dimension, which span the rows the model fits ",
-    "(age 30, outside ", lim(ab20_tertiles(d$age[!is.na(d$x)])), "). They are ",
+    "(age 30, outside ", ab20_limits(ab20_tertiles(d$age[!is.na(d$x)])), "). They are ",
     "excluded from the model's analytic sample."))
   fit <- ab20_quiet(fit_maihda(f, data = d))
   expect_identical(ab20_missing_dims_message(ab20_quiet(maihda_describe(fit))), msg)
@@ -319,7 +334,7 @@ test_that("the warning says why each row is outside every stratum", {
     "31 rows (10.3%) fall outside every stratum: 2 have a missing stratum dimension ",
     "(g 2); 29 have a value outside the cut-points of an auto-binned dimension, ",
     "which span the rows the model fits (age 29, outside ",
-    lim(ab20_tertiles(d2$age[ok2])), "). They are excluded from the model's ",
+    ab20_limits(ab20_tertiles(d2$age[ok2])), "). They are excluded from the model's ",
     "analytic sample."))
   ab20_expect_route(desc2, ab20_quiet(fit_maihda(f, data = d2)), d2, ok2)
 
@@ -330,4 +345,79 @@ test_that("the warning says why each row is outside every stratum", {
                    paste0("3 rows (1.0%) have a missing stratum dimension and fall ",
                           "outside every stratum (per dimension: g 3). They are ",
                           "excluded from the model's analytic sample."))
+})
+
+test_that("the warning calls a dimension missing only where one is", {
+  none <- function(k) paste(k, "have every stratum dimension observed but no stratum,",
+                            "as when make_strata() drops a combination with fewer rows",
+                            "than min_n")
+  msg_for <- function(n, parts) sprintf(paste0(
+    "%d rows (%.1f%%) fall outside every stratum: %s. They are excluded from the ",
+    "model's analytic sample."), n, 100 * n / 300, paste(parts, collapse = "; "))
+  f <- y ~ 1 + (1 | stratum)
+
+  # Rare third levels: with min_n = 10, make_strata() drops the small pairs, whose rows
+  # hold both dimensions.
+  d <- ab20_keep_seed(3, {
+    lv <- function(v) sample(v, 300, replace = TRUE, prob = c(.46, .46, .08))
+    data.frame(g = lv(c("a", "b", "c")), r = lv(c("x", "y", "z")),
+               y = stats::rnorm(300), stringsAsFactors = FALSE)
+  })
+  small <- ab20_small_rows(d$g, d$r, 10)
+  expect_true(any(small))
+  st <- make_strata(d, vars = c("g", "r"), min_n = 10)$data
+  expect_identical(is.na(st$stratum), small)
+  msg <- msg_for(sum(small), none(sum(small)))
+  desc <- ab20_quiet(maihda_describe(f, data = st))
+  expect_identical(desc$overview$n_rows_missing_dimensions, sum(small))
+  expect_identical(ab20_missing_dims_message(desc), msg)
+  fit <- ab20_quiet(fit_maihda(f, data = st))
+  expect_identical(ab20_missing_dims_message(ab20_quiet(maihda_describe(fit))), msg)
+
+  # With missing values as well, each row counts once, under the missing dimension.
+  d2 <- d
+  d2$g[1:2] <- NA
+  small2 <- ab20_small_rows(d2$g, d2$r, 10)
+  st2 <- make_strata(d2, vars = c("g", "r"), min_n = 10)$data
+  expect_identical(ab20_missing_dims_message(ab20_quiet(maihda_describe(f, data = st2))),
+                   msg_for(2L + sum(small2),
+                           c("2 have a missing stratum dimension (g 2)", none(sum(small2)))))
+
+  # All three causes: x is missing for the 20 youngest, g for 3 rows, and every pair
+  # with g = "c" is small, so the model fits the rows with x and g a or b observed, and
+  # the cut-points come from those.
+  d3 <- ab20_data(4)
+  d3$g[ab20_keep_seed(5, sample(300, 12))] <- "c"
+  d3$g[ab20_keep_seed(6, sample(300, 3))] <- NA
+  d3$x[order(d3$age)[1:20]] <- NA
+  ok <- !is.na(d3$x) & d3$g %in% c("a", "b")
+  breaks <- ab20_tertiles(d3$age[ok])
+  bin <- as.character(cut(d3$age, breaks = breaks, include.lowest = TRUE,
+                          labels = c("Low", "Mid", "High")))
+  small3 <- ab20_small_rows(d3$g, bin, 10)
+  expect_identical(small3, d3$g %in% "c" & !is.na(bin))
+  k <- c(sum(is.na(d3$g)), sum(!is.na(d3$g) & is.na(bin)), sum(small3))
+  expect_true(all(k > 0))
+  st3 <- ab20_quiet(make_strata(d3, vars = c("g", "age"), min_n = 10, bin_rows = ok))$data
+  f3 <- y ~ x + (1 | stratum)
+  desc3 <- ab20_quiet(maihda_describe(f3, data = st3))
+  expect_identical(desc3$overview$n_rows_missing_dimensions, sum(k))
+  expect_identical(ab20_missing_dims_message(desc3), msg_for(sum(k), c(
+    sprintf("%d have a missing stratum dimension (g %d)", k[1], k[1]),
+    sprintf(paste0("%d have a value outside the cut-points of an auto-binned dimension, ",
+                   "which span the rows the model fits (age %d, outside %s)"),
+            k[2], k[2], ab20_limits(breaks)),
+    none(k[3]))))
+  fit3 <- ab20_quiet(fit_maihda(f3, data = st3))
+  expect_identical(nrow(fit3$data), sum(ok))
+  expect_identical(ab20_missing_dims_message(ab20_quiet(maihda_describe(fit3))),
+                   ab20_missing_dims_message(desc3))
+
+  # A hand-built stratum column records no dimension in which to look for a cause.
+  d4 <- data.frame(y = d$y, stratum = paste(d$g, d$r), stringsAsFactors = FALSE)
+  d4$stratum[1:3] <- NA
+  expect_identical(ab20_missing_dims_message(ab20_quiet(maihda_describe(f, data = d4))),
+                   paste0("3 rows (1.0%) have no value in the stratum column and fall ",
+                          "outside every stratum. They are excluded from the model's ",
+                          "analytic sample."))
 })

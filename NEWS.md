@@ -21,7 +21,7 @@
 * The Shiny app drops a selected covariate that is then chosen as the outcome or as a grouping variable, and a grouping variable then chosen as the outcome, and no longer offers them there; such a column was used in both roles (a stratum dimension among the covariates left the PCV unavailable).
 * A URL from the Shiny app's Bookmark button opens the app with the settings it saved, the selected outcome, grouping variables and covariates included where they are columns of the data; it opened with every input at its default.
 * A URL from the Shiny app's Bookmark button holds the dataset choice, the variables and the model options only; it also held the state of the tables and plots shown, every row index of the Data View table included (over 26,000 characters on PISA).
-* `maihda_describe()` reports a row whose value lies outside an auto-binned dimension's cut-points as outside every stratum for that reason, in `$warnings` and as "Outside every stratum" in `print()`; it called it a row with a missing stratum dimension.
+* `maihda_describe()` says in `$warnings` why rows are outside every stratum (a missing stratum dimension, a value outside an auto-binned dimension's cut-points, or no stratum for their combination, as when `make_strata(min_n = )` drops it), and `print()` counts them as "Outside every stratum"; it called them all rows with a missing stratum dimension.
 
 # MAIHDA 0.3.1
 

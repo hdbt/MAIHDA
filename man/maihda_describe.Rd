@@ -191,11 +191,12 @@ engine.
 
 \strong{Missing data.} \code{$overview} separates the rows outside every
 stratum -- with a missing stratum dimension (\code{make_strata()} routes them to
-the NA stratum), or with a value of an auto-binned dimension outside its
-cut-points, which only a row the model drops can have -- from rows with a
-missing outcome, and reports the resulting complete-case
-\code{n_analytic} -- computed with the same row mask the engines apply, so it
-equals \code{nrow(fit_maihda(...)$data)}.
+the NA stratum), with a value of an auto-binned dimension outside its
+cut-points, which only a row the model drops can have, or with every dimension
+observed but no stratum, as when \code{make_strata()} drops a combination with
+fewer rows than \code{min_n} -- from rows with a missing outcome, and reports
+the resulting complete-case \code{n_analytic} -- computed with the same row mask
+the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}.
 
 \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and
