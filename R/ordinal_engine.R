@@ -161,16 +161,19 @@ maihda_ordinal_prepare_response <- function(data, formula) {
 # ordinal request into a binomial model whose response predictions use the wrong
 # 1..K scale. Both the clmm and brms ordinal paths re-run this on exactly the rows
 # their fit uses. Expects `y` already droplevels()'d so an empty category counts as
-# absent. `resp_name` names the outcome for the message only.
-maihda_ordinal_assert_min_levels <- function(y, resp_name) {
+# absent. `resp_name` names the outcome for the message only, and `weighted` says that
+# rows without a usable sampling weight were dropped too.
+maihda_ordinal_assert_min_levels <- function(y, resp_name, weighted = FALSE) {
   nl <- nlevels(y)
   if (nl < 3) {
     stop("The cumulative (ordinal) MAIHDA model needs at least 3 response ",
          "categories, but only ", nl, " remain in the analytic sample -- the rows ",
-         "actually fitted, after dropping rows with a missing outcome or predictor. ",
+         "actually fitted, after dropping rows with a missing outcome or predictor",
+         if (weighted) ", or with a missing or non-positive sampling weight", ". ",
          "A category of '", resp_name, "' occurs only on excluded rows, so the fit ",
          "would silently collapse to a ", nl, "-category (binomial) model. ",
-         "Investigate why that category coincides with missing data, or collapse '",
+         "Investigate why that category coincides with missing data",
+         if (weighted) " or unusable weights", ", or collapse '",
          resp_name, "' to the categories you can actually model.", call. = FALSE)
   }
   invisible(TRUE)

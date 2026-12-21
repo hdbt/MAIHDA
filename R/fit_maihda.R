@@ -1179,6 +1179,18 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
       stop("Package 'brms' is required but not installed. Please install it with: install.packages('brms')")
     }
 
+    if (is_ordinal) {
+      # The same response validation/coercion the clmm path applies: brms's
+      # cumulative() needs an ordered factor, and the category order is
+      # load-bearing either way. It reads the formula before the sampling weights
+      # below put their weights() term beside the outcome; maihda() refits a weighted
+      # fit's stored formula, which has that term already.
+      data <- maihda_ordinal_prepare_response(
+        data,
+        if (is.null(sampling_weights)) formula else maihda_strip_brms_weights_term(formula))
+      fit_env$data <- data
+    }
+
     # Sampling weights enter the brms model as likelihood weights, which gives a
     # PSEUDO-posterior: point estimates target the population-weighted estimand,
     # intervals are not design-based. The weights are normalized to mean 1 so
@@ -1232,18 +1244,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     }
 
     if (is_ordinal) {
-      # The same response validation/coercion the clmm path applies: brms's
-      # cumulative() needs an ordered factor, and the category order is
-      # load-bearing either way.
-      data <- maihda_ordinal_prepare_response(data, formula)
       # Re-check the category count on the analytic sample the same way the clmm
       # path does, but BEFORE the (expensive) Stan fit: a category present only on
       # rows brms drops for missingness would otherwise silently reduce the model
       # order. sampling_weights, if any, already pruned `data` above.
       resp_name <- all.vars(formula[[2]])[1]
       ord_y <- data[[resp_name]][maihda_brms_complete_rows(formula, data)]
-      maihda_ordinal_assert_min_levels(droplevels(ord_y), resp_name)
-      fit_env$data <- data
+      maihda_ordinal_assert_min_levels(droplevels(ord_y), resp_name,
+                                       weighted = !is.null(sampling_weights))
       family <- maihda_brms_cumulative_family(family)
     }
 
