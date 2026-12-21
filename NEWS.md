@@ -18,6 +18,8 @@
 * The default family in `fit_maihda()`, `maihda()`, `compare_maihda_groups()` and `maihda_describe()` no longer depends on rows with a missing `context`, `id` or `time` (in `compare_maihda_groups()` also `group`), which the model drops: such a row, holding a third value, made a 0/1 outcome gaussian or stopped the call on a character or ordered outcome.
 * `compare_maihda_groups()` treats a row in an explicit `NA` level of `group`, which no group's model fits, as a row without a group: it no longer moves the shared auto-bin cut-points or the family choice. The cut-points now count the rows of a `NaN` group, which does get a model.
 * `maihda_describe(formula, data)` counts a value of a binary outcome other than the two levels the model fits as missing in a row without a `context`; under `family = "binomial"` a stray 2 counted as two events and a stray label stopped the call.
+* With `engine = "brms"`, `sampling_weights` are scaled to mean 1 over the rows brms fits: rows it drops for a missing value under a smooth or another brms term, a transformed outcome or random slope, or a term such as `is.na(x)` counted in that mean, so the posterior was too wide or too narrow.
+* With `engine = "brms"`, the auto-bin cut-points, the group sizes behind `min_group_n`, the checks and the time centring of a growth model, and the category check of a cumulative model use only the rows brms fits: a row with `log(x)` of a negative `x` beside a brms term, or with a missing `x` under `is.na(x)`, counted. Strata, VPCs, PCVs and the groups a comparison skips change for such data; `maihda_describe(formula, data)` leaves out the former rows too.
 
 ## Bug fixes
 

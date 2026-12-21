@@ -2,23 +2,24 @@
 % Please edit documentation in R/design_weights.R
 \name{maihda_brms_complete_rows}
 \alias{maihda_brms_complete_rows}
-\title{Rows complete on every variable a brms model will use}
+\title{The rows brms keeps of the data it is given}
 \usage{
 maihda_brms_complete_rows(formula, data)
 }
 \arguments{
 \item{formula}{The (pre-weights-injection) model formula.}
 
-\item{data}{The model data.}
+\item{data}{The data brms is given.}
 }
 \value{
 A logical vector over the rows of \code{data}.
 }
 \description{
-Mirrors the rows brms retains after its own NA exclusion: complete on the
-response and its addition-term variables (\code{y | trials(n)}), on the
-fixed-effect terms -- evaluated through the model frame, so a transformed
-predictor whose transformation yields \code{NA}/\code{NaN} counts as
-incomplete -- and on every variable in the random-effect terms.
+brms drops a row where a column that a term of the formula names has a missing
+value, even if the term itself has one, as \code{is.na(x)} does, or where one of
+the expressions it evaluates is missing: the outcome (\code{y} of
+\code{y | trials(n)}), each ordinary term of the fixed part and of the random
+slopes, and the arguments of a term of its own (\code{log(x)} of
+\code{s(log(x))}). A term taken out with \code{-} drops no row.
 }
 \keyword{internal}

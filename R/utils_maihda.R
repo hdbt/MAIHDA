@@ -3459,24 +3459,30 @@ maihda_analytic_keep_mask <- function(formula, data, subset = NULL, weights = NU
 # offset, a missing value of a term, transformed terms such as log(x) included --
 # less the rows with a missing value in `extra_vars`: the context, id and time
 # columns, which the engines drop too but which the formula does not carry yet when
-# the strata are built. Where the model frame cannot be built (a brms term base R
-# cannot evaluate, such as the response addition term `y | trials(n)` or a smooth
-# `s(x)`), complete cases over the formula's columns stand in for it, as brms drops a
-# row with a missing value in any of them. They keep a row that only a transformation
-# makes missing, such as log(x) of a negative x, which brms drops too. Shared by
-# fit_maihda(), compare_maihda_groups() and maihda_describe(), so the three bin on
-# the same rows; compare_maihda_groups() also counts each group's analytic rows with it.
+# the strata are built. brms drops rows by a rule of its own
+# (maihda_brms_complete_rows()), used for engine = "brms" and, without an `engine`
+# (maihda_describe() on a formula), where base R cannot build the model frame, as with
+# a brms term such as `y | trials(n)` or `s(x)`. For any other engine the complete
+# cases of the formula's columns stand in for a frame that cannot be built. Shared by
+# fit_maihda(), compare_maihda_groups() and maihda_describe(), so the three bin on the
+# same rows; compare_maihda_groups() also counts each group's analytic rows with it.
 maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
-                                   offset = NULL, extra_vars = NULL) {
-  keep <- tryCatch(
-    maihda_analytic_keep_mask(formula, data, subset = subset, weights = weights,
-                              offset = offset),
-    error = function(e) NULL)
+                                   offset = NULL, extra_vars = NULL, engine = NULL) {
+  keep <- if (!identical(engine, "brms")) {
+    tryCatch(
+      maihda_analytic_keep_mask(formula, data, subset = subset, weights = weights,
+                                offset = offset),
+      error = function(e) NULL)
+  }
   if (is.null(keep)) {
     keep <- maihda_row_mask(data, subset = subset, weights = weights, offset = offset)
-    vars <- intersect(all.vars(formula), names(data))
-    if (length(vars) > 0) {
-      keep <- keep & stats::complete.cases(data[, vars, drop = FALSE])
+    if (is.null(engine) || identical(engine, "brms")) {
+      keep[keep] <- maihda_brms_complete_rows(formula, data[keep, , drop = FALSE])
+    } else {
+      vars <- intersect(all.vars(formula), names(data))
+      if (length(vars) > 0) {
+        keep <- keep & stats::complete.cases(data[, vars, drop = FALSE])
+      }
     }
   }
   extra_vars <- intersect(extra_vars, names(data))
