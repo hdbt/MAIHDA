@@ -97,7 +97,7 @@ desc
 #> Sample:
 #>   Rows (total):                    3,000
 #>   Missing outcome:                 0 (0.0%)
-#>   Outside strata (missing dims):   0
+#>   Outside every stratum:           0
 #>   Analytic sample (complete case): 3,000
 #> 
 #> Observed outcome (3,000 non-missing): mean 28.883 (SD 6.743), median 27.865, range 15.800 to 81.250

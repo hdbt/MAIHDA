@@ -50,10 +50,11 @@ make_strata(
 - bin_rows:
 
   Optional logical vector, one element per row of `data`, selecting the
-  rows used to compute the auto-bin cut-points (every row is still
-  assigned a stratum). Mainly for internal use by
+  rows used to compute the auto-bin cut-points. The cut-points are
+  applied to every row; a row whose value lies outside them is in no
+  stratum. Mainly for internal use by
   [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
-  which passes the `subset` rows so that
+  which passes the rows the model fits so that
   `fit_maihda(..., subset = keep)` bins on the same sample as fitting
   `data[keep, ]`. Default `NULL` uses all rows.
 

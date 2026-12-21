@@ -69,6 +69,10 @@
 <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> on a <code><a href="../reference/maihda.html">maihda()</a></code> analysis draws <code>type = "predicted"</code> and <code>type = "upset"</code> from the adjusted model, with a “Null model” / “Adjusted model” subtitle, and <code><a href="../reference/maihda_table.html">maihda_table()</a></code> ranks strata by it (<code>which = "adjusted"</code> is the default), so its <code>random_effect</code>, <code>re_lower</code> and <code>re_upper</code> columns (“Stratum RE”) are the adjusted model’s stratum effects; <code>model = "null"</code> and <code>which = "null"</code> give the null model’s.</li>
 <li>
 <code>plot(type = "predicted")</code>, <code>plot(type = "upset")</code> and <code><a href="../reference/maihda_table.html">maihda_table()</a></code> show 95% intervals for the stratum’s predicted value on lme4 and brms fits, with the fixed effects’ and the stratum effect’s uncertainty together (and the dimension effects’ on a crossed-dimensions fit), in place of the stratum effect’s own interval; WeMix, ordinal and cumulative brms fits keep that interval. On lme4 the bars take the variance estimates as known and run short of 95% where the stratum variance is estimated near zero.</li>
+<li>
+<code><a href="../reference/fit_maihda.html">fit_maihda()</a></code>, <code><a href="../reference/maihda.html">maihda()</a></code> and <code><a href="../reference/compare_maihda_groups.html">compare_maihda_groups()</a></code> take the auto-bin cut-points of a numeric stratum dimension from the rows the model fits only: a row with a missing context, <code>id</code> or <code>time</code>, or with any missing value under a brms term base R cannot evaluate, such as <code>y | trials(n)</code> or <code>s(x)</code>, no longer moves them, so strata, VPCs and PCVs change for such data.</li>
+<li>
+<code>maihda_describe(formula, data)</code> takes the auto-bin cut-points from the rows the model fits, so its strata, counts and dimension levels are those of <code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> on the same formula and data; they came from every row.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
@@ -76,6 +80,8 @@
 <li>The Shiny app drops a selected covariate that is then chosen as the outcome or as a grouping variable, and a grouping variable then chosen as the outcome, and no longer offers them there; such a column was used in both roles (a stratum dimension among the covariates left the PCV unavailable).</li>
 <li>A URL from the Shiny app’s Bookmark button opens the app with the settings it saved, the selected outcome, grouping variables and covariates included where they are columns of the data; it opened with every input at its default.</li>
 <li>A URL from the Shiny app’s Bookmark button holds the dataset choice, the variables and the model options only; it also held the state of the tables and plots shown, every row index of the Data View table included (over 26,000 characters on PISA).</li>
+<li>
+<code><a href="../reference/maihda_describe.html">maihda_describe()</a></code> says in <code>$warnings</code> why rows are outside every stratum (a missing stratum dimension, a value outside an auto-binned dimension’s cut-points, or no stratum for their combination, as when <code>make_strata(min_n = )</code> drops it), and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> counts them as “Outside every stratum”; it called them all rows with a missing stratum dimension.</li>
 </ul></div>
 </div>
     <div class="section level2">

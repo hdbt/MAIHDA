@@ -14,16 +14,18 @@ are built by
 [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
 via the same formula-shorthand resolution as
 [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
-the analytic sample reproduces the engines' own row selection (missing
-outcome, covariates, stratum dimensions, context, and – for a weighted
-design – missing/non-positive sampling weights), and the outcome family
-uses the same auto-detection as the fitters. Stratum IDs, labels, and
-counts therefore match a subsequent
-[`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
-/
+with the cut-points of an auto-binned numeric dimension taken from the
+rows the fit uses, the analytic sample reproduces the engines' own row
+selection (missing outcome, covariates, stratum dimensions, context, and
+– for a weighted design – missing/non-positive sampling weights), and
+the outcome family uses the same auto-detection as the fitters. Stratum
+IDs, labels, and counts therefore match a subsequent
 [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
 / [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) on the
 same formula and data exactly.
+[`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+on its own takes the cut-points from every row, so its strata are the
+same when the model drops no row.
 
 ## Usage
 
@@ -100,9 +102,10 @@ maihda_describe(
 
   Passed to
   [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
-  when the formula shorthand builds the strata, so the description
-  matches a fit with the same `autobin` setting. Ignored for a
-  fitted-model input (the strata are already built). Default `TRUE`.
+  when the formula shorthand builds the strata, with the cut-points
+  taken from the rows the fit uses, so the description matches a fit
+  with the same `autobin` setting. Ignored for a fitted-model input (the
+  strata are already built). Default `TRUE`.
 
 - digits:
 
@@ -193,8 +196,8 @@ metadata:
 
   data-quality flags as a data frame of `check` / `message` rows (zero
   rows when clean): auto-binned or ID-like or linear-numeric dimensions,
-  empty/small strata, rows lost to missing dimensions, high or
-  concentrated outcome missingness, and weakly identified contexts
+  empty/small strata, rows outside every stratum, high or concentrated
+  outcome missingness, and weakly identified contexts
 
 - observations:
 
@@ -255,12 +258,16 @@ identical to a subsequent fit). With many small strata the stratum
 effects are shrunk toward the mean and the variance components are
 imprecise with either engine.
 
-**Missing data.** `$overview` separates the rows lost to a missing
-stratum dimension
+**Missing data.** `$overview` separates the rows outside every stratum –
+with a missing stratum dimension
 ([`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
-routes them to the NA stratum) from rows with a missing outcome, and
-reports the resulting complete-case `n_analytic` – computed with the
-same row mask the engines apply, so it equals
+routes them to the NA stratum), with a value of an auto-binned dimension
+outside its cut-points, which only a row the model drops can have, or
+with every dimension observed but no stratum, as when
+[`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+drops a combination with fewer rows than `min_n` – from rows with a
+missing outcome, and reports the resulting complete-case `n_analytic` –
+computed with the same row mask the engines apply, so it equals
 `nrow(fit_maihda(...)$data)`.
 
 **Weights.** With `sampling_weights`, weighted counts and weighted
@@ -310,7 +317,7 @@ desc
 #> Sample:
 #>   Rows (total):                    3,000
 #>   Missing outcome:                 0 (0.0%)
-#>   Outside strata (missing dims):   0
+#>   Outside every stratum:           0
 #>   Analytic sample (complete case): 3,000
 #> 
 #> Observed outcome (3,000 non-missing): mean 28.883 (SD 6.743), median 27.865, range 15.800 to 81.250

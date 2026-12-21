@@ -57,6 +57,19 @@
   cumulative brms fits keep that interval. On lme4 the bars take the
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  take the auto-bin cut-points of a numeric stratum dimension from the
+  rows the model fits only: a row with a missing context, `id` or
+  `time`, or with any missing value under a brms term base R cannot
+  evaluate, such as `y | trials(n)` or `s(x)`, no longer moves them, so
+  strata, VPCs and PCVs change for such data.
+- `maihda_describe(formula, data)` takes the auto-bin cut-points from
+  the rows the model fits, so its strata, counts and dimension levels
+  are those of
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  on the same formula and data; they came from every row.
 
 ### Bug fixes
 
@@ -77,6 +90,14 @@
   the variables and the model options only; it also held the state of
   the tables and plots shown, every row index of the Data View table
   included (over 26,000 characters on PISA).
+- [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  says in `$warnings` why rows are outside every stratum (a missing
+  stratum dimension, a value outside an auto-binned dimension’s
+  cut-points, or no stratum for their combination, as when
+  `make_strata(min_n = )` drops it), and
+  [`print()`](https://rdrr.io/r/base/print.html) counts them as “Outside
+  every stratum”; it called them all rows with a missing stratum
+  dimension.
 
 ## MAIHDA 0.3.1
 

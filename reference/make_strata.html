@@ -104,11 +104,11 @@ explicit, reproducible cut-points.</p></dd>
 
 <dt id="arg-bin-rows">bin_rows<a class="anchor" aria-label="anchor" href="#arg-bin-rows"></a></dt>
 <dd><p>Optional logical vector, one element per row of <code>data</code>,
-selecting the rows used to compute the auto-bin cut-points (every row is still
-assigned a stratum). Mainly for internal use by <code><a href="fit_maihda.html">fit_maihda</a></code>, which
-passes the <code>subset</code> rows so that <code>fit_maihda(..., subset = keep)</code>
-bins on the same sample as fitting <code>data[keep, ]</code>. Default <code>NULL</code>
-uses all rows.</p></dd>
+selecting the rows used to compute the auto-bin cut-points. The cut-points are
+applied to every row; a row whose value lies outside them is in no stratum.
+Mainly for internal use by <code><a href="fit_maihda.html">fit_maihda</a></code>, which passes the rows the
+model fits so that <code>fit_maihda(..., subset = keep)</code> bins on the same sample
+as fitting <code>data[keep, ]</code>. Default <code>NULL</code> uses all rows.</p></dd>
 
 </dl></div>
     <div class="section level2">

@@ -8,13 +8,15 @@ accounting, and – for a contextual cross-classified design – the context
 units. It is the pre-model counterpart of maihda_table.
 The description comes from the same machinery as the model: the strata
 are built by make_strata via the same formula-shorthand
-resolution as fit_maihda, the analytic sample reproduces the
-engines' own row selection (missing outcome, covariates, stratum dimensions,
-context, and – for a weighted design – missing/non-positive sampling
-weights), and the outcome family uses the same auto-detection as the fitters.
-Stratum IDs, labels, and counts therefore match a subsequent
-make_strata() / fit_maihda() / maihda on the same
-formula and data exactly."><meta property="og:description" content="Builds the standard &amp;#8220;Table 1&amp;#8221; descriptives of a MAIHDA analytic sample
+resolution as fit_maihda, with the cut-points of an auto-binned
+numeric dimension taken from the rows the fit uses, the analytic sample
+reproduces the engines' own row selection (missing outcome, covariates, stratum
+dimensions, context, and – for a weighted design – missing/non-positive
+sampling weights), and the outcome family uses the same auto-detection as the
+fitters. Stratum IDs, labels, and counts therefore match a subsequent
+fit_maihda() / maihda on the same formula and data exactly.
+make_strata() on its own takes the cut-points from every row, so its
+strata are the same when the model drops no row."><meta property="og:description" content="Builds the standard &amp;#8220;Table 1&amp;#8221; descriptives of a MAIHDA analytic sample
 before any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension, family-aware
@@ -23,13 +25,15 @@ accounting, and – for a contextual cross-classified design – the context
 units. It is the pre-model counterpart of maihda_table.
 The description comes from the same machinery as the model: the strata
 are built by make_strata via the same formula-shorthand
-resolution as fit_maihda, the analytic sample reproduces the
-engines' own row selection (missing outcome, covariates, stratum dimensions,
-context, and – for a weighted design – missing/non-positive sampling
-weights), and the outcome family uses the same auto-detection as the fitters.
-Stratum IDs, labels, and counts therefore match a subsequent
-make_strata() / fit_maihda() / maihda on the same
-formula and data exactly."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
+resolution as fit_maihda, with the cut-points of an auto-binned
+numeric dimension taken from the rows the fit uses, the analytic sample
+reproduces the engines' own row selection (missing outcome, covariates, stratum
+dimensions, context, and – for a weighted design – missing/non-positive
+sampling weights), and the outcome family uses the same auto-detection as the
+fitters. Stratum IDs, labels, and counts therefore match a subsequent
+fit_maihda() / maihda on the same formula and data exactly.
+make_strata() on its own takes the cut-points from every row, so its
+strata are the same when the model drops no row."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -91,13 +95,15 @@ accounting, and – for a contextual cross-classified design – the context
 units. It is the pre-model counterpart of <code><a href="maihda_table.html">maihda_table</a></code>.</p>
 <p>The description comes from the <em>same machinery</em> as the model: the strata
 are built by <code><a href="make_strata.html">make_strata</a></code> via the same formula-shorthand
-resolution as <code><a href="fit_maihda.html">fit_maihda</a></code>, the analytic sample reproduces the
-engines' own row selection (missing outcome, covariates, stratum dimensions,
-context, and – for a weighted design – missing/non-positive sampling
-weights), and the outcome family uses the same auto-detection as the fitters.
-Stratum IDs, labels, and counts therefore match a subsequent
-<code><a href="make_strata.html">make_strata()</a></code> / <code><a href="fit_maihda.html">fit_maihda()</a></code> / <code><a href="maihda.html">maihda</a></code> on the same
-formula and data exactly.</p>
+resolution as <code><a href="fit_maihda.html">fit_maihda</a></code>, with the cut-points of an auto-binned
+numeric dimension taken from the rows the fit uses, the analytic sample
+reproduces the engines' own row selection (missing outcome, covariates, stratum
+dimensions, context, and – for a weighted design – missing/non-positive
+sampling weights), and the outcome family uses the same auto-detection as the
+fitters. Stratum IDs, labels, and counts therefore match a subsequent
+<code><a href="fit_maihda.html">fit_maihda()</a></code> / <code><a href="maihda.html">maihda</a></code> on the same formula and data exactly.
+<code><a href="make_strata.html">make_strata()</a></code> on its own takes the cut-points from every row, so its
+strata are the same when the model drops no row.</p>
     </div>
 
     <div class="section level2">
@@ -171,9 +177,9 @@ zero-count combinations of the observed dimension levels are appended to
 
 <dt id="arg-autobin">autobin<a class="anchor" aria-label="anchor" href="#arg-autobin"></a></dt>
 <dd><p>Passed to <code><a href="make_strata.html">make_strata</a></code> when the formula shorthand
-builds the strata, so the description matches a fit with the same
-<code>autobin</code> setting. Ignored for a fitted-model input (the strata are
-already built). Default <code>TRUE</code>.</p></dd>
+builds the strata, with the cut-points taken from the rows the fit uses, so
+the description matches a fit with the same <code>autobin</code> setting. Ignored
+for a fitted-model input (the strata are already built). Default <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg-digits">digits<a class="anchor" aria-label="anchor" href="#arg-digits"></a></dt>
@@ -252,8 +258,8 @@ its weights). Supply it by name.</p></dd>
   <dt>warnings</dt>
 <dd><p>data-quality flags as a data frame of <code>check</code> /
     <code>message</code> rows (zero rows when clean): auto-binned or ID-like or
-    linear-numeric dimensions, empty/small strata, rows lost to missing
-    dimensions, high or concentrated outcome missingness, and weakly
+    linear-numeric dimensions, empty/small strata, rows outside every
+    stratum, high or concentrated outcome missingness, and weakly
     identified contexts</p></dd>
 
   <dt>observations</dt>
@@ -306,11 +312,14 @@ rows of <code>$strata</code> (with <code>stratum = NA</code>, so real stratum ID
 identical to a subsequent fit). With many small strata the stratum effects are
 shrunk toward the mean and the variance components are imprecise with either
 engine.</p>
-<p><strong>Missing data.</strong> <code>$overview</code> separates the rows lost to a missing
-stratum dimension (<code><a href="make_strata.html">make_strata()</a></code> routes them to the NA stratum) from
-rows with a missing outcome, and reports the resulting complete-case
-<code>n_analytic</code> – computed with the same row mask the engines apply, so it
-equals <code>nrow(fit_maihda(...)$data)</code>.</p>
+<p><strong>Missing data.</strong> <code>$overview</code> separates the rows outside every
+stratum – with a missing stratum dimension (<code><a href="make_strata.html">make_strata()</a></code> routes them to
+the NA stratum), with a value of an auto-binned dimension outside its
+cut-points, which only a row the model drops can have, or with every dimension
+observed but no stratum, as when <code><a href="make_strata.html">make_strata()</a></code> drops a combination with
+fewer rows than <code>min_n</code> – from rows with a missing outcome, and reports
+the resulting complete-case <code>n_analytic</code> – computed with the same row mask
+the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>.</p>
 <p><strong>Weights.</strong> With <code>sampling_weights</code>, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and
 rows with a missing or non-positive weight are excluded from the analytic
@@ -352,7 +361,7 @@ coincide there.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Sample:</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Rows (total):                    3,000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Missing outcome:                 0 (0.0%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Outside strata (missing dims):   0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Outside every stratum:           0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Analytic sample (complete case): 3,000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Observed outcome</span> (3,000 non-missing): mean 28.883 (SD 6.743), median 27.865, range 15.800 to 81.250</span>
