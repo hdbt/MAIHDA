@@ -72,9 +72,9 @@ as events out of trials instead of one trial per row. That reading applies
 when the weights are non-unit whole numbers -- the same rule
 \code{\link{maihda_discriminatory_accuracy}} uses, so the two never report
 different sample sizes for one model -- and it covers a proportion response
-and a 0/1 frequency-cell response alike. Non-integral weights are not trial
-counts and are left alone. The \code{binomial_weights} overrides available
-on the AUC have no counterpart here: they select an estimand for the
+and a two-level frequency-cell response alike. Non-integral weights are not
+trial counts and are left alone. The \code{binomial_weights} overrides
+available on the AUC have no counterpart here: they select an estimand for the
 concordance, not a way to count a sample. Mutually exclusive with
 \code{sampling_weights}, which are design weights and mean something
 different. Must be omitted for a fitted-model input (the fit already carries
@@ -107,7 +107,8 @@ An object of class \code{maihda_describe}: a list of export-ready
   \item{outcome_overall}{the same family-aware outcome summary over every row
     with an observed outcome}
   \item{outcome_levels}{the outcome's category distribution (binomial /
-    ordinal outcomes; \code{NULL} otherwise)}
+    ordinal outcomes; \code{NULL} otherwise), under the labels in the data: 0
+    and 1 for a fit that recoded a two-level outcome}
   \item{context}{one row per context unit: \code{context}, \code{level},
     \code{n}, \code{n_analytic}, \code{pct} (\code{NULL} without a context)}
   \item{missingness}{per variable (outcome, each dimension, each context,
@@ -115,8 +116,8 @@ An object of class \code{maihda_describe}: a list of export-ready
   \item{warnings}{data-quality flags as a data frame of \code{check} /
     \code{message} rows (zero rows when clean): auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
-    stratum, high or concentrated outcome missingness, and weakly
-    identified contexts}
+    stratum, outcome values the model does not fit, high or concentrated
+    outcome missingness, and weakly identified contexts}
   \item{observations}{a slim per-row frame (stratum and the outcome
     numerator/denominator on the summary scale) kept so \code{plot()} is
     self-contained}
@@ -157,22 +158,28 @@ is never described with a Gaussian mean/SD as if continuous:
   \item binomial (including an aggregated outcome written either as
     \code{cbind(success, failure)} or, for \code{brms}, as
     \code{success | trials(n)}): event count, trials, and the observed
-    proportion. Trials are the binomial denominator, so a row with a missing
-    or non-positive trial count has no observed outcome;
+    proportion. The second level of a two-level outcome is the event, whatever
+    its coding (0/1, 1/2, a factor or text). Under \code{brms::bernoulli()} two
+    values that are not whole numbers are coded 0/1 as well, and a single value
+    is 1 unless it is 0, as brms codes them. Trials are the binomial
+    denominator, so a row with a missing or non-positive trial count has no
+    observed outcome. Any other numeric outcome is read as proportions; a
+    value outside 0 to 1 in a row the model fits is an error, because no
+    binomial model takes it;
   \item poisson / negative binomial: the same numeric summaries, read as the
     observed count mean (rate);
   \item cumulative (ordinal): the mean and (lower) median category score
-    (categories scored 1..K in level order, the same convention as the
-    package's plots), with the full category distribution in
-    \code{$outcome_levels}.
+    (the categories among the rows the model fits, scored 1..K in level order,
+    the same convention as the package's plots), with the full category
+    distribution in \code{$outcome_levels}.
 }
 
 \strong{Rows behind each summary.} \code{$strata} and
 \code{$outcome_overall} summarise every row with an observed outcome, which
-can include rows a model drops, for example for a missing covariate. When
-\code{x} is a formula and the outcome is binary, a value other than the two
-levels the model fits counts as a missing outcome in a row with a missing
-\code{context}.
+can include rows a model drops, for example for a missing covariate. If such a
+row holds a value of a two-level or ordered outcome that none of the fitted rows
+has, the value counts as a missing outcome; \code{$warnings} names it, unless
+the fit being described already stores it as missing.
 \code{$dimensions} summarises each level over its rows in the analytic
 sample, the rows a model fits, pooling the strata that share the level row by
 row: a level's mean is the mean of its rows, not of its stratum means. Its
@@ -203,6 +210,10 @@ the resulting complete-case \code{n_analytic} -- computed with the same row mask
 the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that a row
 with a missing value under a term that gives it a value, such as \code{is.na(x)}, is
 counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
+An explicit \code{NA} level of a factor is a missing value in a stratum dimension, as
+in \code{make_strata()}, and in an unordered outcome of a cumulative model, which the
+fit makes ordered without it. \code{$context} lists it as a unit of its own, and
+\code{$outcome_levels} as a category of an ordered outcome.
 
 \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and

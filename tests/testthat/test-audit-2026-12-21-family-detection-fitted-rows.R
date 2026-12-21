@@ -410,11 +410,4 @@ test_that("maihda_describe() leaves the other outcomes of a row without a contex
   counts <- maihda_describe(agg, data = d, context = "school", family = "binomial")
   expect_identical(counts$outcome_overall$outcome_events, sum(d$y))
   expect_identical(counts$outcome_overall$outcome_trials, 242)
-  # A row with a context keeps its value. The third and the fifth row hold a 2 and no
-  # model fits either, but only the fifth lacks a context.
-  expect_identical(
-    maihda_describe_drop_context_values(c(0, 1, 2, 1, 2), stats::binomial(),
-                                        keep = c(TRUE, TRUE, FALSE, TRUE, FALSE),
-                                        no_context = c(FALSE, FALSE, FALSE, FALSE, TRUE)),
-    c(0, 1, 2, 1, NA))
 })
