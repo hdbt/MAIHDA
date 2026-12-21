@@ -57,13 +57,22 @@
   cumulative brms fits keep that interval. On lme4 the bars take the
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
+- [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  no longer counts a row with a missing `context` toward `min_group_n`
+  and the two strata a group needs, nor, under a term base R cannot
+  evaluate, such as the brms terms `y | trials(n)` and `s(x)`, a row
+  with any missing value or an unusable sampling weight: a group too
+  small without such rows is skipped, where it was fitted on the rest or
+  reported as a failed fit, and the `n` and `n_strata` of a group
+  without a fit leave them out.
 - [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
   [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   take the auto-bin cut-points of a numeric stratum dimension from the
-  rows the model fits only: a row with a missing context, `id` or
-  `time`, or with any missing value under a brms term base R cannot
-  evaluate, such as `y | trials(n)` or `s(x)`, no longer moves them, so
+  rows the model fits only (a comparison from those of every group, a
+  skipped one included): a row with a missing context, `id` or `time`,
+  or with any missing value under a term base R cannot evaluate, such as
+  the brms terms `y | trials(n)` and `s(x)`, no longer moves them, so
   strata, VPCs and PCVs change for such data.
 - `maihda_describe(formula, data)` takes the auto-bin cut-points from
   the rows the model fits, so its strata, counts and dimension levels

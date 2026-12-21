@@ -83,20 +83,27 @@ compare_maihda_groups(
   Logical. When TRUE (default) intersectional strata are defined once on
   the full data so that a stratum denotes the same combination in every
   group; this makes the stratum *definitions* comparable across groups.
-  Note that a group may still not contain every stratum, so two groups'
-  VPCs can be estimated over different sets of populated strata – they
-  are then not strictly directly comparable, and the function warns when
-  this happens. When FALSE, strata are rebuilt independently within each
-  group (stratum identities are then not comparable across groups at
-  all).
+  The cut-points of an auto-binned numeric dimension come from the
+  analytic rows (see `min_group_n`) of all groups together, those of a
+  group that is skipped or whose fit fails included; to leave a group
+  out, drop its rows from `data`. Note that a group may still not
+  contain every stratum, so two groups' VPCs can be estimated over
+  different sets of populated strata – they are then not strictly
+  directly comparable, and the function warns when this happens. When
+  FALSE, strata are rebuilt independently within each group (stratum
+  identities are then not comparable across groups at all).
 
 - min_group_n:
 
-  Minimum size of the *analytic* sample a group must have – the rows
-  that survive the model frame (covariate transformations applied, rows
-  with a missing outcome/covariate dropped) – to be modelled. Groups
-  with a smaller usable sample are skipped with a warning, even if they
-  have more raw rows. Default 30.
+  Minimum size of the *analytic* sample a group must have to be
+  modelled: the rows its model can use, with covariate transformations
+  applied and rows with a missing outcome, covariate, stratum dimension
+  or `context` dropped. For a formula with a term base R cannot
+  evaluate, such as the brms terms `y | trials(n)` and `s(x)`, the
+  sample is the rows with no missing value in the formula's columns and
+  `context`, before any transformation. Groups with a smaller usable
+  sample are skipped with a warning, even if they have more raw rows.
+  Default 30.
 
 - bootstrap:
 
@@ -240,15 +247,13 @@ contextual partition: `var_context` (the between-context variance,
 summed over contexts) and `vpc_context` (the contexts' share of the
 group's unexplained variance); the per-context split is on the
 `"context_per"` attribute and the context name(s) on `"context_var"`.
-These are dropped when no context is supplied. `n` is the analytic
-sample size used by the model (after dropping rows with a missing
-outcome/covariate) for both fitted and skipped groups, falling back to
-the raw row count only when the model frame cannot be built. `var_other`
-is the variance of any additional random effects and is 0 for the
-canonical single-stratum model. Groups that were skipped or failed have
-`NA` metrics and an explanatory `status`; for a failed fit it is
-`"fit failed: "` followed by the first line of the error, whose whole
-message is in a warning.
+These are dropped when no context is supplied. `n` is the size of the
+group's analytic sample (see `min_group_n`), also for a group that was
+skipped or whose fit failed. `var_other` is the variance of any
+additional random effects and is 0 for the canonical single-stratum
+model. Groups that were skipped or failed have `NA` metrics and an
+explanatory `status`; for a failed fit it is `"fit failed: "` followed
+by the first line of the error, whose whole message is in a warning.
 
 ## Details
 
@@ -278,13 +283,13 @@ uncertainty; whether two intervals overlap is *not* a valid test of the
 difference between their VPCs, which would require modelling that
 difference directly.
 
-Robustness: a group whose *analytic* sample (rows surviving the model
-frame) has fewer than `min_group_n` observations is always skipped with
-a warning. A group with fewer than two populated strata is also skipped
-(VPC is undefined with a single stratum) when the stratum membership is
-known before fitting – that is, when `shared_strata = TRUE` or `data`
-already carries a `stratum` column. Under `shared_strata = FALSE` strata
-are rebuilt inside each group, so a degenerate single-stratum group is
+Robustness: a group whose *analytic* sample has fewer than `min_group_n`
+observations is always skipped with a warning. A group whose analytic
+sample has fewer than two populated strata is also skipped (VPC is
+undefined with a single stratum) when the stratum membership is known
+before fitting – that is, when `shared_strata = TRUE` or `data` already
+carries a `stratum` column. Under `shared_strata = FALSE` strata are
+rebuilt inside each group, so a degenerate single-stratum group is
 instead reported with a "fit failed" status rather than a pre-fit skip.
 A singular fit yields a VPC of 0 rather than an error (unlike
 [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)).
