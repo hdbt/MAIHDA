@@ -7,12 +7,12 @@
 # expected intersectional strata, dimension distributions, per-stratum outcome
 # summaries, missingness accounting, and context units). It introduces no new
 # machinery: the strata come from make_strata() via the same shorthand
-# resolution as fit_maihda() (maihda_resolve_strata_formula), with the auto-bin
-# cut-points from the same rows (maihda_strata_bin_rows), the analytic sample from
-# the same row mask the engines apply (maihda_analytic_keep_mask), the family from
-# the same auto-detection as the fitters, and the outcome values from the same
-# family-aware extraction as the plots (maihda_observed_outcome_for_plot) -- so the
-# description is guaranteed to match a subsequent fit_maihda() / maihda() exactly.
+# resolution as fit_maihda() (maihda_resolve_strata_formula), the auto-bin cut-points
+# and the analytic sample from the rows the engines keep (maihda_strata_bin_rows), the
+# family from the same auto-detection as the fitters, and the outcome values from the
+# same family-aware extraction as the plots (maihda_observed_outcome_for_plot) -- so the
+# description matches a subsequent fit_maihda() / maihda(), except where only brms drops
+# a row (Missing data, below).
 
 # Documented thresholds for the data-quality flags in $warnings.
 .maihda_describe_high_missing <- 10     # % outcome missingness that trips the overall flag
@@ -42,7 +42,8 @@
 #' dimensions, context, and -- for a weighted design -- missing/non-positive
 #' sampling weights), and the outcome family uses the same auto-detection as the
 #' fitters. Stratum IDs, labels, and counts therefore match a subsequent
-#' \code{fit_maihda()} / \code{\link{maihda}} on the same formula and data exactly.
+#' \code{fit_maihda()} / \code{\link{maihda}} on the same formula and data, except where
+#' only \code{brms} drops a row (see Missing data).
 #' \code{make_strata()} on its own takes the cut-points from every row, so its
 #' strata are the same when the model drops no row.
 #'
@@ -99,7 +100,9 @@
 #' observed but no stratum, as when \code{make_strata()} drops a combination with
 #' fewer rows than \code{min_n} -- from rows with a missing outcome, and reports
 #' the resulting complete-case \code{n_analytic} -- computed with the same row mask
-#' the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}.
+#' the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that a row
+#' with a missing value under a term that gives it a value, such as \code{is.na(x)}, is
+#' counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
 #'
 #' \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 #' outcome means/proportions are reported alongside the unweighted ones, and
@@ -388,14 +391,7 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   # transformed terms honoured, NA stratum (a row outside every stratum) /
   # missing outcome / covariates / context dropped, and missing/non-positive
   # sampling weights excluded the way the weighted engines exclude them.
-  keep <- maihda_analytic_keep_mask(formula, data, weights = detect_weights)
-  if (is.null(keep)) {
-    # Fallback when the model frame cannot be built (mirrors the detection
-    # helpers' raw fallback): complete cases over the formula's columns.
-    vars_needed <- intersect(all.vars(formula), names(data))
-    keep <- stats::complete.cases(data[, vars_needed, drop = FALSE])
-    if (!is.null(detect_weights)) keep <- keep & !is.na(detect_weights)
-  }
+  keep <- maihda_strata_bin_rows(formula, data, weights = detect_weights)
 
   maihda_describe_build(
     formula = formula, data = data, analytic_data = data[keep, , drop = FALSE],

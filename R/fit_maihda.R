@@ -772,14 +772,15 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # filtered analytic data. A row the fit drops can still carry an extreme but
   # non-missing value of the binning variable, which would shift the quantiles and
   # redefine OTHER rows' strata. The fitted rows leave out those removed by `subset`,
-  # by a missing outcome or covariate (na.omit over the model frame, transformed
-  # terms such as log(x) included), by a missing precision weight or offset, by an
-  # invalid sampling weight (non-finite / <= 0, mapped to NA in `detect_weights`
-  # above), and by a missing context, id or time, which enter the formula only
-  # below (maihda_strata_bin_rows()).
+  # by a missing outcome or covariate (na.omit over the model frame, or brms's own
+  # rule, transformed terms such as log(x) included), by a missing precision weight or
+  # offset, by an invalid sampling weight (non-finite / <= 0, mapped to NA in
+  # `detect_weights` above), and by a missing context, id or time, which enter the
+  # formula only below (maihda_strata_bin_rows()).
   strata_bin_rows <- maihda_strata_bin_rows(
     formula, data, subset = subset_value, weights = detect_weights,
-    offset = offset_value, extra_vars = c(context, lng_spec$id, lng_spec$time))
+    offset = offset_value, extra_vars = c(context, lng_spec$id, lng_spec$time),
+    engine = engine)
   strata_res <- maihda_resolve_strata_formula(formula, data, autobin,
                                               bin_rows = strata_bin_rows)
   formula <- strata_res$formula
@@ -809,38 +810,17 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     # formula's variables plus id/time. Every ROW-SENSITIVE longitudinal check and
     # the time-centering below key off THIS mask, not the full input: validating or
     # centering on rows the fit drops is what let an excluded row (an out-of-subset
-    # occasion, a missing outcome/covariate, a zero/NA-weight row) spuriously fail
-    # the cross-stratum id check, slip past the repeated-measures gate, or mis-anchor
-    # the centering. Falls back to keeping every row if the mask cannot be built.
-    analytic_keep <- tryCatch({
-      # Transformation-aware: model.frame + na.omit over the resolved formula, so a
-      # row whose fixed-effect transformation is non-finite (e.g. log(x) of x <= 0)
-      # is dropped here exactly as lme4 will drop it. A raw complete.cases() over the
-      # source columns instead keeps such a row (the raw x is non-NA), leaving the
-      # longitudinal checks and the time-centering below keyed off rows the fit never
-      # sees -- mis-anchoring the centre and spuriously failing the cross-stratum id
-      # check on an excluded (id, stratum) pairing.
-      k <- maihda_analytic_keep_mask(formula, data, subset = subset_value,
-                                     weights = weights_value, offset = offset_value)
-      if (is.null(k)) {
-        # Model frame could not be built: fall back to the raw check over the
-        # formula's source variables (id/time are appended below either way).
-        k <- maihda_row_mask(data, subset = subset_value, weights = weights_value,
-                             offset = offset_value)
-        fvars <- intersect(all.vars(formula), names(data))
-        if (length(fvars) > 0) {
-          k <- k & stats::complete.cases(data[, fvars, drop = FALSE])
-        }
-      }
-      # id/time are not part of the (pre-growth) formula yet, so guard them
-      # explicitly. They are plain grouping/time columns with no transformation, for
-      # which a raw complete.cases is exact.
-      idtime <- intersect(c(lng_spec$id, lng_spec$time), names(data))
-      if (length(idtime) > 0) {
-        k <- k & stats::complete.cases(data[, idtime, drop = FALSE])
-      }
-      k
-    }, error = function(e) rep(TRUE, nrow(data)))
+    # occasion, a missing outcome/covariate, a value only a transformation such as
+    # log(x) makes missing, a zero/NA-weight row) spuriously fail the cross-stratum id
+    # check, slip past the repeated-measures gate, or mis-anchor the centering. id and
+    # time are not in the formula yet. Falls back to keeping every row if the mask
+    # cannot be built.
+    analytic_keep <- tryCatch(
+      maihda_strata_bin_rows(formula, data, subset = subset_value,
+                             weights = weights_value, offset = offset_value,
+                             extra_vars = c(lng_spec$id, lng_spec$time),
+                             engine = engine),
+      error = function(e) rep(TRUE, nrow(data)))
     if (!any(analytic_keep)) analytic_keep <- rep(TRUE, nrow(data))
     analytic_data <- data[analytic_keep, , drop = FALSE]
 
@@ -1259,11 +1239,9 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
       # Re-check the category count on the analytic sample the same way the clmm
       # path does, but BEFORE the (expensive) Stan fit: a category present only on
       # rows brms drops for missingness would otherwise silently reduce the model
-      # order. sampling_weights, if any, already pruned `data` above, so the model
-      # frame here reflects the rows brms will actually use.
+      # order. sampling_weights, if any, already pruned `data` above.
       resp_name <- all.vars(formula[[2]])[1]
-      ord_keep <- maihda_analytic_keep_mask(formula, data)
-      ord_y <- if (is.null(ord_keep)) data[[resp_name]] else data[[resp_name]][ord_keep]
+      ord_y <- data[[resp_name]][maihda_brms_complete_rows(formula, data)]
       maihda_ordinal_assert_min_levels(droplevels(ord_y), resp_name)
       fit_env$data <- data
       family <- maihda_brms_cumulative_family(family)

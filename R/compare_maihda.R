@@ -422,10 +422,9 @@ plot.maihda_comparison <- function(x, ...) {
 #' @param min_group_n Minimum size of the \emph{analytic} sample a group must have
 #'   to be modelled: the rows its model can use, with covariate transformations
 #'   applied and rows with a missing outcome, covariate, stratum dimension or
-#'   \code{context} dropped. For a formula with a term base R cannot evaluate, such as
-#'   the brms terms \code{y | trials(n)} and \code{s(x)}, the sample is the rows with no
-#'   missing value in the formula's columns and \code{context}, before any
-#'   transformation. Groups with a smaller usable sample are skipped with a warning,
+#'   \code{context} dropped. With \code{engine = "brms"} a missing value in any column
+#'   of the formula drops the row, also under a term that gives the row a value, such as
+#'   \code{is.na(x)}. Groups with a smaller usable sample are skipped with a warning,
 #'   even if they have more raw rows. Default 30.
 #' @param bootstrap Logical; compute per-group parametric-bootstrap VPC
 #'   confidence intervals. lme4 engine only. Default FALSE.
@@ -931,7 +930,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   if (isTRUE(shared_strata)) {
     bin_rows <- maihda_strata_bin_rows(formula, data, subset = grouped_rows,
                                        weights = detect_weights, offset = offset_value,
-                                       extra_vars = context)
+                                       extra_vars = context, engine = engine)
   }
   prepared <- maihda_prepare_group_strata(formula, data, shared_strata, autobin,
                                           bin_rows = bin_rows)
@@ -1096,7 +1095,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       # row count / min_group_n guard just as the engine's fit will (offset sliced to
       # this group's rows).
       offset = slice_full(offset_value, idx),
-      extra_vars = context
+      extra_vars = context, engine = engine
     )
     n_g <- sum(analytic_rows)
     row <- data.frame(

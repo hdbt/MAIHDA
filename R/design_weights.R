@@ -992,37 +992,66 @@ maihda_drop_weights_call <- function(expr, wcol) {
   expr
 }
 
-#' Rows complete on every variable a brms model will use
+#' The rows brms keeps of the data it is given
 #'
-#' Mirrors the rows brms retains after its own NA exclusion: complete on the
-#' response and its addition-term variables (\code{y | trials(n)}), on the
-#' fixed-effect terms -- evaluated through the model frame, so a transformed
-#' predictor whose transformation yields \code{NA}/\code{NaN} counts as
-#' incomplete -- and on every variable in the random-effect terms.
+#' brms drops a row where a column that a term of the formula names has a missing
+#' value, even if the term itself has one, as \code{is.na(x)} does, or where one of
+#' the expressions it evaluates is missing: the outcome (\code{y} of
+#' \code{y | trials(n)}), each ordinary term of the fixed part and of the random
+#' slopes, and the arguments of a term of its own (\code{log(x)} of
+#' \code{s(log(x))}). A term taken out with \code{-} drops no row.
 #'
 #' @param formula The (pre-weights-injection) model formula.
-#' @param data The model data.
+#' @param data The data brms is given.
 #' @return A logical vector over the rows of \code{data}.
 #' @keywords internal
 maihda_brms_complete_rows <- function(formula, data) {
-  ok <- rep(TRUE, nrow(data))
-  fixed <- maihda_nobars(formula)
-  tt <- tryCatch(stats::delete.response(stats::terms(fixed, data = data)),
-                 error = function(e) NULL)
-  if (!is.null(tt)) {
-    mf <- tryCatch(stats::model.frame(tt, data, na.action = stats::na.pass),
-                   error = function(e) NULL)
-    if (!is.null(mf) && nrow(mf) == nrow(data)) {
-      ok <- ok & stats::complete.cases(mf)
-    }
+  env <- environment(formula)
+  # y of y | trials(n), and x of (x |id| g), whose id is no variable.
+  before_bar <- function(expr) {
+    if (is.call(expr) && identical(expr[[1]], as.name("|"))) expr[[2]] else expr
   }
-  raw_vars <- unique(c(
-    if (length(formula) == 3) all.vars(formula[[2]]),
-    unlist(lapply(reformulas::findbars(formula), all.vars), use.names = FALSE)
-  ))
-  raw_vars <- intersect(raw_vars, names(data))
-  if (length(raw_vars) > 0) {
-    ok <- ok & stats::complete.cases(data[raw_vars])
+  response <- if (length(formula) == 3) formula[[2]]
+  fixed <- maihda_nobars(formula)
+  bars <- reformulas::findbars(formula)
+  parts <- c(list(fixed[[length(fixed)]]),
+             lapply(bars, function(bar) before_bar(bar[[2]])))
+  exprs <- c(if (!is.null(response)) list(before_bar(response)),
+             unlist(lapply(parts, maihda_formula_variables, data = data, env = env)))
+  ok <- maihda_rows_with_value(exprs, data, env)
+  named <- c(exprs, list(response), lapply(bars, function(bar) bar[[3]]))
+  vars <- intersect(unlist(lapply(named, all.vars)), names(data))
+  if (length(vars) > 0) {
+    ok <- ok & stats::complete.cases(data[vars])
+  }
+  ok
+}
+
+# The variables that `part`, a piece of a formula's right-hand side, uses, as R evaluates
+# them for a model frame: x, log(z) and s(w) of x * log(z) + s(w) - v. terms() lists v as
+# well, which is in none of its terms. An offset is in none either, but is used.
+maihda_formula_variables <- function(part, data, env) {
+  tryCatch({
+    tt <- stats::terms(stats::as.formula(call("~", part), env), data = data)
+    in_term <- which(rowSums(as.matrix(attr(tt, "factors"))) > 0)
+    as.list(attr(tt, "variables"))[-1][c(in_term, attr(tt, "offset"))]
+  }, error = function(e) list())
+}
+
+# The rows every one of `exprs` has a value for. One that base R cannot evaluate row by
+# row, such as s(log(x), k = 5), is read through its arguments, as brms reads them.
+maihda_rows_with_value <- function(exprs, data, env) {
+  ok <- rep(TRUE, nrow(data))
+  for (expr in exprs) {
+    value <- tryCatch(eval(expr, data, env), error = function(e) NULL)
+    by_row <- !is.null(value) && (is.atomic(value) || is.data.frame(value)) &&
+      NROW(value) == nrow(data)
+    ok <- ok & if (by_row) {
+      stats::complete.cases(value)
+    } else {
+      args <- lapply(as.list(expr)[-1], maihda_formula_variables, data = data, env = env)
+      maihda_rows_with_value(unlist(args), data, env)
+    }
   }
   ok
 }
@@ -1072,7 +1101,8 @@ maihda_prepare_brms_sampling_weights <- function(data, formula, sampling_weights
                            "non-positive sampling weights before the brms fit."),
                     sum(!keep)), call. = FALSE)
   }
-  incomplete <- keep & !maihda_brms_complete_rows(formula, data)
+  incomplete <- keep
+  incomplete[keep] <- !maihda_brms_complete_rows(formula, data[keep, , drop = FALSE])
   if (sum(incomplete) > 0) {
     keep <- keep & !incomplete
     if (!any(keep)) {
@@ -1090,7 +1120,10 @@ maihda_prepare_brms_sampling_weights <- function(data, formula, sampling_weights
     data <- data[keep, , drop = FALSE]
     w <- w[keep]
   }
-  data[[.maihda_brms_weights_col]] <- w * length(w) / sum(w)
+  # brms evaluates the terms once more, on these rows, and one such as cut(x, quantile(x))
+  # is then missing on another: the mean is taken over the rows it keeps.
+  fitted <- maihda_brms_complete_rows(formula, data)
+  data[[.maihda_brms_weights_col]] <- w * sum(fitted) / sum(w[fitted])
   list(
     data = data,
     formula = maihda_brms_weights_formula(formula, .maihda_brms_weights_col),
