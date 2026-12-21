@@ -79,6 +79,26 @@
   are those of
   [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
   on the same formula and data; they came from every row.
+- The default family in
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md),
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  and
+  [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  no longer depends on rows with a missing `context`, `id` or `time` (in
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  also `group`), which the model drops: such a row, holding a third
+  value, made a 0/1 outcome gaussian or stopped the call on a character
+  or ordered outcome.
+- [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  treats a row in an explicit `NA` level of `group`, which no group’s
+  model fits, as a row without a group: it no longer moves the shared
+  auto-bin cut-points or the family choice. The cut-points now count the
+  rows of a `NaN` group, which does get a model.
+- `maihda_describe(formula, data)` counts a value of a binary outcome
+  other than the two levels the model fits as missing in a row without a
+  `context`; under `family = "binomial"` a stray 2 counted as two events
+  and a stray label stopped the call.
 
 ### Bug fixes
 

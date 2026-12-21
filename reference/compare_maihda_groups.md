@@ -75,8 +75,9 @@ compare_maihda_groups(
 
   Model family. Default "gaussian". As in
   [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
-  a binary outcome is auto-detected once on the full data and switched
-  to "binomial" (with a warning) so every group uses the same family.
+  a binary outcome is auto-detected once, over the rows of all groups
+  together, and switched to "binomial" (with a warning) so every group
+  uses the same family.
 
 - shared_strata:
 

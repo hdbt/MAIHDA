@@ -237,17 +237,19 @@ is never described with a Gaussian mean/SD as if continuous:
 
 **Rows behind each summary.** `$strata` and `$outcome_overall` summarise
 every row with an observed outcome, which can include rows a model
-drops, for example for a missing covariate. `$dimensions` summarises
-each level over its rows in the analytic sample, the rows a model fits,
-pooling the strata that share the level row by row: a level's mean is
-the mean of its rows, not of its stratum means. Its `n` and
-`n_missing_outcome` count every row with the level. For a fitted model
-the analytic rows are found through the row names of its stored analytic
-frame, and are used only when the rows these point to hold the frame's
-own strata, model variables and weights. Otherwise, as can happen for a
-`brms` fit with `sampling_weights` that dropped rows of a tibble,
-`n_analytic` and the level summaries are `NA`, and describing the
-formula and data gives them.
+drops, for example for a missing covariate. When `x` is a formula and
+the outcome is binary, a value other than the two levels the model fits
+counts as a missing outcome in a row with a missing `context`.
+`$dimensions` summarises each level over its rows in the analytic
+sample, the rows a model fits, pooling the strata that share the level
+row by row: a level's mean is the mean of its rows, not of its stratum
+means. Its `n` and `n_missing_outcome` count every row with the level.
+For a fitted model the analytic rows are found through the row names of
+its stored analytic frame, and are used only when the rows these point
+to hold the frame's own strata, model variables and weights. Otherwise,
+as can happen for a `brms` fit with `sampling_weights` that dropped rows
+of a tibble, `n_analytic` and the level summaries are `NA`, and
+describing the formula and data gives them.
 
 **Intersectional sparsity.** `$overview` contrasts `n_strata_observed`
 with `n_strata_expected` (the full Cartesian product of the observed

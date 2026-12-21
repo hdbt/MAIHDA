@@ -149,12 +149,14 @@ fit_maihda(
   path. If the outcome variable appears to be binary and the default
   family is used, the function will automatically switch to "binomial",
   recode two-level responses to 0/1 for `glmer()`, and issue a warning.
-  When a two-level non-0/1 response is recoded (on either the
-  auto-detected or an explicit `family = "binomial"` path), the mapping
-  follows the usual convention – the first level becomes 0 (reference)
-  and the second becomes 1 (the modeled event), where "first/second"
-  means alphabetical order for a character outcome and the declared
-  order for a factor. The chosen mapping is reported via a
+  A row with a missing value in a model term, `context`, `id` or `time`
+  does not count in either automatic choice. When a two-level non-0/1
+  response is recoded (on either the auto-detected or an explicit
+  `family = "binomial"` path), the mapping follows the usual convention
+  – the first level becomes 0 (reference) and the second becomes 1 (the
+  modeled event), where "first/second" means alphabetical order for a
+  character outcome and the declared order for a factor. The chosen
+  mapping is reported via a
   [`message()`](https://rdrr.io/r/base/message.html) and stored on the
   result as `$response_recoding`; set the factor levels (or supply a 0/1
   outcome) to control which level is the event. Although any valid
