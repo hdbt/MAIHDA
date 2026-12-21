@@ -55,17 +55,23 @@ a binary outcome is auto-detected once on the full data and switched to
 \item{shared_strata}{Logical. When TRUE (default) intersectional strata are
 defined once on the full data so that a stratum denotes the same combination
 in every group; this makes the stratum \emph{definitions} comparable across
-groups. Note that a group may still not contain every stratum, so two groups'
-VPCs can be estimated over different sets of populated strata -- they are then
-not strictly directly comparable, and the function warns when this happens.
+groups. The cut-points of an auto-binned numeric dimension come from the
+analytic rows (see \code{min_group_n}) of all groups together, those of a group
+that is skipped or whose fit fails included; to leave a group out, drop its rows
+from \code{data}. Note that a group may still not contain every stratum, so two
+groups' VPCs can be estimated over different sets of populated strata -- they are
+then not strictly directly comparable, and the function warns when this happens.
 When FALSE, strata are rebuilt independently within each group (stratum
 identities are then not comparable across groups at all).}
 
 \item{min_group_n}{Minimum size of the \emph{analytic} sample a group must have
--- the rows that survive the model frame (covariate transformations applied,
-rows with a missing outcome/covariate dropped) -- to be modelled. Groups with
-a smaller usable sample are skipped with a warning, even if they have more raw
-rows. Default 30.}
+to be modelled: the rows its model can use, with covariate transformations
+applied and rows with a missing outcome, covariate, stratum dimension or
+\code{context} dropped. For a formula with a term base R cannot evaluate, such as
+the brms terms \code{y | trials(n)} and \code{s(x)}, the sample is the rows with no
+missing value in the formula's columns and \code{context}, before any
+transformation. Groups with a smaller usable sample are skipped with a warning,
+even if they have more raw rows. Default 30.}
 
 \item{bootstrap}{Logical; compute per-group parametric-bootstrap VPC
 confidence intervals. lme4 engine only. Default FALSE.}
@@ -179,10 +185,9 @@ A \code{data.frame} of class \code{maihda_group_comparison} with one
   \code{vpc_context} (the contexts' share of the group's unexplained variance);
   the per-context split is on the \code{"context_per"} attribute and the
   context name(s) on \code{"context_var"}. These are dropped when no context is
-  supplied. \code{n} is the analytic sample size used by the
-  model (after dropping rows with a missing outcome/covariate) for both fitted
-  and skipped groups, falling back to the raw row count only when the model
-  frame cannot be built. \code{var_other} is the variance of any additional
+  supplied. \code{n} is the size of the group's analytic sample (see
+  \code{min_group_n}), also for a group that was skipped or whose fit failed.
+  \code{var_other} is the variance of any additional
   random effects and is 0 for the canonical single-stratum model. Groups that
   were skipped or failed have \code{NA} metrics and an explanatory
   \code{status}; for a failed fit it is \code{"fit failed: "} followed by the
@@ -224,9 +229,9 @@ overlap is \emph{not} a valid test of the difference between their VPCs, which
 would require modelling that difference directly.
 
 
-Robustness: a group whose \emph{analytic} sample (rows surviving the model
-frame) has fewer than \code{min_group_n} observations is always skipped with a
-warning. A group with fewer than two populated strata is also skipped
+Robustness: a group whose \emph{analytic} sample has fewer than
+\code{min_group_n} observations is always skipped with a warning. A group whose
+analytic sample has fewer than two populated strata is also skipped
 (VPC is undefined with a single stratum) when the stratum membership is known
 before fitting -- that is, when \code{shared_strata = TRUE} or \code{data}
 already carries a \code{stratum} column. Under \code{shared_strata = FALSE}

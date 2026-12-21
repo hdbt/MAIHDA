@@ -3385,10 +3385,11 @@ maihda_normalize_subset <- function(subset, n, row_names = NULL) {
 # The analytic model frame lme4/brms will actually fit: response and fixed-effect
 # transformations are applied, the grouping variables are retained, any `subset` is
 # honoured, rows with a missing prior weight are dropped, and rows missing after
-# those transformations are dropped (na.omit). This is what the binary
-# auto-detection and the small-sample guards key off, so they see exactly the rows
-# the model uses rather than the raw columns -- which ignore transformations (e.g.
-# log(x) of a non-positive value), subsetting, and weight-based row removal.
+# those transformations are dropped (na.omit). This is what the family
+# auto-detection and the 0/1 recoding key off, so they see the rows `formula` leaves
+# rather than the raw columns -- which ignore transformations (e.g. log(x) of a
+# non-positive value), subsetting, and weight-based row removal. A column `formula`
+# does not hold yet, such as a `context` that fit_maihda() adds later, drops no row.
 # Returns NULL when the frame cannot be built (callers fall back to a raw check).
 maihda_analytic_model_frame <- function(formula, data, subset = NULL,
                                         weights = NULL, offset = NULL) {
@@ -3453,9 +3454,10 @@ maihda_analytic_keep_mask <- function(formula, data, subset = NULL, weights = NU
 # the strata are built. Where the model frame cannot be built (a brms term base R
 # cannot evaluate, such as the response addition term `y | trials(n)` or a smooth
 # `s(x)`), complete cases over the formula's columns stand in for it, as brms drops a
-# row with a missing value in any of them. Shared by
+# row with a missing value in any of them. They keep a row that only a transformation
+# makes missing, such as log(x) of a negative x, which brms drops too. Shared by
 # fit_maihda(), compare_maihda_groups() and maihda_describe(), so the three bin on
-# the same rows.
+# the same rows; compare_maihda_groups() also counts each group's analytic rows with it.
 maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
                                    offset = NULL, extra_vars = NULL) {
   keep <- tryCatch(
