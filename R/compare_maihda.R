@@ -899,24 +899,18 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # ---- build shared strata (or defer to per-group) and the fitting formula ----
   # Shared numeric strata must be auto-binned on the pooled ANALYTIC sample -- exactly
   # the rows some group's fit will use -- not on every raw input row. Otherwise a
-  # row excluded by subset=, a missing/zero weight, a missing offset, missingness, or a
-  # missing group still shifts the tertile cut-points, silently redefining OTHER rows'
-  # strata, so compare_maihda_groups(data, subset = keep) disagrees with fitting the
-  # pre-filtered data (different bins -> different VPCs). Mirror fit_maihda()'s
-  # strata_bin_rows: the transformation-aware analytic keep mask, plus dropping rows
-  # with a missing group (which no group fits). Per-group (non-shared) strata are binned
-  # inside each fit_maihda() call on that group's rows, so they need no pooled mask here.
+  # row excluded by subset=, a missing/zero weight, a missing offset, missingness, a
+  # missing context or a missing group still shifts the tertile cut-points, silently
+  # redefining OTHER rows' strata, so compare_maihda_groups(data, subset = keep)
+  # disagrees with fitting the pre-filtered data (different bins -> different VPCs).
+  # The same rows as fit_maihda()'s strata_bin_rows, plus dropping rows with a missing
+  # group (which no group fits). Per-group (non-shared) strata are binned inside each
+  # fit_maihda() call on that group's rows, so they need no pooled mask here.
   bin_rows <- NULL
   if (isTRUE(shared_strata)) {
-    keep <- tryCatch(
-      maihda_analytic_keep_mask(formula, data, subset = subset_value,
-                                weights = detect_weights, offset = offset_value),
-      error = function(e) NULL)
-    if (is.null(keep)) {
-      keep <- maihda_row_mask(data, subset = subset_value,
-                              weights = detect_weights, offset = offset_value)
-    }
-    bin_rows <- keep & !is.na(data[[group]])
+    bin_rows <- maihda_strata_bin_rows(formula, data, subset = subset_value,
+                                       weights = detect_weights, offset = offset_value,
+                                       extra_vars = c(context, group))
   }
   prepared <- maihda_prepare_group_strata(formula, data, shared_strata, autobin,
                                           bin_rows = bin_rows)
