@@ -99,12 +99,11 @@ compare_maihda_groups(
   Minimum size of the *analytic* sample a group must have to be
   modelled: the rows its model can use, with covariate transformations
   applied and rows with a missing outcome, covariate, stratum dimension
-  or `context` dropped. For a formula with a term base R cannot
-  evaluate, such as the brms terms `y | trials(n)` and `s(x)`, the
-  sample is the rows with no missing value in the formula's columns and
-  `context`, before any transformation. Groups with a smaller usable
-  sample are skipped with a warning, even if they have more raw rows.
-  Default 30.
+  or `context` dropped. With `engine = "brms"` a missing value in any
+  column of the formula drops the row, also under a term that gives the
+  row a value, such as `is.na(x)`. Groups with a smaller usable sample
+  are skipped with a warning, even if they have more raw rows. Default
+  30.
 
 - bootstrap:
 

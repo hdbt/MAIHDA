@@ -99,6 +99,18 @@
   other than the two levels the model fits as missing in a row without a
   `context`; under `family = "binomial"` a stray 2 counted as two events
   and a stray label stopped the call.
+- With `engine = "brms"`, `sampling_weights` are scaled to mean 1 over
+  the rows brms fits: rows it drops for a missing value under a smooth
+  or another brms term, a transformed outcome or random slope, or a term
+  such as `is.na(x)` counted in that mean, so the posterior was too wide
+  or too narrow.
+- With `engine = "brms"`, the auto-bin cut-points, the group sizes
+  behind `min_group_n`, the checks and the time centring of a growth
+  model, and the category check of a cumulative model use only the rows
+  brms fits: a row with `log(x)` of a negative `x` beside a brms term,
+  or with a missing `x` under `is.na(x)`, counted. Strata, VPCs, PCVs
+  and the groups a comparison skips change for such data;
+  `maihda_describe(formula, data)` leaves out the former rows too.
 
 ### Bug fixes
 

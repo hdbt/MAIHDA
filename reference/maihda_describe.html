@@ -14,7 +14,8 @@ reproduces the engines' own row selection (missing outcome, covariates, stratum
 dimensions, context, and – for a weighted design – missing/non-positive
 sampling weights), and the outcome family uses the same auto-detection as the
 fitters. Stratum IDs, labels, and counts therefore match a subsequent
-fit_maihda() / maihda on the same formula and data exactly.
+fit_maihda() / maihda on the same formula and data, except where
+only brms drops a row (see Missing data).
 make_strata() on its own takes the cut-points from every row, so its
 strata are the same when the model drops no row."><meta property="og:description" content="Builds the standard &amp;#8220;Table 1&amp;#8221; descriptives of a MAIHDA analytic sample
 before any model is fitted: the total and complete-case sample sizes,
@@ -31,7 +32,8 @@ reproduces the engines' own row selection (missing outcome, covariates, stratum
 dimensions, context, and – for a weighted design – missing/non-positive
 sampling weights), and the outcome family uses the same auto-detection as the
 fitters. Stratum IDs, labels, and counts therefore match a subsequent
-fit_maihda() / maihda on the same formula and data exactly.
+fit_maihda() / maihda on the same formula and data, except where
+only brms drops a row (see Missing data).
 make_strata() on its own takes the cut-points from every row, so its
 strata are the same when the model drops no row."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -101,7 +103,8 @@ reproduces the engines' own row selection (missing outcome, covariates, stratum
 dimensions, context, and – for a weighted design – missing/non-positive
 sampling weights), and the outcome family uses the same auto-detection as the
 fitters. Stratum IDs, labels, and counts therefore match a subsequent
-<code><a href="fit_maihda.html">fit_maihda()</a></code> / <code><a href="maihda.html">maihda</a></code> on the same formula and data exactly.
+<code><a href="fit_maihda.html">fit_maihda()</a></code> / <code><a href="maihda.html">maihda</a></code> on the same formula and data, except where
+only <code>brms</code> drops a row (see Missing data).
 <code><a href="make_strata.html">make_strata()</a></code> on its own takes the cut-points from every row, so its
 strata are the same when the model drops no row.</p>
     </div>
@@ -322,7 +325,9 @@ cut-points, which only a row the model drops can have, or with every dimension
 observed but no stratum, as when <code><a href="make_strata.html">make_strata()</a></code> drops a combination with
 fewer rows than <code>min_n</code> – from rows with a missing outcome, and reports
 the resulting complete-case <code>n_analytic</code> – computed with the same row mask
-the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>.</p>
+the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>, except that a row
+with a missing value under a term that gives it a value, such as <code>is.na(x)</code>, is
+counted although <code>engine = "brms"</code> drops it; describing that fit leaves it out.</p>
 <p><strong>Weights.</strong> With <code>sampling_weights</code>, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and
 rows with a missing or non-positive weight are excluded from the analytic

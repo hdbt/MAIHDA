@@ -22,7 +22,8 @@ the outcome family uses the same auto-detection as the fitters. Stratum
 IDs, labels, and counts therefore match a subsequent
 [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
 / [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) on the
-same formula and data exactly.
+same formula and data, except where only `brms` drops a row (see Missing
+data).
 [`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
 on its own takes the cut-points from every row, so its strata are the
 same when the model drops no row.
@@ -270,7 +271,9 @@ with every dimension observed but no stratum, as when
 drops a combination with fewer rows than `min_n` – from rows with a
 missing outcome, and reports the resulting complete-case `n_analytic` –
 computed with the same row mask the engines apply, so it equals
-`nrow(fit_maihda(...)$data)`.
+`nrow(fit_maihda(...)$data)`, except that a row with a missing value
+under a term that gives it a value, such as `is.na(x)`, is counted
+although `engine = "brms"` drops it; describing that fit leaves it out.
 
 **Weights.** With `sampling_weights`, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones,
