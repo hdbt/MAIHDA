@@ -7,12 +7,12 @@
 # expected intersectional strata, dimension distributions, per-stratum outcome
 # summaries, missingness accounting, and context units). It introduces no new
 # machinery: the strata come from make_strata() via the same shorthand
-# resolution as fit_maihda() (maihda_resolve_strata_formula), the analytic
-# sample from the same row mask the engines apply (maihda_analytic_keep_mask),
-# the family from the same auto-detection as the fitters, and the outcome
-# values from the same family-aware extraction as the plots
-# (maihda_observed_outcome_for_plot) -- so the description is guaranteed to
-# match a subsequent make_strata() / fit_maihda() / maihda() exactly.
+# resolution as fit_maihda() (maihda_resolve_strata_formula), with the auto-bin
+# cut-points from the same rows (maihda_strata_bin_rows), the analytic sample from
+# the same row mask the engines apply (maihda_analytic_keep_mask), the family from
+# the same auto-detection as the fitters, and the outcome values from the same
+# family-aware extraction as the plots (maihda_observed_outcome_for_plot) -- so the
+# description is guaranteed to match a subsequent fit_maihda() / maihda() exactly.
 
 # Documented thresholds for the data-quality flags in $warnings.
 .maihda_describe_high_missing <- 10     # % outcome missingness that trips the overall flag
@@ -36,13 +36,15 @@
 #'
 #' The description comes from the \emph{same machinery} as the model: the strata
 #' are built by \code{\link{make_strata}} via the same formula-shorthand
-#' resolution as \code{\link{fit_maihda}}, the analytic sample reproduces the
-#' engines' own row selection (missing outcome, covariates, stratum dimensions,
-#' context, and -- for a weighted design -- missing/non-positive sampling
-#' weights), and the outcome family uses the same auto-detection as the fitters.
-#' Stratum IDs, labels, and counts therefore match a subsequent
-#' \code{make_strata()} / \code{fit_maihda()} / \code{\link{maihda}} on the same
-#' formula and data exactly.
+#' resolution as \code{\link{fit_maihda}}, with the cut-points of an auto-binned
+#' numeric dimension taken from the rows the fit uses, the analytic sample
+#' reproduces the engines' own row selection (missing outcome, covariates, stratum
+#' dimensions, context, and -- for a weighted design -- missing/non-positive
+#' sampling weights), and the outcome family uses the same auto-detection as the
+#' fitters. Stratum IDs, labels, and counts therefore match a subsequent
+#' \code{fit_maihda()} / \code{\link{maihda}} on the same formula and data exactly.
+#' \code{make_strata()} on its own takes the cut-points from every row, so its
+#' strata are the same when the model drops no row.
 #'
 #' @details
 #' \strong{Family-aware outcome summaries.} The outcome summaries per stratum,
@@ -87,9 +89,11 @@
 #' shrunk toward the mean and the variance components are imprecise with either
 #' engine.
 #'
-#' \strong{Missing data.} \code{$overview} separates the rows lost to a missing
-#' stratum dimension (\code{make_strata()} routes them to the NA stratum) from
-#' rows with a missing outcome, and reports the resulting complete-case
+#' \strong{Missing data.} \code{$overview} separates the rows outside every
+#' stratum -- with a missing stratum dimension (\code{make_strata()} routes them to
+#' the NA stratum), or with a value of an auto-binned dimension outside its
+#' cut-points, which only a row the model drops can have -- from rows with a
+#' missing outcome, and reports the resulting complete-case
 #' \code{n_analytic} -- computed with the same row mask the engines apply, so it
 #' equals \code{nrow(fit_maihda(...)$data)}.
 #'
@@ -143,9 +147,9 @@
 #'   zero-count combinations of the observed dimension levels are appended to
 #'   \code{$strata} with \code{stratum = NA} and \code{n = 0}.
 #' @param autobin Passed to \code{\link{make_strata}} when the formula shorthand
-#'   builds the strata, so the description matches a fit with the same
-#'   \code{autobin} setting. Ignored for a fitted-model input (the strata are
-#'   already built). Default \code{TRUE}.
+#'   builds the strata, with the cut-points taken from the rows the fit uses, so
+#'   the description matches a fit with the same \code{autobin} setting. Ignored
+#'   for a fitted-model input (the strata are already built). Default \code{TRUE}.
 #' @param digits Decimal places used by the \code{print()} method. Default 3.
 #' @param weights Optional precision weights, given as a bare column name of
 #'   \code{data} exactly as in \code{\link{fit_maihda}}, so the same call
@@ -200,8 +204,8 @@
 #'     the weight column): \code{n_missing} and \code{pct_missing}}
 #'   \item{warnings}{data-quality flags as a data frame of \code{check} /
 #'     \code{message} rows (zero rows when clean): auto-binned or ID-like or
-#'     linear-numeric dimensions, empty/small strata, rows lost to missing
-#'     dimensions, high or concentrated outcome missingness, and weakly
+#'     linear-numeric dimensions, empty/small strata, rows outside every
+#'     stratum, high or concentrated outcome missingness, and weakly
 #'     identified contexts}
 #'   \item{observations}{a slim per-row frame (stratum and the outcome
 #'     numerator/denominator on the summary scale) kept so \code{plot()} is
@@ -319,10 +323,23 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
       weights_value, nrow(data), "lme4", "maihda_describe()")
   }
 
+  # The weights that decide which rows an engine fits: the sampling-weight mask
+  # (missing / non-positive -> NA), or NULL when no `weights` was given and otherwise
+  # the NA-normalised precision weights, whose NA rows maihda_row_mask() drops as the
+  # engines drop them.
+  detect_weights <- if (!is.null(sampling_weights)) {
+    maihda_sampling_weight_mask(data[[sampling_weights]])
+  } else {
+    weights_value
+  }
+
   # Resolve the strata exactly as fit_maihda() would: the shared helper parses
-  # the shorthand, calls make_strata(), and rewrites the grouping to
-  # (1 | stratum) -- identical IDs, labels, counts, and validation errors.
-  strata_res <- maihda_resolve_strata_formula(x, data, autobin)
+  # the shorthand, calls make_strata() with the auto-bin cut-points taken from the
+  # rows the fit uses, and rewrites the grouping to (1 | stratum) -- identical IDs,
+  # labels, counts, and validation errors.
+  bin_rows <- maihda_strata_bin_rows(x, data, weights = detect_weights,
+                                     extra_vars = context)
+  strata_res <- maihda_resolve_strata_formula(x, data, autobin, bin_rows = bin_rows)
   formula <- strata_res$formula
   data <- strata_res$data
   if (!"stratum" %in% names(data)) {
@@ -334,13 +351,6 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   # Family: auto-detect with the fitters' own detection (on the same analytic
   # sample, incl. the weighted engines' weight-based row drops), or resolve an
   # explicit specification with the fitters' own resolver.
-  detect_weights <- if (!is.null(sampling_weights)) {
-    maihda_sampling_weight_mask(data[[sampling_weights]])
-  } else {
-    # NULL when no `weights` was given; otherwise the NA-normalised precision
-    # weights, whose NA rows maihda_row_mask() drops as the engines drop them.
-    weights_value
-  }
   family_detected <- FALSE
   if (is.null(family)) {
     if (isTRUE(tryCatch(
@@ -368,9 +378,9 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   }
 
   # The analytic (complete-case) sample: exactly the rows an engine would fit --
-  # transformed terms honoured, NA stratum (missing dims), missing outcome /
-  # covariates / context dropped, and missing/non-positive sampling weights
-  # excluded the way the weighted engines exclude them.
+  # transformed terms honoured, NA stratum (a missing or out-of-range dimension) /
+  # missing outcome / covariates / context dropped, and missing/non-positive
+  # sampling weights excluded the way the weighted engines exclude them.
   keep <- maihda_analytic_keep_mask(formula, data, weights = detect_weights)
   if (is.null(keep)) {
     # Fallback when the model frame cannot be built (mirrors the detection
@@ -1013,7 +1023,7 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     outcome_name = outcome_name, outcome_missing = outcome_missing,
     n_total = n_total, n_expected = n_expected, n_empty = n_empty,
     flag_stratum_n = flag_stratum_n, context_df = context_df,
-    n_rows_missing_dimensions = sum(!valid))
+    n_rows_missing_dimensions = sum(!valid), binned_dims = binned_dims)
 
   # Slim per-row frame (complete-outcome rows) so plot() needs no re-derivation.
   observations <- data.frame(stratum = grp[complete],
@@ -1133,7 +1143,8 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
                                      autobin_info, outcome_name,
                                      outcome_missing, n_total, n_expected,
                                      n_empty, flag_stratum_n, context_df,
-                                     n_rows_missing_dimensions) {
+                                     n_rows_missing_dimensions,
+                                     binned_dims = NULL) {
   rows <- list()
   add <- function(check, message) {
     rows[[length(rows) + 1]] <<- data.frame(check = check, message = message,
@@ -1189,6 +1200,13 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
 
   if (n_rows_missing_dimensions > 0) {
     per_dim <- ""
+    cnts <- integer(0)
+    # Rows with every dimension observed but an auto-binned value outside the
+    # stored cut-points, which span the rows the model fits: such a row is in no
+    # stratum without a missing value. A row with a missing dimension is counted
+    # among the rows with a missing dimension, whatever its other values.
+    n_out <- 0L
+    out_txt <- character(0)
     if (have_dims) {
       cnts <- vapply(strata_vars, function(v) sum(is.na(data[[v]])), integer(1))
       cnts <- cnts[cnts > 0]
@@ -1197,11 +1215,41 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
                            paste(sprintf("%s %d", names(cnts), cnts),
                                  collapse = ", "))
       }
+      miss_row <- !stats::complete.cases(data[, strata_vars, drop = FALSE])
+      out_row <- rep(FALSE, nrow(data))
+      for (v in intersect(intersect(names(autobin_info), strata_vars),
+                          names(binned_dims))) {
+        out_v <- !miss_row & is.na(binned_dims[[v]])
+        if (any(out_v)) {
+          lim <- range(autobin_info[[v]]$breaks, na.rm = TRUE)
+          out_txt <- c(out_txt, sprintf("%s %d, outside [%s, %s]", v, sum(out_v),
+                                        signif(lim[1], 6), signif(lim[2], 6)))
+          out_row <- out_row | out_v
+        }
+      }
+      n_out <- sum(out_row)
     }
-    add("missing_dimensions", sprintf(
-      "%d rows (%.1f%%) have a missing stratum dimension and fall outside every stratum%s. They are excluded from the model's analytic sample.",
-      n_rows_missing_dimensions, 100 * n_rows_missing_dimensions / n_total,
-      per_dim))
+    if (n_out == 0) {
+      add("missing_dimensions", sprintf(
+        "%d rows (%.1f%%) have a missing stratum dimension and fall outside every stratum%s. They are excluded from the model's analytic sample.",
+        n_rows_missing_dimensions, 100 * n_rows_missing_dimensions / n_total,
+        per_dim))
+    } else {
+      parts <- character(0)
+      n_miss <- sum(miss_row)
+      if (n_miss > 0) {
+        parts <- c(parts, sprintf("%d have a missing stratum dimension (%s)", n_miss,
+                                  paste(sprintf("%s %d", names(cnts), cnts),
+                                        collapse = ", ")))
+      }
+      parts <- c(parts, sprintf(
+        "%d have a value outside the cut-points of an auto-binned dimension, which span the rows the model fits (%s)",
+        n_out, paste(out_txt, collapse = "; ")))
+      add("missing_dimensions", sprintf(
+        "%d rows (%.1f%%) fall outside every stratum: %s. They are excluded from the model's analytic sample.",
+        n_rows_missing_dimensions, 100 * n_rows_missing_dimensions / n_total,
+        paste(parts, collapse = "; ")))
+    }
   }
 
   overall_pct <- if (n_total > 0) 100 * sum(outcome_missing) / n_total else 0
@@ -1303,7 +1351,7 @@ print.maihda_describe <- function(x, digits = x$digits, ...) {
   cat(sprintf("  Rows (total):                    %s\n", fint(ov$n_total)))
   cat(sprintf("  Missing outcome:                 %s (%s)\n",
               fint(ov$n_missing_outcome), fpct(ov$pct_missing_outcome)))
-  cat(sprintf("  Outside strata (missing dims):   %s\n",
+  cat(sprintf("  Outside every stratum:           %s\n",
               fint(ov$n_rows_missing_dimensions)))
   cat(sprintf("  Analytic sample (complete case): %s\n", fint(ov$n_analytic)))
   if (!is.null(x$sampling_weights)) {

@@ -54,9 +54,9 @@ zero-count combinations of the observed dimension levels are appended to
 \code{$strata} with \code{stratum = NA} and \code{n = 0}.}
 
 \item{autobin}{Passed to \code{\link{make_strata}} when the formula shorthand
-builds the strata, so the description matches a fit with the same
-\code{autobin} setting. Ignored for a fitted-model input (the strata are
-already built). Default \code{TRUE}.}
+builds the strata, with the cut-points taken from the rows the fit uses, so
+the description matches a fit with the same \code{autobin} setting. Ignored
+for a fitted-model input (the strata are already built). Default \code{TRUE}.}
 
 \item{digits}{Decimal places used by the \code{print()} method. Default 3.}
 
@@ -114,8 +114,8 @@ An object of class \code{maihda_describe}: a list of export-ready
     the weight column): \code{n_missing} and \code{pct_missing}}
   \item{warnings}{data-quality flags as a data frame of \code{check} /
     \code{message} rows (zero rows when clean): auto-binned or ID-like or
-    linear-numeric dimensions, empty/small strata, rows lost to missing
-    dimensions, high or concentrated outcome missingness, and weakly
+    linear-numeric dimensions, empty/small strata, rows outside every
+    stratum, high or concentrated outcome missingness, and weakly
     identified contexts}
   \item{observations}{a slim per-row frame (stratum and the outcome
     numerator/denominator on the summary scale) kept so \code{plot()} is
@@ -136,13 +136,15 @@ units. It is the pre-model counterpart of \code{\link{maihda_table}}.
 
 The description comes from the \emph{same machinery} as the model: the strata
 are built by \code{\link{make_strata}} via the same formula-shorthand
-resolution as \code{\link{fit_maihda}}, the analytic sample reproduces the
-engines' own row selection (missing outcome, covariates, stratum dimensions,
-context, and -- for a weighted design -- missing/non-positive sampling
-weights), and the outcome family uses the same auto-detection as the fitters.
-Stratum IDs, labels, and counts therefore match a subsequent
-\code{make_strata()} / \code{fit_maihda()} / \code{\link{maihda}} on the same
-formula and data exactly.
+resolution as \code{\link{fit_maihda}}, with the cut-points of an auto-binned
+numeric dimension taken from the rows the fit uses, the analytic sample
+reproduces the engines' own row selection (missing outcome, covariates, stratum
+dimensions, context, and -- for a weighted design -- missing/non-positive
+sampling weights), and the outcome family uses the same auto-detection as the
+fitters. Stratum IDs, labels, and counts therefore match a subsequent
+\code{fit_maihda()} / \code{\link{maihda}} on the same formula and data exactly.
+\code{make_strata()} on its own takes the cut-points from every row, so its
+strata are the same when the model drops no row.
 }
 \details{
 \strong{Family-aware outcome summaries.} The outcome summaries per stratum,
@@ -187,9 +189,11 @@ identical to a subsequent fit). With many small strata the stratum effects are
 shrunk toward the mean and the variance components are imprecise with either
 engine.
 
-\strong{Missing data.} \code{$overview} separates the rows lost to a missing
-stratum dimension (\code{make_strata()} routes them to the NA stratum) from
-rows with a missing outcome, and reports the resulting complete-case
+\strong{Missing data.} \code{$overview} separates the rows outside every
+stratum -- with a missing stratum dimension (\code{make_strata()} routes them to
+the NA stratum), or with a value of an auto-binned dimension outside its
+cut-points, which only a row the model drops can have -- from rows with a
+missing outcome, and reports the resulting complete-case
 \code{n_analytic} -- computed with the same row mask the engines apply, so it
 equals \code{nrow(fit_maihda(...)$data)}.
 

@@ -33,11 +33,11 @@ Set \code{autobin = FALSE} to disable, or bin the variable yourself for
 explicit, reproducible cut-points.}
 
 \item{bin_rows}{Optional logical vector, one element per row of \code{data},
-selecting the rows used to compute the auto-bin cut-points (every row is still
-assigned a stratum). Mainly for internal use by \code{\link{fit_maihda}}, which
-passes the \code{subset} rows so that \code{fit_maihda(..., subset = keep)}
-bins on the same sample as fitting \code{data[keep, ]}. Default \code{NULL}
-uses all rows.}
+selecting the rows used to compute the auto-bin cut-points. The cut-points are
+applied to every row; a row whose value lies outside them is in no stratum.
+Mainly for internal use by \code{\link{fit_maihda}}, which passes the rows the
+model fits so that \code{fit_maihda(..., subset = keep)} bins on the same sample
+as fitting \code{data[keep, ]}. Default \code{NULL} uses all rows.}
 }
 \value{
 An object of class \code{maihda_strata}: a list with elements

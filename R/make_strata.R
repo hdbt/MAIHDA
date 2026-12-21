@@ -17,11 +17,11 @@
 #'   Set \code{autobin = FALSE} to disable, or bin the variable yourself for
 #'   explicit, reproducible cut-points.
 #' @param bin_rows Optional logical vector, one element per row of \code{data},
-#'   selecting the rows used to compute the auto-bin cut-points (every row is still
-#'   assigned a stratum). Mainly for internal use by \code{\link{fit_maihda}}, which
-#'   passes the \code{subset} rows so that \code{fit_maihda(..., subset = keep)}
-#'   bins on the same sample as fitting \code{data[keep, ]}. Default \code{NULL}
-#'   uses all rows.
+#'   selecting the rows used to compute the auto-bin cut-points. The cut-points are
+#'   applied to every row; a row whose value lies outside them is in no stratum.
+#'   Mainly for internal use by \code{\link{fit_maihda}}, which passes the rows the
+#'   model fits so that \code{fit_maihda(..., subset = keep)} bins on the same sample
+#'   as fitting \code{data[keep, ]}. Default \code{NULL} uses all rows.
 #'
 #' @return An object of class \code{maihda_strata}: a list with elements
 #'   \item{data}{The original data frame with an added 'stratum' column. The
@@ -76,7 +76,7 @@ make_strata <- function(data, vars, sep = " \u00d7 ", min_n = 1, autobin = TRUE,
   }
   # `bin_rows` (internal): a logical mask over the rows of `data` selecting the
   # sample used to COMPUTE the auto-bin cut-points; assignment via cut() still
-  # covers every row. fit_maihda() passes the `subset` rows so that
+  # covers every row. fit_maihda() passes the rows the model fits so that
   # fit_maihda(..., subset = keep) auto-bins on the same rows as fitting
   # data[keep, ] -- otherwise excluded rows would move the tertile cut-points.
   if (!is.null(bin_rows)) {

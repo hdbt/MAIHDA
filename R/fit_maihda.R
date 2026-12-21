@@ -762,25 +762,17 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # Auto-bin the strata cut-points on EXACTLY the rows the fit uses, so
   # fit_maihda(data, subset = keep, ...) gives the same tertile boundaries -- and
   # therefore the same stratum membership and VPC/PCV -- as fitting the already
-  # filtered analytic data. The analytic sample drops rows removed by `subset`, by a
-  # missing outcome or covariate (na.omit over the model frame), by a missing
-  # precision weight, OR by an invalid sampling weight (non-finite / <= 0, mapped to
-  # NA in `detect_weights` above). An earlier version masked on `subset` alone, on
-  # the assumption that the other exclusions are na.rm'd identically whether or not
-  # the data is pre-filtered -- they are NOT. A row dropped from the fit for one of
-  # those reasons can still carry an extreme but non-missing value of the binning
-  # variable, which then shifts the quantiles and silently redefines OTHER rows'
-  # strata. maihda_analytic_keep_mask() reproduces model.frame()'s row selection (so
-  # transformed terms such as log(x) are handled too); it returns NULL if the frame
-  # cannot be built, in which case fall back to the subset-only mask.
-  strata_bin_rows <- tryCatch(
-    maihda_analytic_keep_mask(formula, data, subset = subset_value,
-                              weights = detect_weights, offset = offset_value),
-    error = function(e) NULL)
-  if (is.null(strata_bin_rows) && (!is.null(subset_value) || !is.null(offset_value))) {
-    strata_bin_rows <- maihda_row_mask(data, subset = subset_value,
-                                       offset = offset_value)
-  }
+  # filtered analytic data. A row the fit drops can still carry an extreme but
+  # non-missing value of the binning variable, which would shift the quantiles and
+  # redefine OTHER rows' strata. The fitted rows leave out those removed by `subset`,
+  # by a missing outcome or covariate (na.omit over the model frame, transformed
+  # terms such as log(x) included), by a missing precision weight or offset, by an
+  # invalid sampling weight (non-finite / <= 0, mapped to NA in `detect_weights`
+  # above), and by a missing context, id or time, which enter the formula only
+  # below (maihda_strata_bin_rows()).
+  strata_bin_rows <- maihda_strata_bin_rows(
+    formula, data, subset = subset_value, weights = detect_weights,
+    offset = offset_value, extra_vars = c(context, lng_spec$id, lng_spec$time))
   strata_res <- maihda_resolve_strata_formula(formula, data, autobin,
                                               bin_rows = strata_bin_rows)
   formula <- strata_res$formula
