@@ -411,16 +411,22 @@ plot.maihda_comparison <- function(x, ...) {
 #' @param shared_strata Logical. When TRUE (default) intersectional strata are
 #'   defined once on the full data so that a stratum denotes the same combination
 #'   in every group; this makes the stratum \emph{definitions} comparable across
-#'   groups. Note that a group may still not contain every stratum, so two groups'
-#'   VPCs can be estimated over different sets of populated strata -- they are then
-#'   not strictly directly comparable, and the function warns when this happens.
+#'   groups. The cut-points of an auto-binned numeric dimension come from the
+#'   analytic rows (see \code{min_group_n}) of all groups together, those of a group
+#'   that is skipped or whose fit fails included; to leave a group out, drop its rows
+#'   from \code{data}. Note that a group may still not contain every stratum, so two
+#'   groups' VPCs can be estimated over different sets of populated strata -- they are
+#'   then not strictly directly comparable, and the function warns when this happens.
 #'   When FALSE, strata are rebuilt independently within each group (stratum
 #'   identities are then not comparable across groups at all).
 #' @param min_group_n Minimum size of the \emph{analytic} sample a group must have
-#'   -- the rows that survive the model frame (covariate transformations applied,
-#'   rows with a missing outcome/covariate dropped) -- to be modelled. Groups with
-#'   a smaller usable sample are skipped with a warning, even if they have more raw
-#'   rows. Default 30.
+#'   to be modelled: the rows its model can use, with covariate transformations
+#'   applied and rows with a missing outcome, covariate, stratum dimension or
+#'   \code{context} dropped. For a formula with a term base R cannot evaluate, such as
+#'   the brms terms \code{y | trials(n)} and \code{s(x)}, the sample is the rows with no
+#'   missing value in the formula's columns and \code{context}, before any
+#'   transformation. Groups with a smaller usable sample are skipped with a warning,
+#'   even if they have more raw rows. Default 30.
 #' @param bootstrap Logical; compute per-group parametric-bootstrap VPC
 #'   confidence intervals. lme4 engine only. Default FALSE.
 #' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
@@ -523,19 +529,18 @@ plot.maihda_comparison <- function(x, ...) {
 #'   \code{vpc_context} (the contexts' share of the group's unexplained variance);
 #'   the per-context split is on the \code{"context_per"} attribute and the
 #'   context name(s) on \code{"context_var"}. These are dropped when no context is
-#'   supplied. \code{n} is the analytic sample size used by the
-#'   model (after dropping rows with a missing outcome/covariate) for both fitted
-#'   and skipped groups, falling back to the raw row count only when the model
-#'   frame cannot be built. \code{var_other} is the variance of any additional
+#'   supplied. \code{n} is the size of the group's analytic sample (see
+#'   \code{min_group_n}), also for a group that was skipped or whose fit failed.
+#'   \code{var_other} is the variance of any additional
 #'   random effects and is 0 for the canonical single-stratum model. Groups that
 #'   were skipped or failed have \code{NA} metrics and an explanatory
 #'   \code{status}; for a failed fit it is \code{"fit failed: "} followed by the
 #'   first line of the error, whose whole message is in a warning.
 #'
 #' @details
-#' Robustness: a group whose \emph{analytic} sample (rows surviving the model
-#' frame) has fewer than \code{min_group_n} observations is always skipped with a
-#' warning. A group with fewer than two populated strata is also skipped
+#' Robustness: a group whose \emph{analytic} sample has fewer than
+#' \code{min_group_n} observations is always skipped with a warning. A group whose
+#' analytic sample has fewer than two populated strata is also skipped
 #' (VPC is undefined with a single stratum) when the stratum membership is known
 #' before fitting -- that is, when \code{shared_strata = TRUE} or \code{data}
 #' already carries a \code{stratum} column. Under \code{shared_strata = FALSE}
@@ -897,13 +902,18 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   }
 
   # ---- build shared strata (or defer to per-group) and the fitting formula ----
-  # Shared numeric strata must be auto-binned on the pooled ANALYTIC sample -- exactly
-  # the rows some group's fit will use -- not on every raw input row. Otherwise a
+  # Shared numeric strata must be auto-binned on the pooled ANALYTIC sample -- the
+  # analytic rows of every group -- not on every raw input row. Otherwise a
   # row excluded by subset=, a missing/zero weight, a missing offset, missingness, a
   # missing context or a missing group still shifts the tertile cut-points, silently
   # redefining OTHER rows' strata, so compare_maihda_groups(data, subset = keep)
   # disagrees with fitting the pre-filtered data (different bins -> different VPCs).
-  # The same rows as fit_maihda()'s strata_bin_rows, plus dropping rows with a missing
+  # The analytic rows of a group that is skipped below, or whose fit fails, do count:
+  # the strata are defined over the groups in the data, so min_group_n decides which
+  # groups are modelled and never moves another group's estimates. maihda(group = )'s
+  # overall model fits those rows too, so its cut-points and the comparison's agree
+  # unless a row has no group.
+  # The same rows as fit_maihda()'s strata_bin_rows, less those with a missing
   # group (which no group fits). Per-group (non-shared) strata are binned inside each
   # fit_maihda() call on that group's rows, so they need no pooled mask here.
   bin_rows <- NULL
@@ -1053,12 +1063,14 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       attr(sub, a) <- carried_attrs[[a]]
     }
 
-    # Size of the analytic sample the model will actually fit: the rows surviving
-    # the model frame (covariate transformations applied; rows missing, excluded by
-    # `subset`, or carrying a missing weight dropped), not the raw group row count.
-    # min_group_n guards this so a group with enough raw rows but a tiny usable
-    # sample is still skipped.
-    analytic_fr <- maihda_analytic_model_frame(
+    # The analytic sample the model will actually fit: the rows surviving the model
+    # frame (covariate transformations applied; rows missing, excluded by `subset`, or
+    # carrying a missing weight dropped) that have a value of every `context`, which
+    # fit_maihda() adds to the formula only when it fits. These are the rows the shared
+    # cut-points are taken from, here selected on this group alone, as its fit will do.
+    # min_group_n guards their number, not the raw group row count, so a group with
+    # enough raw rows but a tiny usable sample is still skipped.
+    analytic_rows <- maihda_strata_bin_rows(
       fit_formula, sub,
       subset = slice_full(subset_value, idx),
       # Rows with a non-finite or <= 0 sampling weight are dropped by the weighted
@@ -1072,9 +1084,10 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       # An offset-NA row is dropped by na.omit too, so exclude it from the analytic
       # row count / min_group_n guard just as the engine's fit will (offset sliced to
       # this group's rows).
-      offset = slice_full(offset_value, idx)
+      offset = slice_full(offset_value, idx),
+      extra_vars = context
     )
-    n_g <- if (is.null(analytic_fr)) nrow(sub) else nrow(analytic_fr)
+    n_g <- sum(analytic_rows)
     row <- data.frame(
       group = g, n = n_g, n_strata = NA_integer_,
       vpc = NA_real_, var_between = NA_real_, var_other = NA_real_,
@@ -1089,18 +1102,12 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     )
 
     # pre-fit guards (only when a stratum column is already present, i.e. shared).
-    # Count populated strata on the ANALYTIC frame (the rows the model actually
-    # fits) when available, not the raw subgroup: a group with >= 2 raw strata but
-    # only one stratum left after missing-row removal must be skipped as
-    # VPC-undefined here, otherwise lme4 fails later with "grouping factors must
-    # have > 1 sampled level".
+    # Count populated strata on the ANALYTIC rows (the rows the model actually
+    # fits), not the raw subgroup: a group with >= 2 raw strata but only one stratum
+    # left after missing-row removal must be skipped as VPC-undefined here, otherwise
+    # lme4 fails later with "grouping factors must have > 1 sampled level".
     if ("stratum" %in% names(sub)) {
-      stratum_src <- if (!is.null(analytic_fr) && "stratum" %in% names(analytic_fr)) {
-        analytic_fr$stratum
-      } else {
-        sub$stratum
-      }
-      row$n_strata <- length(unique(stats::na.omit(stratum_src)))
+      row$n_strata <- length(unique(stats::na.omit(sub$stratum[analytic_rows])))
     }
     if (n_g < min_group_n) {
       row$status <- sprintf("skipped: analytic n = %d < min_group_n = %g", n_g, min_group_n)
