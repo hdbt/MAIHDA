@@ -30,9 +30,9 @@
 #' \emph{before} any model is fitted: the total and complete-case sample sizes,
 #' the observed vs. expected intersectional strata (and which are empty or
 #' small), the distribution of each stratum-defining dimension, family-aware
-#' per-stratum outcome summaries, missing-data accounting, and -- for a
-#' contextual cross-classified design -- the context units. It is the pre-model
-#' counterpart of \code{\link{maihda_table}}.
+#' outcome summaries per stratum and per dimension level, missing-data
+#' accounting, and -- for a contextual cross-classified design -- the context
+#' units. It is the pre-model counterpart of \code{\link{maihda_table}}.
 #'
 #' The description comes from the \emph{same machinery} as the model: the strata
 #' are built by \code{\link{make_strata}} via the same formula-shorthand
@@ -45,10 +45,10 @@
 #' formula and data exactly.
 #'
 #' @details
-#' \strong{Family-aware outcome summaries.} The per-stratum (and overall)
-#' outcome summary depends on the resolved family, and the applied summary type
-#' is recorded in \code{$outcome_summary} -- a 0/1 outcome is never described
-#' with a Gaussian mean/SD as if continuous:
+#' \strong{Family-aware outcome summaries.} The outcome summaries per stratum,
+#' per dimension level and overall depend on the resolved family, and the
+#' applied summary type is recorded in \code{$outcome_summary} -- a 0/1 outcome
+#' is never described with a Gaussian mean/SD as if continuous:
 #' \itemize{
 #'   \item gaussian (and other continuous families): mean, SD, median, min, max;
 #'   \item binomial (including an aggregated outcome written either as
@@ -63,6 +63,20 @@
 #'     package's plots), with the full category distribution in
 #'     \code{$outcome_levels}.
 #' }
+#'
+#' \strong{Rows behind each summary.} \code{$strata} and
+#' \code{$outcome_overall} summarise every row with an observed outcome, which
+#' can include rows a model drops, for example for a missing covariate.
+#' \code{$dimensions} summarises each level over its rows in the analytic
+#' sample, the rows a model fits, pooling the strata that share the level row by
+#' row: a level's mean is the mean of its rows, not of its stratum means. Its
+#' \code{n} and \code{n_missing_outcome} count every row with the level. For a
+#' fitted model the analytic rows are found through the row names of its stored
+#' analytic frame, and are used only when the rows these point to hold the
+#' frame's own strata, model variables and weights. Otherwise, as can happen for
+#' a \code{brms} fit with \code{sampling_weights} that dropped rows of a tibble,
+#' \code{n_analytic} and the level summaries are \code{NA}, and describing the
+#' formula and data gives them.
 #'
 #' \strong{Intersectional sparsity.} \code{$overview} contrasts
 #' \code{n_strata_observed} with \code{n_strata_expected} (the full Cartesian
@@ -163,15 +177,21 @@
 #'     \code{n_invalid_weights}/\code{sum_weights} for a weighted description
 #'     and \code{n_individuals}/\code{median_occasions_per_individual} for a
 #'     fitted longitudinal model}
-#'   \item{dimensions}{counts and percentages for each level of each MAIHDA
-#'     dimension (\code{NULL} when the dimensions are unknown, e.g. a hand-built
-#'     \code{stratum} column)}
+#'   \item{dimensions}{one row per level of each MAIHDA dimension:
+#'     \code{dimension}, \code{level}, \code{n}, \code{pct}, and
+#'     \code{n_weighted}/\code{pct_weighted} for a weighted description; then
+#'     \code{n_analytic} (the level's rows in the analytic sample),
+#'     \code{n_missing_outcome} and \code{pct_missing_outcome} (out of
+#'     \code{n}), and the family-aware outcome summary columns over the level's
+#'     analytic rows, pooled over the other dimensions (\code{NULL} when the
+#'     dimensions are unknown, e.g. a hand-built \code{stratum} column)}
 #'   \item{strata}{one row per stratum: \code{stratum}, \code{label}, the
 #'     dimension values, \code{n}, \code{n_analytic}, \code{n_missing_outcome},
-#'     \code{pct_missing_outcome}, the family-aware outcome summary columns, and
-#'     the \code{small}/\code{empty} flags}
-#'   \item{outcome_overall}{the same family-aware outcome summary over the whole
-#'     sample}
+#'     \code{pct_missing_outcome}, the family-aware outcome summary columns over
+#'     the stratum's rows with an observed outcome, and the
+#'     \code{small}/\code{empty} flags}
+#'   \item{outcome_overall}{the same family-aware outcome summary over every row
+#'     with an observed outcome}
 #'   \item{outcome_levels}{the outcome's category distribution (binomial /
 #'     ordinal outcomes; \code{NULL} otherwise)}
 #'   \item{context}{one row per context unit: \code{context}, \code{level},
@@ -371,7 +391,8 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
     flag_stratum_n = flag_stratum_n,
     include_empty_strata = include_empty_strata,
     source = "formula", engine = NULL, longitudinal_info = NULL,
-    response_recoding = NULL, digits = digits, call = call
+    response_recoding = NULL, digits = digits, call = call,
+    analytic_rows = keep
   )
 }
 
@@ -526,6 +547,66 @@ maihda_describe_model_agg <- function(model, data) {
   list(successes = successes, trials = trials)
 }
 
+# Which rows of the pre-fit `data` form the analytic sample, as a logical vector, or
+# NULL when they cannot be identified. The formula path passes its keep mask. The
+# model path maps the analytic frame (model$data) to `data` through the row names the
+# frame keeps from it -- lme4 and brms model frames keep them, and the wemix / ordinal
+# frames are `data` itself -- as maihda_describe_model_agg() does. A frame with as many
+# rows as `data` dropped none of them. The mapping is used only if the rows it points
+# to hold the frame's own values: its strata, every plain column the two share (the
+# raw outcome, trials and covariates; the package's derived .maihda_* columns, which a
+# fit may recompute, are left out) and, beside the .maihda_sw column of a brms fit
+# with sampling weights, design weights `w` proportional to it. A subset of a tibble
+# is renumbered 1..m, so the names of a brms frame pruned for its sampling weights can
+# point to other rows. A brms frame stores the raw model variables, so once its values
+# match, every per-row input of the level summaries is the frame's own.
+maihda_describe_analytic_rows <- function(data, analytic_data, keep = NULL, w = NULL) {
+  n_total <- nrow(data)
+  if (is.logical(keep) && length(keep) == n_total) {
+    return(!is.na(keep) & keep)
+  }
+  if (!is.data.frame(analytic_data)) {
+    return(NULL)
+  }
+  if (nrow(analytic_data) == n_total) {
+    return(rep(TRUE, n_total))
+  }
+  rn <- rownames(analytic_data)
+  dn <- rownames(data)
+  m <- if (is.null(rn) || is.null(dn)) NULL else match(rn, dn)
+  if (is.null(m) || anyNA(m) || anyDuplicated(m) ||
+      !"stratum" %in% names(analytic_data) || !"stratum" %in% names(data) ||
+      !identical(as.character(analytic_data$stratum), as.character(data$stratum[m]))) {
+    return(NULL)
+  }
+  is_label <- function(x) is.factor(x) || is.character(x) || is.logical(x)
+  shared <- setdiff(intersect(names(analytic_data), names(data)), "stratum")
+  for (v in shared[!startsWith(shared, ".maihda_")]) {
+    a <- analytic_data[[v]]
+    b <- data[[v]]
+    if (!is.null(dim(a)) || !is.null(dim(b))) next
+    same <- if (is.numeric(a) && is.numeric(b)) {
+      identical(as.numeric(a), as.numeric(b[m]))
+    } else if (is_label(a) && is_label(b)) {
+      identical(as.character(a), as.character(b[m]))
+    } else {
+      TRUE
+    }
+    if (!same) return(NULL)
+  }
+  sw <- analytic_data[[.maihda_brms_weights_col]]
+  if (!is.null(w) && is.numeric(sw) && is.null(dim(sw))) {
+    ratio <- as.numeric(sw) / w[m]
+    if (!all(is.finite(ratio)) ||
+        diff(range(ratio)) > sqrt(.Machine$double.eps) * max(abs(ratio))) {
+      return(NULL)
+    }
+  }
+  out <- logical(n_total)
+  out[m] <- TRUE
+  out
+}
+
 # The outcome expression of a resolved MAIHDA formula. brms addition terms
 # (y | weights(w), y | trials(n)) wrap the response in `|` calls; the outcome is
 # the leftmost leaf.
@@ -543,14 +624,16 @@ maihda_describe_response_expr <- function(formula) {
 # Assemble the maihda_describe object from resolved pieces. `data` is the full
 # pre-model data (with the stratum column; NA stratum = outside every stratum),
 # `analytic_data` the complete-case rows an engine fits (formula path: the
-# keep-mask rows; model path: the stored analytic frame).
+# keep-mask rows; model path: the stored analytic frame), and `analytic_rows` the
+# formula path's keep mask over the rows of `data`.
 maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
                                   family_detected, strata_info, strata_vars,
                                   sep, autobin_info, context_vars,
                                   sampling_weights, flag_stratum_n,
                                   include_empty_strata, source, engine,
                                   longitudinal_info, response_recoding,
-                                  digits, call, model_agg = NULL) {
+                                  digits, call, model_agg = NULL,
+                                  analytic_rows = NULL) {
   if (is.null(sep)) sep <- " \u00d7 "
   n_total <- nrow(data)
 
@@ -769,6 +852,11 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     levels_by_var <- lapply(strata_vars, function(v)
       as.character(maihda_dim_levels(binned_dims[[v]])))
     names(levels_by_var) <- strata_vars
+    # The per-level outcome columns: missingness over every row with the level, and
+    # the family-aware summaries over its analytic rows, pooled over the other
+    # dimensions row by row (never averaged over stratum means).
+    in_analytic <- maihda_describe_analytic_rows(data, analytic_data, analytic_rows,
+                                                 w = w)
 
     dim_rows <- lapply(strata_vars, function(v) {
       col <- binned_dims[[v]]
@@ -787,6 +875,26 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
         tot <- sum(wsum)
         out$pct_weighted <- if (tot > 0) 100 * wsum / tot else NA_real_
       }
+      rows_lv <- split(seq_len(n_total), factor(as.character(col), levels = lv))
+      analytic_lv <- lapply(rows_lv, function(r)
+        if (is.null(in_analytic)) integer(0) else r[in_analytic[r]])
+      out$n_analytic <- if (is.null(in_analytic)) {
+        rep(NA_integer_, length(lv))
+      } else {
+        unname(lengths(analytic_lv))
+      }
+      out$n_missing_outcome <- unname(vapply(rows_lv, function(r)
+        sum(outcome_missing[r]), integer(1)))
+      out$pct_missing_outcome <- ifelse(out$n > 0, 100 * out$n_missing_outcome / out$n,
+                                        NA_real_)
+      summ_lv <- maihda_describe_outcome_summaries(analytic_lv, num, den, complete,
+                                                   outcome_kind, lv_out, w)
+      # Without an identified analytic sample the summaries are unknown, not empty
+      # (0 events out of 0 trials).
+      if (is.null(in_analytic)) {
+        summ_lv <- lapply(summ_lv, function(s) s[rep(NA_integer_, length(s))])
+      }
+      for (cl in names(summ_lv)) out[[cl]] <- summ_lv[[cl]]
       out
     })
     dimensions <- do.call(rbind, dim_rows)
