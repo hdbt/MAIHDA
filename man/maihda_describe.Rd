@@ -91,15 +91,21 @@ An object of class \code{maihda_describe}: a list of export-ready
     \code{n_invalid_weights}/\code{sum_weights} for a weighted description
     and \code{n_individuals}/\code{median_occasions_per_individual} for a
     fitted longitudinal model}
-  \item{dimensions}{counts and percentages for each level of each MAIHDA
-    dimension (\code{NULL} when the dimensions are unknown, e.g. a hand-built
-    \code{stratum} column)}
+  \item{dimensions}{one row per level of each MAIHDA dimension:
+    \code{dimension}, \code{level}, \code{n}, \code{pct}, and
+    \code{n_weighted}/\code{pct_weighted} for a weighted description; then
+    \code{n_analytic} (the level's rows in the analytic sample),
+    \code{n_missing_outcome} and \code{pct_missing_outcome} (out of
+    \code{n}), and the family-aware outcome summary columns over the level's
+    analytic rows, pooled over the other dimensions (\code{NULL} when the
+    dimensions are unknown, e.g. a hand-built \code{stratum} column)}
   \item{strata}{one row per stratum: \code{stratum}, \code{label}, the
     dimension values, \code{n}, \code{n_analytic}, \code{n_missing_outcome},
-    \code{pct_missing_outcome}, the family-aware outcome summary columns, and
-    the \code{small}/\code{empty} flags}
-  \item{outcome_overall}{the same family-aware outcome summary over the whole
-    sample}
+    \code{pct_missing_outcome}, the family-aware outcome summary columns over
+    the stratum's rows with an observed outcome, and the
+    \code{small}/\code{empty} flags}
+  \item{outcome_overall}{the same family-aware outcome summary over every row
+    with an observed outcome}
   \item{outcome_levels}{the outcome's category distribution (binomial /
     ordinal outcomes; \code{NULL} otherwise)}
   \item{context}{one row per context unit: \code{context}, \code{level},
@@ -124,9 +130,9 @@ Builds the standard \dQuote{Table 1} descriptives of a MAIHDA analytic sample
 \emph{before} any model is fitted: the total and complete-case sample sizes,
 the observed vs. expected intersectional strata (and which are empty or
 small), the distribution of each stratum-defining dimension, family-aware
-per-stratum outcome summaries, missing-data accounting, and -- for a
-contextual cross-classified design -- the context units. It is the pre-model
-counterpart of \code{\link{maihda_table}}.
+outcome summaries per stratum and per dimension level, missing-data
+accounting, and -- for a contextual cross-classified design -- the context
+units. It is the pre-model counterpart of \code{\link{maihda_table}}.
 
 The description comes from the \emph{same machinery} as the model: the strata
 are built by \code{\link{make_strata}} via the same formula-shorthand
@@ -139,10 +145,10 @@ Stratum IDs, labels, and counts therefore match a subsequent
 formula and data exactly.
 }
 \details{
-\strong{Family-aware outcome summaries.} The per-stratum (and overall)
-outcome summary depends on the resolved family, and the applied summary type
-is recorded in \code{$outcome_summary} -- a 0/1 outcome is never described
-with a Gaussian mean/SD as if continuous:
+\strong{Family-aware outcome summaries.} The outcome summaries per stratum,
+per dimension level and overall depend on the resolved family, and the
+applied summary type is recorded in \code{$outcome_summary} -- a 0/1 outcome
+is never described with a Gaussian mean/SD as if continuous:
 \itemize{
   \item gaussian (and other continuous families): mean, SD, median, min, max;
   \item binomial (including an aggregated outcome written either as
@@ -157,6 +163,20 @@ with a Gaussian mean/SD as if continuous:
     package's plots), with the full category distribution in
     \code{$outcome_levels}.
 }
+
+\strong{Rows behind each summary.} \code{$strata} and
+\code{$outcome_overall} summarise every row with an observed outcome, which
+can include rows a model drops, for example for a missing covariate.
+\code{$dimensions} summarises each level over its rows in the analytic
+sample, the rows a model fits, pooling the strata that share the level row by
+row: a level's mean is the mean of its rows, not of its stratum means. Its
+\code{n} and \code{n_missing_outcome} count every row with the level. For a
+fitted model the analytic rows are found through the row names of its stored
+analytic frame, and are used only when the rows these point to hold the
+frame's own strata, model variables and weights. Otherwise, as can happen for
+a \code{brms} fit with \code{sampling_weights} that dropped rows of a tibble,
+\code{n_analytic} and the level summaries are \code{NA}, and describing the
+formula and data gives them.
 
 \strong{Intersectional sparsity.} \code{$overview} contrasts
 \code{n_strata_observed} with \code{n_strata_expected} (the full Cartesian
