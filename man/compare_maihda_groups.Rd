@@ -49,8 +49,8 @@ automatically when they are supplied with the default engine), or "ordinal"
 automatically for an ordinal family or an ordered-factor outcome).}
 
 \item{family}{Model family. Default "gaussian". As in \code{\link{fit_maihda}},
-a binary outcome is auto-detected once on the full data and switched to
-"binomial" (with a warning) so every group uses the same family.}
+a binary outcome is auto-detected once, over the rows of all groups together,
+and switched to "binomial" (with a warning) so every group uses the same family.}
 
 \item{shared_strata}{Logical. When TRUE (default) intersectional strata are
 defined once on the full data so that a stratum denotes the same combination

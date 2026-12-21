@@ -99,7 +99,9 @@
 #'   the clmm path.
 #'   If the outcome variable appears to be binary and the default family is used,
 #'   the function will automatically switch to "binomial", recode two-level
-#'   responses to 0/1 for \code{glmer()}, and issue a warning.
+#'   responses to 0/1 for \code{glmer()}, and issue a warning. A row with a
+#'   missing value in a model term, \code{context}, \code{id} or \code{time} does
+#'   not count in either automatic choice.
 #'   When a two-level non-0/1 response is recoded (on either the auto-detected or
 #'   an explicit \code{family = "binomial"} path), the mapping follows the usual
 #'   convention -- the first level becomes 0 (reference) and the second becomes 1
@@ -673,18 +675,23 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # levels under the default family likewise auto-switches to the cumulative
   # (ordinal) model -- it would otherwise just error inside lmer() -- with the
   # binary check taking precedence (a 2-level ordered factor is a binomial
-  # model). Both switches warn so the family choice is never silent.
+  # model). Both switches warn so the family choice is never silent. The context, id
+  # and time enter the formula only below, so the detection is given their names: the
+  # fit drops a row missing one of them too.
   if (missing(family)) {
+    later_vars <- c(context, id, time)
     is_binary <- tryCatch(
       maihda_response_is_binary(formula, data, subset = subset_value,
-                                weights = detect_weights, offset = offset_value),
+                                weights = detect_weights, offset = offset_value,
+                                extra_vars = later_vars),
       error = function(e) FALSE)
     if (isTRUE(is_binary)) {
       warning("The outcome variable appears to be binary. Automatically switching to family = 'binomial'. To fit a Linear Probability Model, explicitly specify family = 'gaussian'.", call. = FALSE)
       family <- "binomial"
     } else if (isTRUE(tryCatch(
       maihda_response_is_ordinal(formula, data, subset = subset_value,
-                                 weights = detect_weights, offset = offset_value),
+                                 weights = detect_weights, offset = offset_value,
+                                 extra_vars = later_vars),
       error = function(e) FALSE))) {
       warning("The outcome variable is an ordered factor. Automatically ",
               "switching to the cumulative (ordinal) model, family = 'ordinal'. ",
