@@ -119,9 +119,10 @@
 #'   With \code{engine = "brms"} or \code{"wemix"}, a binomial outcome that is not
 #'   \code{cbind()}, \code{trials()} or a proportion and has one value on every row the
 #'   model fits, as a 0/1 outcome without a 1 has, is an error that names the outcome,
-#'   the value and the number of rows: no model of it can be estimated. The same holds
-#'   under \code{brms::bernoulli()}. \code{engine = "lme4"} leaves such an outcome to
-#'   \code{glmer()}, which stops on it by default.
+#'   the value and the number of rows: no model of it can be estimated. Under
+#'   \code{brms::bernoulli()}, so is any outcome with one value on those rows.
+#'   \code{engine = "lme4"} leaves such an outcome to \code{glmer()}, which stops on it
+#'   by default.
 #'   Although any valid family object is accepted for fitting, the MAIHDA variance
 #'   summaries (\code{\link{summary.maihda_model}}, VPC/ICC, PCV) are only defined
 #'   for \code{gaussian("identity")}, the binomial/Bernoulli families with a logit,

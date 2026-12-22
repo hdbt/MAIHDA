@@ -546,12 +546,12 @@ plot.maihda_comparison <- function(x, ...) {
 #' already carries a \code{stratum} column. Under \code{shared_strata = FALSE}
 #' strata are rebuilt inside each group, so a degenerate single-stratum group is
 #' instead reported with a "fit failed" status rather than a pre-fit skip. With
-#' \code{engine = "brms"} or \code{"wemix"} and a binomial family (or
-#' \code{brms::bernoulli()}), a group whose outcome, if it is not \code{cbind()},
-#' \code{trials()} or a proportion, has one value on every analytic row, such as a 0/1
-#' outcome without a 1, is skipped with a warning, since no model of it can be
-#' estimated; under lme4, \code{glmer()} refuses such a group by default,
-#' and it is reported as a failed fit. A
+#' \code{engine = "brms"} or \code{"wemix"} and a binomial family, a group whose
+#' outcome, if it is not \code{cbind()}, \code{trials()} or a proportion, has one value
+#' on every analytic row, such as a 0/1 outcome without a 1, is skipped with a warning,
+#' since no model of it can be estimated, and so, under \code{brms::bernoulli()}, is a
+#' group with any outcome of one value; under lme4, \code{glmer()} refuses such a group
+#' by default, and it is reported as a failed fit. A
 #' singular fit yields a VPC of 0 rather than an error (unlike
 #' \code{\link{calculate_pcv}}). A hard fit failure in one group records \code{NA}
 #' and a status note without aborting the whole comparison; one warning names the
@@ -1161,8 +1161,9 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     # (no event, or nothing but events) has no model under brms or WeMix, which
     # fit_maihda() refuses (maihda_stop_constant_binary()); glmer refuses it itself.
     if (!is.null(constant_binary_model)) {
-      constant <- maihda_constant_binary_response(fit_formula, sub, subset = analytic_rows,
-                                                  engine = engine)
+      constant <- maihda_constant_binary_response(fit_formula, sub,
+                                                  model = constant_binary_model,
+                                                  subset = analytic_rows, engine = engine)
       if (!is.null(constant)) {
         value_text <- maihda_constant_value_text(constant$value)
         row$status <- sprintf("skipped: outcome is %s on all %d rows (no %s model)",

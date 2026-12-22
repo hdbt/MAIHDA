@@ -3827,13 +3827,17 @@ maihda_constant_binary_model <- function(engine, family) {
 }
 
 # The one value and the number of rows of an outcome that has a single value on the
-# analytic sample (no event, or nothing but events), or NULL. As in
-# maihda_is_binary_vector(), a matrix (cbind()) and a numeric value that is not a whole
-# number (a proportion) are no such outcome, and `y | trials(n)` gives no response.
-# Arguments as in maihda_response_is_binary().
-maihda_constant_binary_response <- function(formula, data, subset = NULL,
-                                            weights = NULL, offset = NULL,
+# analytic sample (no event, or nothing but events), or NULL. `model` is the answer of
+# maihda_constant_binary_model(). A matrix (cbind()) is no such outcome, and
+# `y | trials(n)` gives no response. Under "binomial", as in maihda_is_binary_vector(),
+# neither is a numeric value that is not a finite whole number (a proportion); under
+# "Bernoulli" any single value is one, as brms codes it 0 or 1. Other arguments as in
+# maihda_response_is_binary().
+maihda_constant_binary_response <- function(formula, data,
+                                            model = c("binomial", "Bernoulli"),
+                                            subset = NULL, weights = NULL, offset = NULL,
                                             extra_vars = NULL, engine = NULL) {
+  model <- match.arg(model)
   resp <- maihda_analytic_response(formula, data, subset = subset,
                                    weights = weights, offset = offset,
                                    extra_vars = extra_vars, engine = engine)
@@ -3844,7 +3848,8 @@ maihda_constant_binary_response <- function(formula, data, subset = NULL,
   if (length(value) != 1L) {
     return(NULL)
   }
-  if (is.numeric(value) && !(is.finite(value) && abs(value - round(value)) < 1e-8)) {
+  if (identical(model, "binomial") && is.numeric(value) &&
+      !(is.finite(value) && abs(value - round(value)) < 1e-8)) {
     return(NULL)
   }
   list(value = value, n = length(resp))
@@ -3877,9 +3882,9 @@ maihda_stop_constant_binary <- function(formula, data, engine, family, subset = 
   if (is.null(model)) {
     return(invisible(NULL))
   }
-  constant <- maihda_constant_binary_response(formula, data, subset = subset,
-                                              weights = weights, offset = offset,
-                                              engine = engine)
+  constant <- maihda_constant_binary_response(formula, data, model = model,
+                                              subset = subset, weights = weights,
+                                              offset = offset, engine = engine)
   if (is.null(constant)) {
     return(invisible(NULL))
   }

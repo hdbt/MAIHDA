@@ -14,8 +14,10 @@
 # and maihda() as in compare_maihda_groups() and maihda(group = ): a single fit stops before
 # the engine with a message naming the outcome, its one value and the number of rows, and a
 # comparison skips the group before fitting, with that reason as its status and in a
-# warning, the other groups fitted as before. brms::bernoulli() follows the same rule. lme4
-# keeps glmer()'s own refusal and its control setting.
+# warning, the other groups fitted as before. Under brms::bernoulli() the rule holds for any
+# one value, as brms codes it 0 or 1; under binomial a value that is not a whole number (a
+# proportion) is left to the engine. lme4 keeps glmer()'s own refusal and its control
+# setting.
 #
 # No Stan model is compiled and WeMix fits nothing here: brms::brm() and the package's
 # WeMix call are stubs that note what reaches them. The data and every fit are made inside
@@ -125,6 +127,22 @@ test_that("a binomial outcome with one value on the rows of a fit is told apart"
   expect_null(maihda_constant_binary_response(cbind(s, n) ~ x, d))
   expect_null(maihda_constant_binary_response(cbind(s, s) ~ x, d))
   expect_null(maihda_constant_binary_response(s | trials(n) ~ x, d))
+  # Under a Bernoulli model any single value is one, which brms codes 0 or 1: a proportion,
+  # a negative or a value that is not finite too. Two values and a matrix are still none,
+  # and "binomial" keeps its rule.
+  expect_identical(maihda_constant_binary_response(p ~ x, d, "Bernoulli"),
+                   list(value = 0.5, n = 6L))
+  expect_identical(maihda_constant_binary_response(I(-p) ~ x, d, model = "Bernoulli"),
+                   list(value = -0.5, n = 6L))
+  expect_identical(maihda_constant_binary_response(inf ~ x, d, model = "Bernoulli"),
+                   list(value = Inf, n = 6L))
+  expect_identical(maihda_constant_binary_response(y0 ~ x, d, model = "Bernoulli"),
+                   list(value = 0L, n = 6L))
+  expect_null(maihda_constant_binary_response(y01 ~ x, d, model = "Bernoulli"))
+  expect_null(maihda_constant_binary_response(cbind(s, n) ~ x, d, model = "Bernoulli"))
+  expect_null(maihda_constant_binary_response(p ~ x, d, model = "binomial"))
+  expect_null(maihda_constant_binary_response(I(-p) ~ x, d, model = "binomial"))
+  expect_error(maihda_constant_binary_response(p ~ x, d, model = "gaussian"))
   # Only the rows the model fits count: a missing outcome, and a 1 on a row with a missing
   # x, leave the outcome 0 on the other rows.
   d$y0[1] <- NA
@@ -177,6 +195,16 @@ test_that("brms stops before brm() on a binomial or Bernoulli outcome with one v
   r <- bcb22_run(fit_maihda(y01 ~ z + (1 | g:r), dC, engine = "brms",
                             family = stats::quasibinomial()))
   expect_identical(bcb22_error(r), bcb22_refusal("y01", "0", 80L, "binomial"))
+  # Under brms::bernoulli() any one value, which brms would code 1: not a whole number, or
+  # not finite, too.
+  one_value <- c("0.5" = 0.5, "-0.5" = -0.5, "Inf" = Inf)
+  for (v in names(one_value)) {
+    dv <- dC
+    dv$yv <- one_value[[v]]
+    r <- bcb22_run(fit_maihda(yv ~ z + (1 | g:r), dv, engine = "brms",
+                              family = brms::bernoulli()))
+    expect_identical(bcb22_error(r), bcb22_refusal("yv", v, 80L, "Bernoulli"), label = v)
+  }
 
   # The rows brms fits: a 1 on a row with a missing z does not count.
   dz <- dC
@@ -254,6 +282,16 @@ test_that("two values, trials(), cbind(), proportions and other families reach b
   expect_identical(reach(fit_maihda(p5 ~ z + (1 | g:r), dC, engine = "brms",
                                     family = "binomial")),
                    list(family = "binomial", values = "0.5"))
+  # One value that is not a whole number stays brms's to judge under binomial, and two such
+  # values are a Bernoulli outcome to brms.
+  dm <- replace(dC, "ym", list(-0.5))
+  expect_identical(reach(fit_maihda(ym ~ z + (1 | g:r), dm, engine = "brms",
+                                    family = "binomial")),
+                   list(family = "binomial", values = "-0.5"))
+  dpm <- replace(d, "ypm", list(d$y01 - 0.5))
+  expect_identical(reach(fit_maihda(ypm ~ z + (1 | g:r), dpm, engine = "brms",
+                                    family = brms::bernoulli())),
+                   list(family = "bernoulli", values = c("-0.5", "0.5")))
   for (fam in c("gaussian", "poisson")) {
     expect_identical(reach(fit_maihda(y01 ~ z + (1 | g:r), dC, engine = "brms", family = fam)),
                      list(family = fam, values = "0"), label = fam)
@@ -377,6 +415,24 @@ test_that("compare_maihda_groups() skips a brms group whose outcome has one valu
   expect_identical(sum(r$warnings == skip_warning("ych", "'yes'", "Bernoulli")), 1L)
   expect_identical(seen, rep(list(list(family = "bernoulli", n = 80L,
                                        values = c("no", "yes"))), 2L))
+  # ... and a group whose one value is not a whole number: -0.5, beside -0.5/0.5 in the
+  # other groups. With the family left to the package, -0.5/0.5 is no binary outcome, and
+  # no group is skipped.
+  dpm <- replace(d, "ypm", list(d$y01 - 0.5))
+  seen <- list()
+  r <- bcb22_run(compare_maihda_groups(ypm ~ z + (1 | g:r), dpm, group = "grp",
+                                       engine = "brms", family = brms::bernoulli()))
+  expect_identical(status(r), c(
+    A = failed, B = failed,
+    C = "skipped: outcome is -0.5 on all 80 rows (no Bernoulli model)"))
+  expect_identical(sum(r$warnings == skip_warning("ypm", "-0.5", "Bernoulli")), 1L)
+  expect_identical(seen, rep(list(list(family = "bernoulli", n = 80L,
+                                       values = c("-0.5", "0.5"))), 2L))
+  seen <- list()
+  r <- bcb22_run(compare_maihda_groups(ypm ~ z + (1 | g:r), dpm, group = "grp",
+                                       engine = "brms"))
+  expect_identical(status(r), c(A = failed, B = failed, C = failed))
+  expect_identical(vapply(seen, `[[`, "", "family"), rep("gaussian", 3L))
   # Only the group's analytic rows count: its one 1 is on a row with a missing z.
   dz <- d
   first_c <- which(dz$grp == "C")[1]
