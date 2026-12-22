@@ -9,13 +9,22 @@
 # ('refused'), even on the very data the model was fitted on, and for rows holding a
 # category the fitted rows lack. PARTIAL: as reported for the cumulative outcome, but the
 # cause is brms's own check of declared levels, and it reaches further: a brms::bernoulli()
-# factor outcome, and a factor covariate, context or stratum dimension declaring an unused
-# level, under every brms family (lme4 predicts those rows).
+# outcome held as a factor, text or logical, and a factor covariate, context or stratum
+# dimension declaring an unused level, under every brms family (lme4 predicts those rows).
 #
 # FIX: maihda_brms_newdata() hands brms a copy of supplied rows that leaves out an outcome
-# brms stores as a factor, as it leaves out a recoded two-level one, and drops the unused
-# levels of factor columns. The deviation panel scores the observed categories from its own
-# copy. Fitted-row routes, a numeric outcome and the other engines are unchanged.
+# brms holds as a factor, text or logical, as it leaves out a recoded two-level one, and
+# drops the unused levels of factor columns. The deviation panel scores the observed
+# categories from its own copy. Fitted-row routes, a numeric outcome and the other engines
+# are unchanged.
+#
+# The panel codes those rows' outcome as brms codes it (maihda_prediction_panel_fit_01()):
+# a brms::bernoulli() outcome brms holds as text by the labels brms recorded when fitting
+# it (sorted then, so a change of collation since cannot reorder them), and one of two
+# whole numbers other than 0/1 (a 1/2 coding) with the smaller the failure. It read such
+# an outcome from the plotted rows' own values, so rows holding one value were not scored,
+# and rows giving a text outcome as a factor with its levels in another order, or a 1/2
+# code beside one the fit lacks, were scored against the inverted outcome.
 #
 # No Stan model is compiled except in the opt-in block: fit_maihda(empty = TRUE) returns
 # the brms fit without its sampler run. brms's own newdata check is run on the copy, and a
@@ -176,6 +185,73 @@ test_that("a numeric outcome stays, and factor columns without unused levels are
   expect_identical(maihda_brms_newdata(fit, pd), pd)
 })
 
+test_that("a bernoulli() outcome held as text or logical is left out too", {
+  skip_on_cran()
+  skip_if_not_installed("brms")
+  d <- bu22_data()
+  d$yc <- as.character(droplevels(d$yb))
+  d$yl <- d$yc == "yes"
+  rows <- d[21:80, ]
+  # brms keeps each outcome as it is given and checks it like a factor, so rows holding a
+  # category no fitted row has ('dk') met its refusal.
+  text <- bu22_fit(yc ~ x + (1 | g1:g2), d, family = brms::bernoulli())
+  expect_null(text$response_recoding)
+  expect_type(text$model$data$yc, "character")
+  dk <- rows
+  dk$yc[1:3] <- "dk"
+  expect_identical(bu22_brms_check(text, dk), "OK")
+  expect_false("yc" %in% names(bu22_copy(text, dk)))
+  logi <- bu22_fit(yl ~ x + (1 | g1:g2), d, family = brms::bernoulli())
+  expect_null(logi$response_recoding)
+  expect_type(logi$model$data$yl, "logical")
+  dk <- rows
+  dk$yl <- ifelse(dk$yl, "TRUE", "FALSE")
+  dk$yl[1:3] <- "dk"
+  expect_identical(bu22_brms_check(logi, dk), "OK")
+  expect_false("yl" %in% names(bu22_copy(logi, dk)))
+})
+
+test_that("the panel codes an outcome held as text, or as two other whole numbers, by the fit", {
+  # A fit whose fitted outcome is `held`, as brms holds an outcome it was given as is.
+  code <- function(held, x) {
+    obj <- list(data = data.frame(y = held, stringsAsFactors = FALSE), formula = y ~ x)
+    out <- maihda_prediction_panel_fit_01(obj, NULL, x)
+    list(code = as.vector(out), unmatched = attr(out, "unmatched"))
+  }
+  # Text: by its sorted labels, whatever the supplied rows hold or how they declare it.
+  held <- c("yes", "no", "yes")
+  expect_identical(code(held, c("yes", "no", NA))$code, c(1L, 0L, NA))
+  expect_identical(code(held, c("yes", "yes"))$code, c(1L, 1L))
+  expect_identical(code(held, factor(c("yes", "no"), levels = c("yes", "no")))$code, c(1L, 0L))
+  dk <- code(held, c("yes", "dk", "no"))
+  expect_identical(dk$code, c(1L, NA, 0L))
+  expect_identical(dk$unmatched, 2L)
+  # A brms fit codes text by the order it recorded when it was fitted, which a change
+  # of collation since cannot reorder: here the reverse of this session's sorted order.
+  # A record of other labels is not the outcome's and is ignored.
+  rec <- rev(levels(as.factor(c("no", "Yes"))))
+  text_obj <- list(data = data.frame(y = c("no", "Yes"), stringsAsFactors = FALSE),
+                   formula = y ~ x)
+  fitted_as <- function(levels, x) {
+    model <- structure(list(basis = list(resp_levels = levels)), class = "brmsfit")
+    as.vector(maihda_prediction_panel_fit_01(text_obj, model, x))
+  }
+  expect_identical(fitted_as(rec, rec), c(0L, 1L))
+  expect_identical(fitted_as(c("a", "b"), rec), c(1L, 0L))
+  # Two whole numbers other than 0/1: the smaller is the failure.
+  h12 <- c(2, 1, 2)
+  expect_identical(code(h12, c(2, 1, NA))$code, c(1L, 0L, NA))
+  expect_identical(code(h12, c(2, 2))$code, c(1L, 1L))
+  three <- code(h12, c(2, 3))
+  expect_identical(three$code, c(1L, NA))
+  expect_identical(three$unmatched, 2L)
+  # Controls: a factor by its levels, 0/1 numbers as themselves, and a proportion (not a
+  # whole number) left to its trials.
+  expect_identical(code(factor(c("b", "a"), levels = c("b", "a")), c("a", "b"))$code, c(1L, 0L))
+  expect_identical(code(c(0, 1), c(1, 0, 2))$code, c(1L, 0L, NA))
+  expect_identical(code(c(0.25, 0.5), c(0.25, 0.5))$code, c(NA_integer_, NA_integer_))
+})
+
 # The cut-points (-1, 0.3, 1.5) and slope 0.7 of a cumulative logit model: each row's
 # category probabilities from its x, P(r <= k) = plogis(c_k - 0.7 x).
 bu22_probs <- function(x) {
@@ -267,6 +343,87 @@ test_that("predict_maihda() and the deviation panel predict such rows from a cum
   expect_identical(e$warnings, character(0))
   x <- if (!is.null(e)) bu22_strata(e$value)
   expect_equal(x$fitted, by_stratum(score), tolerance = 1e-12)
+})
+
+# A brms::bernoulli() fit whose fitted() and posterior_linpred() run brms's own check on
+# the rows they are given and then return P(event) = plogis(0.5 x) and its linear
+# predictor, registered on a private subclass.
+bu22_wrap_bern <- function(fit) {
+  check <- bu22_validate()
+  cls <- "bu22_bern_brmsfit"
+  rows <- function(object, newdata) {
+    if (is.null(newdata)) newdata <- object$data
+    check(newdata, object, check_response = FALSE)
+    newdata
+  }
+  registerS3method("fitted", cls, function(object, newdata = NULL, ...) {
+    p <- stats::plogis(0.5 * rows(object, newdata)$x)
+    cbind(Estimate = p, Est.Error = 0, Q2.5 = p, Q97.5 = p)
+  }, envir = asNamespace("stats"))
+  registerS3method("posterior_linpred", cls, function(object, newdata = NULL, ...) {
+    eta <- 0.5 * rows(object, newdata)$x
+    matrix(eta, nrow = 5L, ncol = length(eta), byrow = TRUE)
+  }, envir = asNamespace("brms"))
+  class(fit$model) <- c(cls, class(fit$model))
+  fit
+}
+
+test_that("the deviation panel scores supplied rows of a bernoulli() fit as brms codes them", {
+  skip_on_cran()
+  skip_slow_test()
+  skip_if_not_installed("brms")
+  d <- bu22_data()
+  d$yc <- as.character(droplevels(d$yb))
+  d$y12 <- ifelse(d$yc == "yes", 2, 1)
+  rows <- d[21:80, ]
+  # The panel's stratum means of |deviance residual| at P(event) = plogis(0.5 x), and
+  # the same by hand over the rows whose 0/1 outcome `y01` is known.
+  scored <- function(fit, nd, y01) {
+    nd$stratum <- maihda_prepare_prediction_data(fit, nd)$stratum
+    r <- bu22_or_null(bu22_capture(plot_prediction_deviation_panels(fit, data = nd)))
+    p <- stats::plogis(0.5 * nd$x)
+    res <- ifelse(y01 == 1, sqrt(-2 * log(p)), sqrt(-2 * log1p(-p)))
+    x <- if (!is.null(r)) bu22_strata(r$value)
+    want <- suppressWarnings(tapply(res, as.character(nd$stratum), mean, na.rm = TRUE))
+    list(got = x$abs_res_dev,
+         want = if (!is.null(x)) as.numeric(want[as.character(x$stratum)]),
+         warnings = if (!is.null(r)) r$warnings else "error")
+  }
+  same <- function(s, label) {
+    expect_false(is.null(s$got), label = label)
+    ok <- is.finite(s$want)
+    expect_equal(s$got[ok], s$want[ok], tolerance = 1e-12, label = label)
+    expect_true(all(is.na(s$got[!ok])), label = label)
+  }
+  # Text, by its sorted labels: rows holding one value, rows giving it as a factor with
+  # its levels the other way round, and rows holding a label no fitted row has.
+  text <- bu22_wrap_bern(bu22_fit(yc ~ x + (1 | g1:g2), d, family = brms::bernoulli()))
+  one <- rows[rows$yc == "yes", ]
+  s <- scored(text, one, rep(1, nrow(one)))
+  expect_identical(s$warnings, character(0))
+  same(s, "text, one value")
+  rev_rows <- rows
+  rev_rows$yc <- factor(rev_rows$yc, levels = c("yes", "no"))
+  s <- scored(text, rev_rows, as.integer(rows$yc == "yes"))
+  expect_identical(s$warnings, character(0))
+  same(s, "text, reversed factor")
+  dk <- rows
+  dk$yc[1:3] <- "dk"
+  s <- scored(text, dk, ifelse(dk$yc == "dk", NA, as.integer(dk$yc == "yes")))
+  expect_match(s$warnings, "not one the model was fitted on", all = FALSE)
+  same(s, "text, unseen label")
+  # A 1/2 coding, the smaller the failure: rows holding one code, and rows holding 2
+  # beside a code no fitted row has.
+  num <- bu22_wrap_bern(bu22_fit(y12 ~ x + (1 | g1:g2), d, family = brms::bernoulli()))
+  two <- rows[rows$y12 == 2, ]
+  s <- scored(num, two, rep(1, nrow(two)))
+  expect_identical(s$warnings, character(0))
+  same(s, "1/2, one code")
+  three <- rows
+  three$y12[three$y12 == 1] <- 3
+  s <- scored(num, three, ifelse(three$y12 == 2, 1L, NA))
+  expect_match(s$warnings, "not one the model was fitted on", all = FALSE)
+  same(s, "1/2, unseen code")
 })
 
 test_that("a sampled cumulative brms fit predicts rows declaring unused levels", {

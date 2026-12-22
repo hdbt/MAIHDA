@@ -216,8 +216,9 @@ predict_maihda <- function(object, newdata = NULL,
     }
 
     # brms validates newdata against its fitted data: hand it supplied rows without an
-    # outcome it would check (a recoded or a factor outcome) and without unused factor
-    # levels, and supply a sampling-weighted fit's unit weight (maihda_brms_newdata()).
+    # outcome it would check (a recoded outcome, or one brms holds as a factor, text or
+    # logical) and without unused factor levels, and supply a sampling-weighted fit's
+    # unit weight (maihda_brms_newdata()).
     newdata <- maihda_brms_newdata(object, newdata, supplied = newdata_supplied)
 
     if (type == "individual") {
@@ -558,17 +559,19 @@ maihda_brms_bar_row_levels <- function(newdata, bar) {
 # checks every model variable of `newdata` against its fitted data, the outcome
 # INCLUDED although a prediction never reads it (brms:::validate_newdata(), 2.23): a
 # variable numeric there must be numeric here (unless the column holds an NA), and a
-# factor here may declare no level its fitted copy lacks -- its DECLARED levels, so a
-# level no row has counts, while brms dropped every unused level from its fitted copy.
+# variable brms holds as a factor, text or logical may here declare no level its
+# fitted copy lacks -- a factor's DECLARED levels, so a level no row has counts, while
+# brms dropped every unused level from its fitted copy.
 # Two things in supplied rows meet those checks without being wrong:
 # - the outcome as the user holds it, where fit_maihda() recoded a two-level outcome
 #   to 0/1 ($response_recoding: "Variable 'y' was originally numeric but is not in
-#   'newdata'") or brms stores it as a factor (a cumulative fit, a brms::bernoulli()
-#   factor outcome), whose rows may declare or hold a category the fitted rows lack
-#   ("New factor levels are not allowed"). The prediction reads nothing from it, so it
-#   is left out of this copy; brms's prediction methods fill a missing response
-#   themselves (check_response = FALSE), and a caller that needs the outcome keeps its
-#   own copy (the deviation panel scores it);
+#   'newdata'") or brms holds it as a factor, text or logical (a cumulative fit; a
+#   brms::bernoulli() outcome that is not a number), whose rows may declare or hold a
+#   category the fitted rows lack ("New factor levels are not allowed"). The
+#   prediction reads nothing from it, so it is left out of this copy; brms's
+#   prediction methods fill a missing response themselves (check_response = FALSE),
+#   and a caller that needs the outcome keeps its own copy (the deviation panel
+#   scores it);
 # - a factor column (a covariate, a context, a dimension) declaring levels no supplied
 #   row has: they are dropped. The values stay; brms recodes a fixed-effect factor to
 #   its fitted levels and contrasts and matches a grouping factor by its labels, so it
@@ -585,8 +588,9 @@ maihda_brms_newdata <- function(object, newdata, supplied = TRUE) {
     out <- tryCatch(maihda_describe_response_expr(object$formula), error = function(e) NULL)
     if (is.name(out) && as.character(out) %in% names(newdata)) {
       fitted_rows <- maihda_model_frame(object$model, fallback = object$data)
+      held <- fitted_rows[[as.character(out)]]
       if (!is.null(object$response_recoding) ||
-          is.factor(fitted_rows[[as.character(out)]])) {
+          is.factor(held) || is.character(held) || is.logical(held)) {
         newdata[[as.character(out)]] <- NULL
       }
     }
