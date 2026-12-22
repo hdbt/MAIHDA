@@ -90,15 +90,47 @@
   also `group`), which the model drops: such a row, holding a third
   value, made a 0/1 outcome gaussian or stopped the call on a character
   or ordered outcome.
+- With `engine = "brms"`, the automatic family and the 0/1 recoding read
+  the outcome beside a term base R cannot evaluate, such as `s()`,
+  `t2()`, `gp()`, `mo()`, `gr()` or `(1 |p| g)`: under the default
+  family a two-level outcome is a Bernoulli model, with the usual
+  warning, where a numeric one was fitted as gaussian without a word and
+  any other stopped the call, and an ordered factor is a cumulative
+  model, where the call stopped; `family = "binomial"` fits a Bernoulli
+  model there, where brms stopped. The same holds for a two-level
+  outcome written `y | weights(w)`.
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md),
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  and `maihda_describe(formula, data)` follow.
+- With `engine = "brms"`, the automatic family no longer counts the rows
+  brms drops: a third value of the outcome on those rows, such as a 2 on
+  rows with a missing `x` beside `is.na(x)`, made a 0/1 outcome gaussian
+  and stopped the call for an ordered outcome; both are now a Bernoulli
+  model.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   treats a row in an explicit `NA` level of `group`, which no group’s
   model fits, as a row without a group: it no longer moves the shared
   auto-bin cut-points or the family choice. The cut-points now count the
   rows of a `NaN` group, which does get a model.
-- `maihda_describe(formula, data)` counts a value of a binary outcome
-  other than the two levels the model fits as missing in a row without a
-  `context`; under `family = "binomial"` a stray 2 counted as two events
-  and a stray label stopped the call.
+- [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  summarises a two-level or ordered outcome as the model codes it, on a
+  formula and for a fit that leaves the coding to its engine (an outcome
+  written as an expression, or
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)):
+  a 1/2 outcome counted more events than trials, two values that are not
+  whole numbers under
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
+  were proportions, integer `weights` were trials for a numeric 0/1
+  outcome only, and an ordered outcome was scored over levels no fitted
+  row has. `$outcome_levels` and `$event_level` keep the labels of the
+  data.
+- [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  counts a value of a two-level or ordered outcome that only rows the
+  model drops have as missing and names it in `$warnings`; beside 0/1, a
+  2 counted as two events and an unknown label stopped the call.
+- `maihda_describe(formula, data)` stops on a numeric outcome that no
+  binomial model fits, such as 0/1/2 under `family = "binomial"`; it
+  counted the values as events.
 - With `engine = "brms"`, `sampling_weights` are scaled to mean 1 over
   the rows brms fits: rows it drops for a missing value under a smooth
   or another brms term, a transformed outcome or random slope, or a term
@@ -111,6 +143,30 @@
   or with a missing `x` under `is.na(x)`, counted. Strata, VPCs, PCVs
   and the groups a comparison skips change for such data;
   `maihda_describe(formula, data)` leaves out the former rows too.
+- With `engine = "wemix"`, the stored data, strata, auto-bin cut-points
+  and family choice use only the rows
+  [`WeMix::mix()`](https://american-institutes-for-research.github.io/WeMix/reference/mix.html)
+  fits, which leaves out a row with a missing value in any column the
+  formula names, under `is.na(x)` too: such rows counted, and a 0/1
+  outcome beside `poly(x, 2)` with a missing `x` was fitted as gaussian.
+  VPCs, PCVs and predictions change for such data;
+  `maihda_describe(sampling_weights = )` leaves out those rows too.
+- With `engine = "ordinal"` or `"wemix"`, a formula that base R cannot
+  evaluate on every row, such as `poly(x, 2)` with a missing `x`, is
+  fitted on the rows where each of its variables has a value, and
+  [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  given the same family counts those rows: the ordinal fit kept the rows
+  that `log(z)` of a negative `z` leaves out in its data, strata and
+  cut-points and left out a row with a missing value under `is.na(pid)`,
+  and the WeMix fit stopped with an error from
+  [`WeMix::mix()`](https://american-institutes-for-research.github.io/WeMix/reference/mix.html).
+- A variable taken out of the formula with `-`, as `pid` in
+  `y ~ x - pid`, drops no row: a row with a missing `pid` was left out
+  of the auto-bin cut-points and, with a ready-made `stratum` column,
+  out of the fit, so that
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) gave
+  no PCV, and out of a growth model’s time centring. Fits other than
+  brms store the formula without it.
 
 ### Bug fixes
 
@@ -131,6 +187,10 @@
   the variables and the model options only; it also held the state of
   the tables and plots shown, every row index of the Data View table
   included (over 26,000 characters on PISA).
+- `engine = "brms"` fits a cumulative (ordinal) model with
+  `sampling_weights`, as the ordinal engine’s refusal of these weights
+  and the WeMix engine’s refusal of the family advise; every such call
+  stopped with “needs a single outcome column as the response”.
 - [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
   says in `$warnings` why rows are outside every stratum (a missing
   stratum dimension, a value outside an auto-binned dimension’s
@@ -139,6 +199,13 @@
   [`print()`](https://rdrr.io/r/base/print.html) counts them as “Outside
   every stratum”; it called them all rows with a missing stratum
   dimension.
+- [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  no longer stops on a two-level factor with an unused third level, nor
+  on a factor with an explicit `NA` level: that level is a missing value
+  in a stratum dimension, as in
+  [`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md),
+  and in an unordered outcome of a cumulative model, as in the fit, and
+  is listed as a `context` unit or a category of an ordered outcome.
 
 ## MAIHDA 0.3.1
 

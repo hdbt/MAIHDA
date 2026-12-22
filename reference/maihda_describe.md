@@ -130,9 +130,9 @@ maihda_describe(
   are non-unit whole numbers – the same rule
   [`maihda_discriminatory_accuracy`](https://hdbt.github.io/MAIHDA/reference/maihda_discriminatory_accuracy.md)
   uses, so the two never report different sample sizes for one model –
-  and it covers a proportion response and a 0/1 frequency-cell response
-  alike. Non-integral weights are not trial counts and are left alone.
-  The `binomial_weights` overrides available on the AUC have no
+  and it covers a proportion response and a two-level frequency-cell
+  response alike. Non-integral weights are not trial counts and are left
+  alone. The `binomial_weights` overrides available on the AUC have no
   counterpart here: they select an estimand for the concordance, not a
   way to count a sample. Mutually exclusive with `sampling_weights`,
   which are design weights and mean something different. Must be omitted
@@ -181,7 +181,8 @@ metadata:
 - outcome_levels:
 
   the outcome's category distribution (binomial / ordinal outcomes;
-  `NULL` otherwise)
+  `NULL` otherwise), under the labels in the data: 0 and 1 for a fit
+  that recoded a two-level outcome
 
 - context:
 
@@ -197,8 +198,9 @@ metadata:
 
   data-quality flags as a data frame of `check` / `message` rows (zero
   rows when clean): auto-binned or ID-like or linear-numeric dimensions,
-  empty/small strata, rows outside every stratum, high or concentrated
-  outcome missingness, and weakly identified contexts
+  empty/small strata, rows outside every stratum, outcome values the
+  model does not fit, high or concentrated outcome missingness, and
+  weakly identified contexts
 
 - observations:
 
@@ -224,33 +226,41 @@ is never described with a Gaussian mean/SD as if continuous:
 
 - binomial (including an aggregated outcome written either as
   `cbind(success, failure)` or, for `brms`, as `success | trials(n)`):
-  event count, trials, and the observed proportion. Trials are the
+  event count, trials, and the observed proportion. The second level of
+  a two-level outcome is the event, whatever its coding (0/1, 1/2, a
+  factor or text). Under
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
+  two values that are not whole numbers are coded 0/1 as well, and a
+  single value is 1 unless it is 0, as brms codes them. Trials are the
   binomial denominator, so a row with a missing or non-positive trial
-  count has no observed outcome;
+  count has no observed outcome. Any other numeric outcome is read as
+  proportions; a value outside 0 to 1 in a row the model fits is an
+  error, because no binomial model takes it;
 
 - poisson / negative binomial: the same numeric summaries, read as the
   observed count mean (rate);
 
-- cumulative (ordinal): the mean and (lower) median category score
-  (categories scored 1..K in level order, the same convention as the
-  package's plots), with the full category distribution in
-  `$outcome_levels`.
+- cumulative (ordinal): the mean and (lower) median category score (the
+  categories among the rows the model fits, scored 1..K in level order,
+  the same convention as the package's plots), with the full category
+  distribution in `$outcome_levels`.
 
 **Rows behind each summary.** `$strata` and `$outcome_overall` summarise
 every row with an observed outcome, which can include rows a model
-drops, for example for a missing covariate. When `x` is a formula and
-the outcome is binary, a value other than the two levels the model fits
-counts as a missing outcome in a row with a missing `context`.
-`$dimensions` summarises each level over its rows in the analytic
-sample, the rows a model fits, pooling the strata that share the level
-row by row: a level's mean is the mean of its rows, not of its stratum
-means. Its `n` and `n_missing_outcome` count every row with the level.
-For a fitted model the analytic rows are found through the row names of
-its stored analytic frame, and are used only when the rows these point
-to hold the frame's own strata, model variables and weights. Otherwise,
-as can happen for a `brms` fit with `sampling_weights` that dropped rows
-of a tibble, `n_analytic` and the level summaries are `NA`, and
-describing the formula and data gives them.
+drops, for example for a missing covariate. If such a row holds a value
+of a two-level or ordered outcome that none of the fitted rows has, the
+value counts as a missing outcome; `$warnings` names it, unless the fit
+being described already stores it as missing. `$dimensions` summarises
+each level over its rows in the analytic sample, the rows a model fits,
+pooling the strata that share the level row by row: a level's mean is
+the mean of its rows, not of its stratum means. Its `n` and
+`n_missing_outcome` count every row with the level. For a fitted model
+the analytic rows are found through the row names of its stored analytic
+frame, and are used only when the rows these point to hold the frame's
+own strata, model variables and weights. Otherwise, as can happen for a
+`brms` fit with `sampling_weights` that dropped rows of a tibble,
+`n_analytic` and the level summaries are `NA`, and describing the
+formula and data gives them.
 
 **Intersectional sparsity.** `$overview` contrasts `n_strata_observed`
 with `n_strata_expected` (the full Cartesian product of the observed
@@ -271,9 +281,15 @@ with every dimension observed but no stratum, as when
 drops a combination with fewer rows than `min_n` – from rows with a
 missing outcome, and reports the resulting complete-case `n_analytic` –
 computed with the same row mask the engines apply, so it equals
-`nrow(fit_maihda(...)$data)`, except that a row with a missing value
-under a term that gives it a value, such as `is.na(x)`, is counted
-although `engine = "brms"` drops it; describing that fit leaves it out.
+`nrow(fit_maihda(...)$data)`, except that without `sampling_weights` a
+row with a missing value under a term that gives it a value, such as
+`is.na(x)`, is counted although `engine = "brms"` drops it; describing
+that fit leaves it out. An explicit `NA` level of a factor is a missing
+value in a stratum dimension, as in
+[`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md),
+and in an unordered outcome of a cumulative model, which the fit makes
+ordered without it. `$context` lists it as a unit of its own, and
+`$outcome_levels` as a category of an ordered outcome.
 
 **Weights.** With `sampling_weights`, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones,

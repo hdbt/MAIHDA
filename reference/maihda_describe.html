@@ -202,9 +202,9 @@ as events out of trials instead of one trial per row. That reading applies
 when the weights are non-unit whole numbers – the same rule
 <code><a href="maihda_discriminatory_accuracy.html">maihda_discriminatory_accuracy</a></code> uses, so the two never report
 different sample sizes for one model – and it covers a proportion response
-and a 0/1 frequency-cell response alike. Non-integral weights are not trial
-counts and are left alone. The <code>binomial_weights</code> overrides available
-on the AUC have no counterpart here: they select an estimand for the
+and a two-level frequency-cell response alike. Non-integral weights are not
+trial counts and are left alone. The <code>binomial_weights</code> overrides
+available on the AUC have no counterpart here: they select an estimand for the
 concordance, not a way to count a sample. Mutually exclusive with
 <code>sampling_weights</code>, which are design weights and mean something
 different. Must be omitted for a fitted-model input (the fit already carries
@@ -248,7 +248,8 @@ its weights). Supply it by name.</p></dd>
 
   <dt>outcome_levels</dt>
 <dd><p>the outcome's category distribution (binomial /
-    ordinal outcomes; <code>NULL</code> otherwise)</p></dd>
+    ordinal outcomes; <code>NULL</code> otherwise), under the labels in the data: 0
+    and 1 for a fit that recoded a two-level outcome</p></dd>
 
   <dt>context</dt>
 <dd><p>one row per context unit: <code>context</code>, <code>level</code>,
@@ -262,8 +263,8 @@ its weights). Supply it by name.</p></dd>
 <dd><p>data-quality flags as a data frame of <code>check</code> /
     <code>message</code> rows (zero rows when clean): auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
-    stratum, high or concentrated outcome missingness, and weakly
-    identified contexts</p></dd>
+    stratum, outcome values the model does not fit, high or concentrated
+    outcome missingness, and weakly identified contexts</p></dd>
 
   <dt>observations</dt>
 <dd><p>a slim per-row frame (stratum and the outcome
@@ -286,20 +287,26 @@ is never described with a Gaussian mean/SD as if continuous:</p><ul><li><p>gauss
 <li><p>binomial (including an aggregated outcome written either as
     <code>cbind(success, failure)</code> or, for <code>brms</code>, as
     <code>success | trials(n)</code>): event count, trials, and the observed
-    proportion. Trials are the binomial denominator, so a row with a missing
-    or non-positive trial count has no observed outcome;</p></li>
+    proportion. The second level of a two-level outcome is the event, whatever
+    its coding (0/1, 1/2, a factor or text). Under <code><a href="https://paulbuerkner.com/brms/reference/brmsfamily.html" class="external-link">brms::bernoulli()</a></code> two
+    values that are not whole numbers are coded 0/1 as well, and a single value
+    is 1 unless it is 0, as brms codes them. Trials are the binomial
+    denominator, so a row with a missing or non-positive trial count has no
+    observed outcome. Any other numeric outcome is read as proportions; a
+    value outside 0 to 1 in a row the model fits is an error, because no
+    binomial model takes it;</p></li>
 <li><p>poisson / negative binomial: the same numeric summaries, read as the
     observed count mean (rate);</p></li>
 <li><p>cumulative (ordinal): the mean and (lower) median category score
-    (categories scored 1..K in level order, the same convention as the
-    package's plots), with the full category distribution in
-    <code>$outcome_levels</code>.</p></li>
+    (the categories among the rows the model fits, scored 1..K in level order,
+    the same convention as the package's plots), with the full category
+    distribution in <code>$outcome_levels</code>.</p></li>
 </ul><p><strong>Rows behind each summary.</strong> <code>$strata</code> and
 <code>$outcome_overall</code> summarise every row with an observed outcome, which
-can include rows a model drops, for example for a missing covariate. When
-<code>x</code> is a formula and the outcome is binary, a value other than the two
-levels the model fits counts as a missing outcome in a row with a missing
-<code>context</code>.
+can include rows a model drops, for example for a missing covariate. If such a
+row holds a value of a two-level or ordered outcome that none of the fitted rows
+has, the value counts as a missing outcome; <code>$warnings</code> names it, unless
+the fit being described already stores it as missing.
 <code>$dimensions</code> summarises each level over its rows in the analytic
 sample, the rows a model fits, pooling the strata that share the level row by
 row: a level's mean is the mean of its rows, not of its stratum means. Its
@@ -325,9 +332,14 @@ cut-points, which only a row the model drops can have, or with every dimension
 observed but no stratum, as when <code><a href="make_strata.html">make_strata()</a></code> drops a combination with
 fewer rows than <code>min_n</code> – from rows with a missing outcome, and reports
 the resulting complete-case <code>n_analytic</code> – computed with the same row mask
-the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>, except that a row
-with a missing value under a term that gives it a value, such as <code>is.na(x)</code>, is
-counted although <code>engine = "brms"</code> drops it; describing that fit leaves it out.</p>
+the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>, except that
+without <code>sampling_weights</code> a row with a missing value under a term that
+gives it a value, such as <code>is.na(x)</code>, is
+counted although <code>engine = "brms"</code> drops it; describing that fit leaves it out.
+An explicit <code>NA</code> level of a factor is a missing value in a stratum dimension, as
+in <code><a href="make_strata.html">make_strata()</a></code>, and in an unordered outcome of a cumulative model, which the
+fit makes ordered without it. <code>$context</code> lists it as a unit of its own, and
+<code>$outcome_levels</code> as a category of an ordered outcome.</p>
 <p><strong>Weights.</strong> With <code>sampling_weights</code>, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and
 rows with a missing or non-positive weight are excluded from the analytic
