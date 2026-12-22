@@ -3480,10 +3480,13 @@ maihda_normalize_subset <- function(subset, n, row_names = NULL) {
 # in `extra_vars`. Each joins the frame as a further term, as lme4 will see it: the
 # response is evaluated first and na.omit then drops a row missing any of them, which
 # matters for a response computed from its whole column, such as I(z > median(z)).
-# Returns NULL when the frame cannot be built (callers fall back to a raw check).
+# With `value_rows = TRUE`, a frame that base R cannot build on those rows, as
+# poly(x, 2) stops on a missing x, is built on the rows on which every variable of the
+# frame has a value (maihda_frame_value_rows()), as maihda_analytic_keep_mask() builds
+# it. Returns NULL when the frame cannot be built (callers fall back to a raw check).
 maihda_analytic_model_frame <- function(formula, data, subset = NULL,
                                         weights = NULL, offset = NULL,
-                                        extra_vars = NULL) {
+                                        extra_vars = NULL, value_rows = FALSE) {
   keep <- maihda_row_mask(data, subset = subset, weights = weights, offset = offset)
   data <- data[keep, , drop = FALSE]
 
@@ -3496,10 +3499,20 @@ maihda_analytic_model_frame <- function(formula, data, subset = NULL,
     fr_form[[rhs]] <- call("+", fr_form[[rhs]], as.name(v))
   }
   environment(fr_form) <- environment(formula)
-  tryCatch(
-    stats::model.frame(fr_form, data = data, na.action = stats::na.omit),
-    error = function(e) NULL
-  )
+  frame_on <- function(d) {
+    tryCatch(
+      stats::model.frame(fr_form, data = d, na.action = stats::na.omit),
+      error = function(e) NULL
+    )
+  }
+  fr <- frame_on(data)
+  if (is.null(fr) && value_rows) {
+    rows <- tryCatch(maihda_frame_value_rows(fr_form, data), error = function(e) NULL)
+    if (!is.null(rows) && any(rows)) {
+      fr <- frame_on(data[rows, , drop = FALSE])
+    }
+  }
+  fr
 }
 
 # Logical keep-mask (over the rows of `data`) selecting exactly the rows that survive
@@ -3660,8 +3673,11 @@ maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
 # evaluated by itself on the rows brms keeps, as brms evaluates it.
 # Without an `engine` (maihda_describe() on a formula) the same
 # holds, with the rows maihda_strata_bin_rows() gives for no engine. The successes of
-# `y | trials(n)` are no outcome of their own and give NULL, as does a frame that cannot
-# be built for any other engine.
+# `y | trials(n)` are no outcome of their own and give NULL. For any other engine, a
+# frame that base R cannot build on every row, as poly(x, 2) stops on a missing x, is
+# built on the rows on which each of its variables has a value, the rows
+# maihda_analytic_keep_mask() keeps and the ordinal and wemix engines fit; one that
+# cannot be built even there gives NULL.
 #
 # NOTE for the binomial path: maihda_prepare_binomial_response() recodes
 # data[[outcome]] BY NAME and so applies to bare columns only (y of a brms
@@ -3685,7 +3701,8 @@ maihda_analytic_response <- function(formula, data, subset = NULL,
   }
   fr <- maihda_analytic_model_frame(formula, data, subset = subset,
                                     weights = weights, offset = offset,
-                                    extra_vars = extra_vars)
+                                    extra_vars = extra_vars,
+                                    value_rows = is.null(keep))
   if (is.null(fr) && !is.null(keep) &&
       !"trials" %in% maihda_brms_addition_terms(formula)) {
     formula[[2]] <- maihda_describe_response_expr(formula)
