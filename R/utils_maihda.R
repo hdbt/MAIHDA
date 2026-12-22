@@ -2707,6 +2707,93 @@ maihda_nobars <- function(formula) {
   out
 }
 
+# `formula` without the variables it lists in no term of the model, as pid of
+# y ~ x - pid + (1 | stratum): terms() still lists pid, so model.frame(), and with it
+# lmer(), clmm() and WeMix::mix(), would drop the rows where pid is missing although no
+# term uses it. Each `- term` goes whose removal leaves the model's terms, intercept and
+# offset as they are, and the rest of the formula stays as written (`- x:z` of
+# x * z - x:z, `- 1` and `- offset(q)` stay). Where such a variable is still listed, as
+# in x - pid - pid or x * pid - pid - x:pid, the formula is rewritten by stats::update(),
+# as on the strata shorthand route, unless it holds an offset(): terms() leaves out a
+# term with an offset inside, as z:offset(q), which the fit refuses and update() would
+# turn into + offset(q). A formula that base R cannot read without the data, such as one
+# with a `.`, comes back as it is.
+maihda_drop_removed_terms <- function(formula) {
+  if (!inherits(formula, "formula") || length(formula) != 3L) {
+    return(formula)
+  }
+  # The right-hand side as signed parts, in order: x - pid + (1 | g) gives +x, -pid and
+  # +(1 | g). A part in parentheses is not opened.
+  parts <- function(e, sign = 1) {
+    if (is.call(e) && (identical(e[[1]], as.name("+")) || identical(e[[1]], as.name("-")))) {
+      flip <- if (identical(e[[1]], as.name("-"))) -1 else 1
+      if (length(e) == 2L) {
+        return(parts(e[[2]], sign * flip))
+      }
+      return(c(parts(e[[2]], sign), parts(e[[3]], sign * flip)))
+    }
+    list(list(sign = sign, expr = e))
+  }
+  join <- function(p) {
+    if (length(p) == 0L) {
+      return(1)
+    }
+    out <- if (p[[1]]$sign > 0) p[[1]]$expr else call("-", p[[1]]$expr)
+    for (q in p[-1]) {
+      out <- call(if (q$sign > 0) "+" else "-", out, q$expr)
+    }
+    out
+  }
+  fixed_part <- function(rhs) {
+    f <- formula
+    f[[3]] <- rhs
+    tt <- stats::terms(maihda_nobars(f))
+    vars <- vapply(as.list(attr(tt, "variables"))[-1], deparse1, character(1))
+    in_term <- which(rowSums(as.matrix(attr(tt, "factors"))) > 0)
+    unused <- setdiff(seq_along(vars), c(attr(tt, "response"), attr(tt, "offset"), in_term))
+    list(labels = attr(tt, "term.labels"), intercept = attr(tt, "intercept"),
+         offset = vars[attr(tt, "offset")], vars = vars, unused = vars[unused])
+  }
+  same <- c("labels", "intercept", "offset")
+  tryCatch({
+    orig <- fixed_part(formula[[3]])
+    if (length(orig$unused) == 0L) {
+      return(formula)
+    }
+    p <- parts(formula[[3]])
+    current <- orig
+    dropped <- FALSE
+    i <- 1L
+    while (i <= length(p)) {
+      if (p[[i]]$sign < 0 && !any(all.names(p[[i]]$expr) %in% c("|", "||"))) {
+        without <- fixed_part(join(p[-i]))
+        if (identical(without[same], orig[same]) &&
+            length(without$vars) < length(current$vars)) {
+          p <- p[-i]
+          current <- without
+          dropped <- TRUE
+          next
+        }
+      }
+      i <- i + 1L
+    }
+    if (length(current$unused) > 0L && length(orig$offset) == 0L) {
+      out <- stats::update(formula, . ~ .)
+      environment(out) <- environment(formula)
+      after <- fixed_part(out[[3]])
+      if (identical(after[same], orig[same]) && length(after$unused) == 0L) {
+        return(out)
+      }
+    }
+    if (!dropped) {
+      return(formula)
+    }
+    out <- formula
+    out[[3]] <- join(p)
+    out
+  }, error = function(e) formula)
+}
+
 # TRUE when a variable label from terms() is a CALL that involves at least one stratum
 # dimension -- a TRANSFORMED appearance such as factor(a), as.factor(a), relevel(a, ...),
 # scale(a), I(a > 2), poly(a, 2) or ns(a, 3). A bare variable name is FALSE, including a
@@ -3424,7 +3511,10 @@ maihda_analytic_model_frame <- function(formula, data, subset = NULL,
 # engines prefilter `data` to the rows their fit actually uses. A raw
 # complete.cases() over the formula's columns misses NAs that only appear after a
 # transformed term (e.g. log(x) of x <= 0), so the stored frame and the engine's
-# fitted rows could disagree. Returns NULL when the frame cannot be built (callers
+# fitted rows could disagree. Where base R cannot build the frame on those rows, as
+# poly(x, 2) stops on a missing x, it is built on the rows on which every variable of
+# the frame has a value (maihda_frame_value_rows()); given those rows, the engine's own
+# frame drops no row. Returns NULL when the frame cannot be built even then (callers
 # fall back to a raw complete.cases()).
 maihda_analytic_keep_mask <- function(formula, data, subset = NULL, weights = NULL,
                                       offset = NULL) {
@@ -3434,11 +3524,18 @@ maihda_analytic_keep_mask <- function(formula, data, subset = NULL, weights = NU
     return(NULL)
   }
   environment(fr_form) <- environment(formula)
-  mf <- tryCatch(
-    stats::model.frame(fr_form, data = data[premask, , drop = FALSE],
-                       na.action = stats::na.omit),
-    error = function(e) NULL
-  )
+  frame_on <- function(rows) {
+    tryCatch(
+      stats::model.frame(fr_form, data = data[rows, , drop = FALSE],
+                         na.action = stats::na.omit),
+      error = function(e) NULL
+    )
+  }
+  mf <- frame_on(premask)
+  if (is.null(mf)) {
+    premask[premask] <- maihda_frame_value_rows(fr_form, data[premask, , drop = FALSE])
+    mf <- frame_on(premask)
+  }
   if (is.null(mf)) {
     return(NULL)
   }
@@ -3453,22 +3550,68 @@ maihda_analytic_keep_mask <- function(formula, data, subset = NULL, weights = NU
   keep
 }
 
+# The rows of `data` on which every variable of the model frame `fr_form` has a value,
+# each variable evaluated by itself (maihda_rows_with_value()): over all rows, so that
+# is.na(x) has a value in a row with a missing x, and over the rows with a value in each
+# column the variable names, so that x / sd(x) has one there although sd(x) is NA over
+# all rows.
+maihda_frame_value_rows <- function(fr_form, data) {
+  env <- environment(fr_form)
+  vars <- tryCatch(as.list(attr(stats::terms(fr_form), "variables"))[-1],
+                   error = function(e) list())
+  ok <- rep(TRUE, nrow(data))
+  for (v in vars) {
+    # Only a probe: the frame built on the rows it finds, and the engine, warn as usual.
+    has <- suppressWarnings(maihda_rows_with_value(list(v), data, env))
+    cols <- intersect(all.vars(v), names(data))
+    if (length(cols) > 0) {
+      own <- stats::complete.cases(data[, cols, drop = FALSE])
+      if (any(own) && !all(own)) {
+        has[own] <- suppressWarnings(
+          maihda_rows_with_value(list(v), data[own, , drop = FALSE], env))
+      }
+    }
+    ok <- ok & has
+  }
+  ok
+}
+
+# The rows WeMix::mix() keeps before it evaluates a term: those with a value in every
+# column the formula names, also one that only is.na(x) uses.
+maihda_wemix_named_rows <- function(formula, data) {
+  vars <- intersect(all.vars(formula), names(data))
+  if (length(vars) == 0L) {
+    return(rep(TRUE, nrow(data)))
+  }
+  stats::complete.cases(data[, vars, drop = FALSE])
+}
+
 # The rows whose values set the auto-bin cut-points of make_strata() (its `bin_rows`):
 # the rows the fit uses, so fitting `data` bins exactly as fitting the analytic rows
 # alone. That is the analytic keep mask of `formula` -- `subset`, a missing weight or
 # offset, a missing value of a term, transformed terms such as log(x) included --
 # less the rows with a missing value in `extra_vars`: the context, id and time
 # columns, which the engines drop too but which the formula does not carry yet when
-# the strata are built. brms drops rows by a rule of its own
+# the strata are built. WeMix::mix() first leaves out the rows with a missing value in a
+# column the formula names (maihda_wemix_named_rows()), so for engine = "wemix" the mask
+# is taken over the rest; where base R cannot build the frame there, those rows stand in
+# for it. brms drops rows by a rule of its own
 # (maihda_brms_complete_rows()), used for engine = "brms" and, without an `engine`
 # (maihda_describe() on a formula), where base R cannot build the model frame, as with
 # a brms term such as `y | trials(n)` or `s(x)`. For any other engine the complete
 # cases of the formula's columns stand in for a frame that cannot be built. Shared by
 # fit_maihda(), compare_maihda_groups() and maihda_describe(), so the three bin on the
-# same rows; compare_maihda_groups() also counts each group's analytic rows with it.
+# same rows; compare_maihda_groups() also counts each group's analytic rows with it,
+# and the wemix engine takes its rows from it.
 maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
                                    offset = NULL, extra_vars = NULL, engine = NULL) {
-  keep <- if (!identical(engine, "brms")) {
+  keep <- if (identical(engine, "wemix")) {
+    named <- maihda_row_mask(data, subset = subset, weights = weights, offset = offset) &
+      maihda_wemix_named_rows(formula, data)
+    frame_rows <- tryCatch(maihda_analytic_keep_mask(formula, data, subset = named),
+                           error = function(e) NULL)
+    if (is.null(frame_rows)) named else frame_rows
+  } else if (!identical(engine, "brms")) {
     tryCatch(
       maihda_analytic_keep_mask(formula, data, subset = subset, weights = weights,
                                 offset = offset),

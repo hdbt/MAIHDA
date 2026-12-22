@@ -236,7 +236,9 @@ test_that("maihda_strata_bin_rows() uses the rows of the engine it is given", {
   d$x[1:45] <- NA
   f <- k ~ is.na(x) + (1 | dim1)
   expect_identical(which(maihda_strata_bin_rows(f, d, engine = "brms")), 46:70)
-  for (engine in c("lme4", "wemix", "ordinal")) {
+  # WeMix::mix() leaves out a row with a missing x as well.
+  expect_identical(which(maihda_strata_bin_rows(f, d, engine = "wemix")), 46:70)
+  for (engine in c("lme4", "ordinal")) {
     expect_true(all(maihda_strata_bin_rows(f, d, engine = engine)))
   }
   expect_true(all(maihda_strata_bin_rows(f, d)))

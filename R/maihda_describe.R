@@ -100,8 +100,9 @@
 #' observed but no stratum, as when \code{make_strata()} drops a combination with
 #' fewer rows than \code{min_n} -- from rows with a missing outcome, and reports
 #' the resulting complete-case \code{n_analytic} -- computed with the same row mask
-#' the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that a row
-#' with a missing value under a term that gives it a value, such as \code{is.na(x)}, is
+#' the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that
+#' without \code{sampling_weights} a row with a missing value under a term that
+#' gives it a value, such as \code{is.na(x)}, is
 #' counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
 #'
 #' \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
@@ -302,6 +303,8 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   if (!is.data.frame(data)) {
     stop("'data' must be a data frame.", call. = FALSE)
   }
+  # A variable taken out with `-` drops no row in any engine (fit_maihda()).
+  x <- maihda_drop_removed_terms(x)
   context <- maihda_validate_context(context, data)
   if (!is.null(sampling_weights)) {
     sampling_weights <- maihda_validate_sampling_weights(sampling_weights, data)
@@ -338,6 +341,11 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
     maihda_sampling_weight_mask(data[[sampling_weights]])
   } else {
     weights_value
+  }
+  # Both weighted engines also leave out every row with a missing value in a column the
+  # formula names (maihda_wemix_named_rows()), even under is.na(x).
+  if (!is.null(sampling_weights)) {
+    detect_weights[!maihda_wemix_named_rows(x, data)] <- NA
   }
 
   # Resolve the strata exactly as fit_maihda() would: the shared helper parses

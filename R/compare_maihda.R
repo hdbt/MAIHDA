@@ -649,6 +649,10 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
            "engine = \"wemix\" or \"brms\".", call. = FALSE)
     }
   }
+  # A variable taken out with `-` drops no row, as in fit_maihda().
+  if (!identical(engine, "brms")) {
+    formula <- maihda_drop_removed_terms(formula)
+  }
 
   # Evaluate the forwarded engine arguments (e.g. weights=/subset=) once, with the
   # data mask, as fit_maihda() does. Capturing them as quosures keeps them working
@@ -723,6 +727,11 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     maihda_sampling_weight_mask(data[[sampling_weights]])
   } else {
     weights_value
+  }
+  # WeMix::mix() also leaves out every row with a missing value in a column the formula
+  # names (maihda_wemix_named_rows()).
+  if (identical(engine, "wemix")) {
+    detect_weights[!maihda_wemix_named_rows(formula, data)] <- NA
   }
   # The rows of the groups: `subset`, less the rows without a group, which no group's
   # model fits. The groups are formed below from as.character(), so a row in an explicit

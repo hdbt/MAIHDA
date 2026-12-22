@@ -503,6 +503,11 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
            "engine = \"wemix\" or \"brms\".", call. = FALSE)
     }
   }
+  # A variable taken out with `-` drops no row, as in fit_maihda(): the null and the
+  # adjusted model fit the same rows.
+  if (!identical(engine, "brms")) {
+    formula <- maihda_drop_removed_terms(formula)
+  }
   if (identical(engine, "wemix")) {
     if (identical(decomposition, "crossed-dimensions")) {
       stop("decomposition = \"crossed-dimensions\" needs crossed random effects, ",
