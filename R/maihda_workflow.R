@@ -117,7 +117,9 @@
 #' @param family Model family. Default "gaussian". As in \code{\link{fit_maihda}},
 #'   a binary outcome is auto-detected when \code{family} is left at the default,
 #'   and the same resolved family is then used for the group comparison so all
-#'   models agree.
+#'   models agree. An outcome with one value on every row the model fits is then an
+#'   error, and in the group comparison a group whose outcome has one value is skipped
+#'   with a warning, as in \code{\link{compare_maihda_groups}}.
 #' @param decomposition How to decompose the intersectional inequality into additive
 #'   and interaction parts. \code{"two-model"} (default) is the classic MAIHDA
 #'   approach: a null model and an adjusted model (the dimensions' additive main
@@ -676,6 +678,9 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
   # roughly doubled the cost, especially for brms). The two-model and longitudinal
   # branches DO reuse this fit as the null or adjusted model, so they keep a full fit.
   metadata_only <- identical(decomposition, "crossed-dimensions")
+  # The group comparison is told when the family is automatic (.auto_family), as it
+  # receives the resolved family.
+  auto_family <- missing(family)
   if (missing(family)) {
     model <- fit_maihda_fwd(formula, data, engine = engine, autobin = autobin,
                             context = context, sampling_weights = sampling_weights,
@@ -821,7 +826,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
         autobin = autobin, bootstrap = bootstrap, n_boot = n_boot,
         conf_level = conf_level, decomposition = "crossed-dimensions",
         context = context, sampling_weights = sampling_weights,
-        warn_linear = FALSE, ...
+        warn_linear = FALSE, .auto_family = auto_family, ...
       )
     }
 
@@ -1000,7 +1005,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
       autobin = autobin, bootstrap = bootstrap, n_boot = n_boot,
       conf_level = conf_level, context = context,
       sampling_weights = sampling_weights, warn_linear = FALSE,
-      estimation = estimation, ...
+      estimation = estimation, .auto_family = auto_family, ...
     )
   }
 

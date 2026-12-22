@@ -1588,6 +1588,14 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
     attr(data, "strata_sep") <- strata_sep
     attr(data, "strata_autobin_info") <- strata_autobin_info
   }
+  # With no family given, an outcome with one value on these rows is refused before one
+  # is chosen, as in fit_maihda().
+  if (family_missing) {
+    constant <- maihda_constant_value(data[[outcome]])
+    if (!is.null(constant)) {
+      stop(maihda_constant_outcome_message(outcome, constant), call. = FALSE)
+    }
+  }
 
   # Reconstruct auto-binned stratum dimensions so each fit enters the SAME tertile
   # factor that defines the strata (matching the adjusted model and core maihda()),
@@ -1695,7 +1703,10 @@ maihda_pcv_null_subject <- function(covariates) {
 #' @param engine Modeling engine ("lme4", "brms", "wemix", or "ordinal"). Default
 #'   is "lme4"; switches to "wemix" automatically when \code{sampling_weights} is
 #'   supplied, and to "ordinal" for an ordinal family or ordered-factor outcome.
-#' @param family Error distribution and link function. Default is "gaussian".
+#' @param family Error distribution and link function. Default is "gaussian". Left
+#'   unspecified, it is chosen from the outcome as in \code{\link{fit_maihda}}, and an
+#'   outcome with one value on every row the models fit is an error: no model of it
+#'   can be estimated.
 #' @param context Optional character vector naming one or more higher-level
 #'   \emph{context} columns in \code{data} (e.g. \code{"school"}, \code{"region"}),
 #'   forwarded to every step's \code{\link{fit_maihda}} call so that each model

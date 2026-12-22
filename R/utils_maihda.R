@@ -3911,6 +3911,59 @@ maihda_stop_constant_binary <- function(formula, data, engine, family, subset = 
     constant$n, model), call. = FALSE)
 }
 
+# The one value and the number of rows of an outcome that has a single value of any
+# kind on the analytic sample -- a number, a logical, a label or one observed factor
+# level -- or NULL. A matrix (cbind()) is no such outcome, `y | trials(n)` gives no
+# response, and a response that cannot be computed gives NULL, leaving it to the fit.
+# The warnings of the read, such as log() of a negative value, are left to the family
+# detection and the fit, which raise them too. Arguments as in
+# maihda_response_is_binary().
+maihda_constant_response <- function(formula, data, subset = NULL, weights = NULL,
+                                     offset = NULL, extra_vars = NULL, engine = NULL) {
+  resp <- tryCatch(
+    suppressWarnings(
+      maihda_analytic_response(formula, data, subset = subset, weights = weights,
+                               offset = offset, extra_vars = extra_vars, engine = engine)),
+    error = function(e) NULL)
+  maihda_constant_value(resp)
+}
+
+# The one value and the length of a response vector with a single distinct value, or
+# NULL (also for NULL, a matrix and a vector with no value).
+maihda_constant_value <- function(resp) {
+  if (is.null(resp) || !is.null(dim(resp))) {
+    return(NULL)
+  }
+  value <- unique(resp)
+  if (length(value) != 1L) {
+    return(NULL)
+  }
+  list(value = value, n = length(resp))
+}
+
+# The refusal of an outcome with one value when no family is given: `outcome` is its
+# label, `constant` the answer of maihda_constant_response().
+maihda_constant_outcome_message <- function(outcome, constant) {
+  sprintf("The outcome '%s' is %s on all %d rows the model fits, so no model of it can be estimated.",
+          outcome, maihda_constant_value_text(constant$value), constant$n)
+}
+
+# Stop when the outcome has one value on every row the model fits and no family was
+# given: the automatic family would take it as Gaussian, whose fit has a residual
+# variance of 0 and no variance partition. Arguments as in maihda_response_is_binary().
+maihda_stop_constant_outcome <- function(formula, data, subset = NULL, weights = NULL,
+                                         offset = NULL, extra_vars = NULL,
+                                         engine = NULL) {
+  constant <- maihda_constant_response(formula, data, subset = subset,
+                                       weights = weights, offset = offset,
+                                       extra_vars = extra_vars, engine = engine)
+  if (!is.null(constant)) {
+    stop(maihda_constant_outcome_message(maihda_constant_outcome_label(formula),
+                                         constant), call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 # TRUE when the analytic response is an ORDERED factor with 3+ observed levels
 # -- the signature of a cumulative (ordinal) outcome. Used by fit_maihda()'s
 # default-family auto-detection, after the binary check (a 2-level ordered

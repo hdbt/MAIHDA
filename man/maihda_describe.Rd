@@ -34,8 +34,11 @@ omitted for a fitted-model input (taken from the fit).}
 \item{family}{\code{NULL} (default) auto-detects the family the same way the
 fitters do -- a binary outcome becomes \code{"binomial"}, an ordered factor
 with 3+ levels becomes the cumulative (ordinal) model, anything else is
-described as \code{"gaussian"}. Otherwise any family specification
-\code{\link{fit_maihda}} accepts (e.g. \code{"poisson"},
+described as \code{"gaussian"}. An outcome with one value on every row the model
+fits, which the fitters refuse, is then described with a
+\code{"constant_outcome"} row in \code{$warnings} when it is a number or a
+logical, and is an error when it is a label or a factor level. Otherwise any
+family specification \code{\link{fit_maihda}} accepts (e.g. \code{"poisson"},
 \code{"negbinomial"}, a family object). Must be omitted for a fitted-model
 input.}
 
@@ -114,7 +117,8 @@ An object of class \code{maihda_describe}: a list of export-ready
   \item{missingness}{per variable (outcome, each dimension, each context,
     the weight column): \code{n_missing} and \code{pct_missing}}
   \item{warnings}{data-quality flags as a data frame of \code{check} /
-    \code{message} rows (zero rows when clean): columns whose explicit \code{NA}
+    \code{message} rows (zero rows when clean): an outcome with one value on every
+    row the model fits, columns whose explicit \code{NA}
     level counts as a missing value, auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
     stratum, outcome values the model does not fit, high or concentrated

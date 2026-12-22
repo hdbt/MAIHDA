@@ -543,6 +543,18 @@ mod_compare_ui <- function(id) {
   )
 }
 
+# The stratified comparison the tab runs. The app's default family, "gaussian", stands in
+# for the automatic family, as in maihda_app_fit_models(): under it an outcome with one
+# value on the rows of all groups together is refused, and a group whose own outcome has one
+# value is skipped. A family the app took from its fit is left to the engine.
+#' @noRd
+maihda_app_compare_groups <- function(formula, data, group, family, autobin,
+                                      decomposition) {
+  compare_maihda_groups(formula = formula, data = data, group = group, family = family,
+                        autobin = autobin, decomposition = decomposition,
+                        .auto_family = identical(family, "gaussian"))
+}
+
 #' @noRd
 mod_compare_server <- function(id, comparison_results, reactive_data, fit_params,
                                fitted_family) {
@@ -653,9 +665,7 @@ mod_compare_server <- function(id, comparison_results, reactive_data, fit_params
 
       promises::then(
         promises::future_promise({
-          compare_maihda_groups(formula = fml, data = dat, group = grp,
-                                family = fam, autobin = autobin_opt,
-                                decomposition = decomp_opt)
+          maihda_app_compare_groups(fml, dat, grp, fam, autobin_opt, decomp_opt)
         }, seed = TRUE),
         onFulfilled = function(res) {
           finish()
