@@ -588,7 +588,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
                                  subset = dots_eval[["subset"]],
                                  weights = dots_eval[["weights"]],
                                  offset = dots_eval[["offset"]],
-                                 extra_vars = later_vars),
+                                 extra_vars = later_vars, engine = engine),
       error = function(e) FALSE))
     if (is_ord_outcome) {
       engine <- "ordinal"

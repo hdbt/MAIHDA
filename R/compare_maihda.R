@@ -746,7 +746,8 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
                                                  subset = grouped_rows,
                                                  weights = detect_weights,
                                                  offset = offset_value,
-                                                 extra_vars = context),
+                                                 extra_vars = context,
+                                                 engine = engine),
                       error = function(e) FALSE))) {
     engine <- "ordinal"
     message("compare_maihda_groups(): the outcome is an ordered factor; using ",
@@ -870,7 +871,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     is_binary <- tryCatch(
       maihda_response_is_binary(formula, data, subset = grouped_rows,
                                 weights = detect_weights, offset = offset_value,
-                                extra_vars = context),
+                                extra_vars = context, engine = engine),
       error = function(e) FALSE)
     if (isTRUE(is_binary)) {
       warning("The outcome variable appears to be binary. Using family = 'binomial' ",
@@ -880,7 +881,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     } else if (isTRUE(tryCatch(
       maihda_response_is_ordinal(formula, data, subset = grouped_rows,
                                  weights = detect_weights, offset = offset_value,
-                                 extra_vars = context),
+                                 extra_vars = context, engine = engine),
       error = function(e) FALSE))) {
       warning("The outcome variable is an ordered factor. Using the cumulative ",
               "(ordinal) model, family = 'ordinal', for every group. Specify a ",

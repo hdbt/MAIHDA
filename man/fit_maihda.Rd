@@ -121,7 +121,9 @@ If the outcome variable appears to be binary and the default family is used,
 the function will automatically switch to "binomial", recode two-level
 responses to 0/1 for \code{glmer()}, and issue a warning. A row with a
 missing value in a model term, \code{context}, \code{id} or \code{time} does
-not count in either automatic choice.
+not count in either automatic choice, and with \code{engine = "brms"} neither
+does a row that brms drops, such as one with a missing \code{x} beside
+\code{is.na(x)}.
 When a two-level non-0/1 response is recoded (on either the auto-detected or
 an explicit \code{family = "binomial"} path), the mapping follows the usual
 convention -- the first level becomes 0 (reference) and the second becomes 1
