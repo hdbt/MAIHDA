@@ -1049,8 +1049,10 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # strata resolution and any 0/1 recoding) BEFORE the engine's analytic-sample drop,
   # so maihda_describe() can report the original total, missingness, and
   # excluded-weight counts against the analytic $data. Left NULL here and defaulted to
-  # the path's `data` just before the result is built; only the design-weighted brms
-  # path (which prunes `data` in place below) sets it explicitly to the pre-prune frame.
+  # the path's `data` just before the result is built; only the brms paths that change
+  # `data` in place below (the design-weighted one prunes it, a cumulative model takes
+  # its outcome over the categories of the fitted rows) set it explicitly to the frame
+  # before that change.
   # The wemix/ordinal paths intentionally leave it NULL -> it defaults to their
   # pre-built analytic sample, matching maihda_describe()'s documented contract
   # (totals == analytic there).
@@ -1265,9 +1267,23 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
       # rows brms drops for missingness would otherwise silently reduce the model
       # order. sampling_weights, if any, already pruned `data` above.
       resp_name <- all.vars(formula[[2]])[1]
-      ord_y <- data[[resp_name]][maihda_brms_complete_rows(formula, data)]
-      maihda_ordinal_assert_min_levels(droplevels(ord_y), resp_name,
+      ord_y <- data[[resp_name]]
+      fitted_y <- droplevels(ord_y[maihda_brms_complete_rows(formula, data)])
+      maihda_ordinal_assert_min_levels(fitted_y, resp_name,
                                        weighted = !is.null(sampling_weights))
+      # brms counts the thresholds and names the categories on every row it is given
+      # that has an outcome, but numbers the outcome on the rows it keeps, so a category
+      # that only the rows it drops have would add a threshold no row informs, and each
+      # category after it would carry the name of the one before it. The model takes the
+      # categories of the rows it fits, as on the clmm path: rows of any other category,
+      # which brms drops anyway, reach it without an outcome, and $original_data keeps
+      # their values.
+      if (nlevels(fitted_y) < nlevels(ord_y)) {
+        if (is.null(original_data)) original_data <- data
+        data[[resp_name]] <- factor(ord_y, levels = levels(fitted_y), ordered = TRUE,
+                                    exclude = NULL)
+        fit_env$data <- data
+      }
       family <- maihda_brms_cumulative_family(family)
     }
 
@@ -1422,8 +1438,8 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     longitudinal_info$ref_time <- min(tv_fit, na.rm = TRUE)
   }
 
-  # Default the descriptive frame to this path's `data` unless the design-weighted
-  # brms path already captured the pre-prune frame above. For lme4 / unweighted brms
+  # Default the descriptive frame to this path's `data` unless a brms path already
+  # captured the frame before it changed `data` above. For lme4 / unweighted brms
   # this is the full pre-fit frame; for wemix / ordinal it is the pre-built analytic
   # sample (totals == analytic, as documented).
   if (is.null(original_data)) original_data <- data
