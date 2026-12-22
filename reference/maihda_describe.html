@@ -152,8 +152,11 @@ omitted for a fitted-model input (taken from the fit).</p></dd>
 <dd><p><code>NULL</code> (default) auto-detects the family the same way the
 fitters do – a binary outcome becomes <code>"binomial"</code>, an ordered factor
 with 3+ levels becomes the cumulative (ordinal) model, anything else is
-described as <code>"gaussian"</code>. Otherwise any family specification
-<code><a href="fit_maihda.html">fit_maihda</a></code> accepts (e.g. <code>"poisson"</code>,
+described as <code>"gaussian"</code>. An outcome with one value on every row the model
+fits, which the fitters refuse, is then described with a
+<code>"constant_outcome"</code> row in <code>$warnings</code> when it is a number or a
+logical, and is an error when it is a label or a factor level. Otherwise any
+family specification <code><a href="fit_maihda.html">fit_maihda</a></code> accepts (e.g. <code>"poisson"</code>,
 <code>"negbinomial"</code>, a family object). Must be omitted for a fitted-model
 input.</p></dd>
 
@@ -261,7 +264,8 @@ its weights). Supply it by name.</p></dd>
 
   <dt>warnings</dt>
 <dd><p>data-quality flags as a data frame of <code>check</code> /
-    <code>message</code> rows (zero rows when clean): columns whose explicit <code>NA</code>
+    <code>message</code> rows (zero rows when clean): an outcome with one value on every
+    row the model fits, columns whose explicit <code>NA</code>
     level counts as a missing value, auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
     stratum, outcome values the model does not fit, high or concentrated

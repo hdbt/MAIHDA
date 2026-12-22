@@ -53,7 +53,11 @@ stepwise_pcv(
 
 - family:
 
-  Error distribution and link function. Default is "gaussian".
+  Error distribution and link function. Default is "gaussian". Left
+  unspecified, it is chosen from the outcome as in
+  [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  and an outcome with one value on every row the models fit is an error:
+  no model of it can be estimated.
 
 - context:
 

@@ -293,7 +293,20 @@ before fitting – that is, when `shared_strata = TRUE` or `data` already
 carries a `stratum` column. Under `shared_strata = FALSE` strata are
 rebuilt inside each group, so a degenerate single-stratum group is
 instead reported with a "fit failed" status rather than a pre-fit skip.
-A singular fit yields a VPC of 0 rather than an error (unlike
+With `engine = "brms"` or `"wemix"` and a binomial family, a group whose
+outcome, if it is not [`cbind()`](https://rdrr.io/r/base/cbind.html),
+`trials()` or a proportion, has one value on every analytic row, such as
+a 0/1 outcome without a 1, is skipped with a warning, since no model of
+it can be estimated, and so, under
+[`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html),
+is a group with any outcome of one value; under lme4, `glmer()` refuses
+such a group by default, and it is reported as a failed fit. With
+`family` left unspecified, an outcome with one value on the analytic
+rows of all groups together is an error, and a group whose outcome has
+one value on its own analytic rows is skipped with a warning on every
+engine, unless the outcome is binary: the family is then binomial and
+the rules above hold. A singular fit yields a VPC of 0 rather than an
+error (unlike
 [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)).
 A hard fit failure in one group records `NA` and a status note without
 aborting the whole comparison; one warning names the groups whose fit

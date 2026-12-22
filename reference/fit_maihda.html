@@ -200,7 +200,10 @@ responses to 0/1 for <code>glmer()</code>, and issue a warning. A row with a
 missing value in a model term, <code>context</code>, <code>id</code> or <code>time</code> does
 not count in either automatic choice, and with <code>engine = "brms"</code> neither
 does a row that brms drops, such as one with a missing <code>x</code> beside
-<code>is.na(x)</code>.
+<code>is.na(x)</code>. With <code>family</code> left unspecified, an outcome with one value
+on every row the model fits (a number, a logical, a label or one observed factor
+level) is an error on every engine, naming the outcome, the value and the number
+of rows: no model of it can be estimated.
 When a two-level non-0/1 response is recoded (on either the auto-detected or
 an explicit <code>family = "binomial"</code> path), the mapping follows the usual
 convention – the first level becomes 0 (reference) and the second becomes 1
@@ -209,6 +212,13 @@ character outcome and the declared order for a factor. The chosen mapping is
 reported via a <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code> and stored on the result as
 <code>$response_recoding</code>; set the factor levels (or supply a 0/1 outcome) to
 control which level is the event.
+With <code>engine = "brms"</code> or <code>"wemix"</code>, a binomial outcome that is not
+<code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind()</a></code>, <code>trials()</code> or a proportion and has one value on every row the
+model fits, as a 0/1 outcome without a 1 has, is an error that names the outcome,
+the value and the number of rows: no model of it can be estimated. Under
+<code><a href="https://paulbuerkner.com/brms/reference/brmsfamily.html" class="external-link">brms::bernoulli()</a></code>, so is any outcome with one value on those rows.
+<code>engine = "lme4"</code> leaves such an outcome to <code>glmer()</code>, which stops on it
+by default.
 Although any valid family object is accepted for fitting, the MAIHDA variance
 summaries (<code><a href="summary.maihda_model.html">summary.maihda_model</a></code>, VPC/ICC, PCV) are only defined
 for <code>gaussian("identity")</code>, the binomial/Bernoulli families with a logit,

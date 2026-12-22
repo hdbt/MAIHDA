@@ -137,6 +137,45 @@
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
   [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   follow.
+- With `engine = "brms"` or `"wemix"`, an outcome with one value on
+  every row the model fits, such as a 0/1 outcome without a 1, under a
+  binomial family (unless it is
+  [`cbind()`](https://rdrr.io/r/base/cbind.html), `trials()` or a
+  proportion) or under
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html),
+  stops
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  and [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  with an error naming the outcome, the value and the number of rows,
+  and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  and `maihda(group = )` skip a group with such an outcome, with a
+  warning: brms stopped asking for `trials()` or a numeric outcome,
+  WeMix called the outcome aggregated, and a
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
+  fit came back with a stratum variance the data do not identify.
+- With no `family` given, or under the Shiny app’s default, an outcome
+  with one value on every row the model fits (0, 2, 0.5, `TRUE`, a label
+  or one level of a factor) stops
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md),
+  [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  on every engine, and the app’s fit, with an error naming the outcome,
+  the value and the number of rows;
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md),
+  `maihda(group = )` and the app’s group comparison stop on such a
+  pooled outcome and skip such a group with a warning unless the family
+  taken is binomial;
+  [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  names it in `$warnings` (`constant_outcome`) or stops on a label or a
+  factor. It was taken as Gaussian: lme4 fitted a residual variance of
+  0, which [`summary()`](https://rdrr.io/r/base/summary.html) could not
+  use, or one of rounding error, from which
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  reported a VPC and a PCV; WeMix stopped; brms returned a VPC near 1
+  that the data do not identify.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   treats a row in an explicit `NA` level of `group`, which no group’s
   model fits, as a row without a group: it no longer moves the shared
@@ -241,6 +280,23 @@
   `sampling_weights`, as the ordinal engine’s refusal of these weights
   and the WeMix engine’s refusal of the family advise; every such call
   stopped with “needs a single outcome column as the response”.
+- `predict_maihda(newdata = )` and
+  `plot_prediction_deviation_panels(data = )` predict supplied rows from
+  a brms fit when their factor columns declare levels no fitted row has,
+  as from an lme4 fit, and when the outcome of a cumulative model, or a
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
+  outcome that is not a number, holds a category the fitted rows lack;
+  brms stopped with “New factor levels are not allowed” (for a context:
+  its levels “cannot be found in the fitted model”), on the data the
+  model was fitted on too.
+- `plot_prediction_deviation_panels(data = )` codes a
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
+  outcome held as text or as two whole numbers other than 0/1 as brms
+  codes it, not from the supplied rows’ own values: rows holding one
+  value were left unscored, rows giving the outcome as a factor with its
+  levels in another order were scored against the inverted outcome, and
+  a code the fit lacks was scored, which could invert the code beside
+  it.
 - [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
   says in `$warnings` why rows are outside every stratum (a missing
   stratum dimension, a value outside an auto-binned dimension’s

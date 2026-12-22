@@ -72,7 +72,11 @@ maihda_describe(
   `NULL` (default) auto-detects the family the same way the fitters do –
   a binary outcome becomes `"binomial"`, an ordered factor with 3+
   levels becomes the cumulative (ordinal) model, anything else is
-  described as `"gaussian"`. Otherwise any family specification
+  described as `"gaussian"`. An outcome with one value on every row the
+  model fits, which the fitters refuse, is then described with a
+  `"constant_outcome"` row in `$warnings` when it is a number or a
+  logical, and is an error when it is a label or a factor level.
+  Otherwise any family specification
   [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
   accepts (e.g. `"poisson"`, `"negbinomial"`, a family object). Must be
   omitted for a fitted-model input.
@@ -197,11 +201,12 @@ metadata:
 - warnings:
 
   data-quality flags as a data frame of `check` / `message` rows (zero
-  rows when clean): columns whose explicit `NA` level counts as a
-  missing value, auto-binned or ID-like or linear-numeric dimensions,
-  empty/small strata, rows outside every stratum, outcome values the
-  model does not fit, high or concentrated outcome missingness, and
-  weakly identified contexts
+  rows when clean): an outcome with one value on every row the model
+  fits, columns whose explicit `NA` level counts as a missing value,
+  auto-binned or ID-like or linear-numeric dimensions, empty/small
+  strata, rows outside every stratum, outcome values the model does not
+  fit, high or concentrated outcome missingness, and weakly identified
+  contexts
 
 - observations:
 

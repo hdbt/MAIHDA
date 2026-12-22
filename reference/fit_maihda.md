@@ -158,16 +158,29 @@ fit_maihda(
   A row with a missing value in a model term, `context`, `id` or `time`
   does not count in either automatic choice, and with `engine = "brms"`
   neither does a row that brms drops, such as one with a missing `x`
-  beside `is.na(x)`. When a two-level non-0/1 response is recoded (on
-  either the auto-detected or an explicit `family = "binomial"` path),
-  the mapping follows the usual convention – the first level becomes 0
-  (reference) and the second becomes 1 (the modeled event), where
-  "first/second" means alphabetical order for a character outcome and
-  the declared order for a factor. The chosen mapping is reported via a
+  beside `is.na(x)`. With `family` left unspecified, an outcome with one
+  value on every row the model fits (a number, a logical, a label or one
+  observed factor level) is an error on every engine, naming the
+  outcome, the value and the number of rows: no model of it can be
+  estimated. When a two-level non-0/1 response is recoded (on either the
+  auto-detected or an explicit `family = "binomial"` path), the mapping
+  follows the usual convention – the first level becomes 0 (reference)
+  and the second becomes 1 (the modeled event), where "first/second"
+  means alphabetical order for a character outcome and the declared
+  order for a factor. The chosen mapping is reported via a
   [`message()`](https://rdrr.io/r/base/message.html) and stored on the
   result as `$response_recoding`; set the factor levels (or supply a 0/1
-  outcome) to control which level is the event. Although any valid
-  family object is accepted for fitting, the MAIHDA variance summaries
+  outcome) to control which level is the event. With `engine = "brms"`
+  or `"wemix"`, a binomial outcome that is not
+  [`cbind()`](https://rdrr.io/r/base/cbind.html), `trials()` or a
+  proportion and has one value on every row the model fits, as a 0/1
+  outcome without a 1 has, is an error that names the outcome, the value
+  and the number of rows: no model of it can be estimated. Under
+  [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html),
+  so is any outcome with one value on those rows. `engine = "lme4"`
+  leaves such an outcome to `glmer()`, which stops on it by default.
+  Although any valid family object is accepted for fitting, the MAIHDA
+  variance summaries
   ([`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md),
   VPC/ICC, PCV) are only defined for `gaussian("identity")`, the
   binomial/Bernoulli families with a logit, probit, or complementary

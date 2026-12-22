@@ -112,7 +112,10 @@ supplied, and to "ordinal" for an ordinal family or ordered-factor outcome.</p><
 
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
-<dd><p>Error distribution and link function. Default is "gaussian".</p></dd>
+<dd><p>Error distribution and link function. Default is "gaussian". Left
+unspecified, it is chosen from the outcome as in <code><a href="fit_maihda.html">fit_maihda</a></code>, and an
+outcome with one value on every row the models fit is an error: no model of it
+can be estimated.</p></dd>
 
 
 <dt id="arg-context">context<a class="anchor" aria-label="anchor" href="#arg-context"></a></dt>

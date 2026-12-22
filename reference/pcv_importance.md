@@ -106,7 +106,9 @@ pcv_importance(
   Error distribution and link function. Default "gaussian"; a binary or
   ordered-factor outcome is auto-detected when `family` is left
   unspecified, mirroring
-  [`stepwise_pcv`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md).
+  [`stepwise_pcv`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md),
+  and an outcome with one value on every row the models fit is then an
+  error.
 
 - context:
 
