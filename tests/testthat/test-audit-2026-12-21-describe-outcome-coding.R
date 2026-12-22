@@ -198,14 +198,16 @@ test_that("an outcome value that no fitted row has counts as missing and is name
                    paste("5 rows have a value of 'y' that is not one of the levels the",
                          "model fits (2, 3, 4, ...); they count as missing outcomes."))
 
-  # An explicit NA level is such a value too; a missing outcome is not.
+  # An explicit NA level is a missing outcome, as a missing value is.
   d <- d0
   d$y <- addNA(factor(replace(codings$text$y, 5, NA)))
   is.na(d$y) <- 6
   d$x[5] <- NA
   desc <- maihda_describe(do21_formula, data = d)
   do21_expect_events(desc, d, replace(event, 6, NA), c("no", "yes"), keep = keep)
-  expect_identical(do21_note(desc), one("NA"))
+  expect_identical(do21_note(desc), character(0))
+  expect_identical(desc$warnings$message[desc$warnings$check == "explicit_na_level"],
+                   "An explicit NA level counts as a missing value: 'y' (1 row).")
 
   # A dropped row keeps an outcome that the model does fit.
   d <- d0
@@ -396,31 +398,42 @@ test_that("successes out of trials and proportions are described as they stand",
   do21_expect_events(desc, d, d$event, c("0", "1"))
 })
 
-test_that("an explicit NA level of a context is a context unit", {
+# The description without its call and without the $warnings line naming the columns
+# whose explicit NA level counts as a missing value.
+do21_without_na_line <- function(desc) {
+  w <- desc$warnings
+  kept <- w$check != "explicit_na_level"
+  desc$warnings <- data.frame(check = w$check[kept], message = w$message[kept],
+                              stringsAsFactors = FALSE)
+  desc[names(desc) != "call"]
+}
+
+do21_na_line <- function(desc) {
+  desc$warnings$message[desc$warnings$check == "explicit_na_level"]
+}
+
+test_that("an explicit NA level of a context is a missing value", {
   d <- do21_data()
   d$y <- d$event
   d$s[1:25] <- NA
-  plain <- maihda_describe(do21_formula, data = d, context = "s")
-  expect_equal(plain$missingness$n_missing[plain$missingness$variable == "s"], 25)
-  d$s <- addNA(factor(d$s))
   d$x[21:40] <- NA
-  count <- function(s) as.vector(table(s, useNA = "always"))[1:11]
-  n <- count(d$s)
-  n_analytic <- count(d$s[!is.na(d$x)])
-  expect_identical(c(n[11], n_analytic[11]), c(25L, 20L))
-  fit <- do21_fit(do21_formula, d, context = "s", nAGQ = 0)
-  for (desc in list(maihda_describe(do21_formula, data = d, context = "s"),
-                    maihda_describe(fit))) {
-    expect_identical(desc$context$level, levels(d$s))
-    expect_identical(desc$context$n, n)
-    expect_identical(desc$context$n_analytic, n_analytic)
-    expect_equal(desc$context$pct, 100 * n / 200)
-    expect_equal(desc$missingness$n_missing[desc$missingness$variable == "s"], 0)
-    expect_equal(desc$overview$n_analytic, 180)
-    expect_output(print(desc), "s: 11 units")
-  }
-  # The other units count as they do with those rows missing.
-  expect_identical(desc$context[1:10, c("level", "n")], plain$context[c("level", "n")])
+  plain <- replace(d, "s", list(factor(d$s)))
+  na_level <- replace(d, "s", list(addNA(factor(d$s))))
+  line <- "An explicit NA level counts as a missing value: 's' (25 rows)."
+  ref <- maihda_describe(do21_formula, data = plain, context = "s")
+  expect_identical(ref$context$level, paste0("s", c(1, 10, 2:9)))
+  expect_equal(ref$missingness$n_missing[ref$missingness$variable == "s"], 25)
+  expect_equal(ref$overview$n_analytic, 160)
+  desc <- maihda_describe(do21_formula, data = na_level, context = "s")
+  expect_identical(do21_without_na_line(desc), do21_without_na_line(ref))
+  expect_identical(do21_na_line(desc), line)
+  expect_identical(do21_na_line(ref), character(0))
+  # The description of the fit, as that of the fit of the data with a missing value.
+  fit_ref <- maihda_describe(do21_fit(do21_formula, plain, context = "s", nAGQ = 0))
+  fit_desc <- maihda_describe(do21_fit(do21_formula, na_level, context = "s", nAGQ = 0))
+  expect_identical(do21_without_na_line(fit_desc), do21_without_na_line(fit_ref))
+  expect_identical(do21_na_line(fit_desc), line)
+  expect_output(print(fit_desc), "s: 10 units")
 })
 
 test_that("an explicit NA level of a stratum dimension is a missing value", {
@@ -428,10 +441,11 @@ test_that("an explicit NA level of a stratum dimension is a missing value", {
   d$y <- d$event
   d$g[1:20] <- NA
   addna <- replace(d, "g", list(addNA(factor(d$g))))
-  without_call <- function(desc) desc[names(desc) != "call"]
   expect_same <- function(describe) {
     desc <- describe(addna)
-    expect_identical(without_call(desc), without_call(describe(d)))
+    expect_identical(do21_without_na_line(desc), do21_without_na_line(describe(d)))
+    expect_identical(do21_na_line(desc),
+                     "An explicit NA level counts as a missing value: 'g' (20 rows).")
     expect_equal(desc$overview$n_rows_missing_dimensions, 20)
     expect_equal(desc$overview$n_strata_expected, 4)
     expect_equal(desc$missingness$n_missing[desc$missingness$variable == "g"], 20)
@@ -444,40 +458,33 @@ test_that("an explicit NA level of a stratum dimension is a missing value", {
   expect_same(function(data) maihda_describe(do21_fit(do21_formula, data, nAGQ = 0)))
 })
 
-test_that("an explicit NA level is a category of an ordered outcome only", {
+test_that("an explicit NA level of an ordinal outcome is a missing outcome", {
   d <- do21_data()
-  d$y <- addNA(factor(c("l1", "l2", NA)[d$score], ordered = TRUE))
-  descs <- list(maihda_describe(do21_formula, data = d, family = "ordinal"))
-  if (requireNamespace("ordinal", quietly = TRUE)) {
-    descs$fit <- maihda_describe(do21_fit(do21_formula, d, family = "ordinal"))
-  }
-  for (desc in descs) {
-    expect_identical(desc$outcome_levels$level, c("l1", "l2", NA))
-    expect_equal(desc$outcome_levels$n, as.vector(table(d$score)))
-    expect_equal(desc$outcome_overall$outcome_mean_score, mean(d$score))
-    expect_equal(desc$overview$n_missing_outcome, 0)
-  }
-  # The fit makes an unordered factor ordered without that level, so its rows have no
-  # outcome and leave the analytic sample.
   lost <- seq(4, nrow(d), by = 4)
-  d$y <- addNA(factor(replace(c("l1", "l2", "l3")[d$score], lost, NA)))
+  labels <- replace(c("l1", "l2", "l3")[d$score], lost, NA)
   score <- replace(d$score, lost, NA)
-  descs <- list(formula = maihda_describe(do21_formula, data = d, family = "ordinal"))
-  expect_equal(descs$formula$overview$n_missing_outcome, length(lost))
-  if (requireNamespace("ordinal", quietly = TRUE)) {
-    fit <- do21_fit(do21_formula, d, family = "ordinal")
-    expect_equal(nrow(fit$data), nrow(d) - length(lost))
-    descs$fit <- maihda_describe(fit)
-  }
-  for (desc in descs) {
-    expect_identical(desc$outcome_levels$level, c("l1", "l2", "l3"))
-    expect_equal(desc$outcome_levels$n, as.vector(table(score)))
-    expect_equal(desc$outcome_overall$outcome_mean_score, mean(score, na.rm = TRUE))
-    expect_equal(desc$overview$n_analytic, nrow(d) - length(lost))
-    expect_equal(sum(desc$strata$n_analytic), nrow(d) - length(lost))
-    expect_equal(sum(desc$dimensions$n_analytic[desc$dimensions$dimension == "g"]),
-                 nrow(d) - length(lost))
-    expect_identical(do21_note(desc), character(0))
+  # Ordered or not, the rows in the level have no outcome and leave the analytic sample.
+  for (ordered in c(TRUE, FALSE)) {
+    d$y <- addNA(factor(labels, ordered = ordered))
+    descs <- list(formula = maihda_describe(do21_formula, data = d, family = "ordinal"))
+    expect_equal(descs$formula$overview$n_missing_outcome, length(lost))
+    if (requireNamespace("ordinal", quietly = TRUE)) {
+      fit <- do21_fit(do21_formula, d, family = "ordinal")
+      expect_equal(nrow(fit$data), nrow(d) - length(lost))
+      descs$fit <- maihda_describe(fit)
+    }
+    for (desc in descs) {
+      expect_identical(desc$outcome_levels$level, c("l1", "l2", "l3"))
+      expect_equal(desc$outcome_levels$n, as.vector(table(score)))
+      expect_equal(desc$outcome_overall$outcome_mean_score, mean(score, na.rm = TRUE))
+      expect_equal(desc$overview$n_analytic, nrow(d) - length(lost))
+      expect_equal(sum(desc$strata$n_analytic), nrow(d) - length(lost))
+      expect_equal(sum(desc$dimensions$n_analytic[desc$dimensions$dimension == "g"]),
+                   nrow(d) - length(lost))
+      expect_identical(do21_note(desc), character(0))
+      expect_identical(do21_na_line(desc), sprintf(
+        "An explicit NA level counts as a missing value: 'y' (%d rows).", length(lost)))
+    }
   }
 })
 

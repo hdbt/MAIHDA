@@ -8,6 +8,7 @@
 
 ## API changes
 
+* `fit_maihda()`, `maihda()`, `compare_maihda_groups()`, `stepwise_pcv()`, `pcv_importance()` and `maihda_describe()` take an explicit `NA` level (`addNA()`) of the outcome, a grouping column, `context`, `id` or `group` as a missing value, as `make_strata()` does in a stratum dimension, and name those columns in a message (`maihda_describe()` in `$warnings`); lme4 and brms fitted the rows of such a level of a grouping column, glmer counted the level of a two-level outcome as events, and the level moved the family choice and the auto-bin cut-points.
 * The Shiny app's stepwise panel and its exported script hold the selected covariates in every model in place of adding them as steps, so the last `Total_PCV` equals the app's PCV.
 * Gaussian lme4 growth fits with quadratic or higher growth whose kept fit does not stand at an optimum of its criterion (singular or not) are refitted once more, from where `minqa::bobyqa()` ends when it minimises the criterion from lme4's default start with each random-effect block centred and scaled; a fit kept on a variance bound above the REML optimum now gives way to the optimum (`PCV_intercept` 0.968 in place of 1.000 on one simulated design). minqa joins Imports.
 * `plot()` on a `maihda()` analysis draws `type = "predicted"` and `type = "upset"` from the adjusted model, with a "Null model" / "Adjusted model" subtitle, and `maihda_table()` ranks strata by it (`which = "adjusted"` is the default), so its `random_effect`, `re_lower` and `re_upper` columns ("Stratum RE") are the adjusted model's stratum effects; `model = "null"` and `which = "null"` give the null model's.
@@ -38,7 +39,7 @@
 * A URL from the Shiny app's Bookmark button holds the dataset choice, the variables and the model options only; it also held the state of the tables and plots shown, every row index of the Data View table included (over 26,000 characters on PISA).
 * `engine = "brms"` fits a cumulative (ordinal) model with `sampling_weights`, as the ordinal engine's refusal of these weights and the WeMix engine's refusal of the family advise; every such call stopped with "needs a single outcome column as the response".
 * `maihda_describe()` says in `$warnings` why rows are outside every stratum (a missing stratum dimension, a value outside an auto-binned dimension's cut-points, or no stratum for their combination, as when `make_strata(min_n = )` drops it), and `print()` counts them as "Outside every stratum"; it called them all rows with a missing stratum dimension.
-* `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level: that level is a missing value in a stratum dimension, as in `make_strata()`, and in an unordered outcome of a cumulative model, as in the fit, and is listed as a `context` unit or a category of an ordered outcome.
+* `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
 
 # MAIHDA 0.3.1
 

@@ -120,7 +120,9 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #' latent-scale caveat below for non-Gaussian families).
 #'
 #' @param data Data frame with observations. Ensure \code{\link{make_strata}}
-#'   was run first so the \code{stratum} variable exists.
+#'   was run first so the \code{stratum} variable exists. An explicit \code{NA} level
+#'   of the outcome, \code{stratum}, a stratum dimension or \code{context} is a
+#'   missing value, as in \code{\link{fit_maihda}}.
 #' @param outcome Character string; the dependent variable.
 #' @param vars Character vector of predictors (stratum dimensions and/or
 #'   covariates) among which the PCV is apportioned. Their order does not affect

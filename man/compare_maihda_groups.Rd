@@ -36,7 +36,8 @@ otherwise survive into the derived null model. Transform the column in
 \code{data} instead (\code{data$edu <- factor(data$edu)}).}
 
 \item{data}{A data frame containing the variables in \code{formula} and the
-grouping variable.}
+grouping variable. An explicit \code{NA} level of the outcome, a grouping column,
+\code{context} or \code{group} is a missing value, as in \code{\link{fit_maihda}}.}
 
 \item{group}{Character string naming the grouping variable in \code{data}
 (e.g. \code{"country"}). A separate model is fitted for each non-missing

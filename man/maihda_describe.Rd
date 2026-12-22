@@ -114,7 +114,8 @@ An object of class \code{maihda_describe}: a list of export-ready
   \item{missingness}{per variable (outcome, each dimension, each context,
     the weight column): \code{n_missing} and \code{pct_missing}}
   \item{warnings}{data-quality flags as a data frame of \code{check} /
-    \code{message} rows (zero rows when clean): auto-binned or ID-like or
+    \code{message} rows (zero rows when clean): columns whose explicit \code{NA}
+    level counts as a missing value, auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
     stratum, outcome values the model does not fit, high or concentrated
     outcome missingness, and weakly identified contexts}
@@ -211,10 +212,9 @@ the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that
 without \code{sampling_weights} a row with a missing value under a term that
 gives it a value, such as \code{is.na(x)}, is
 counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
-An explicit \code{NA} level of a factor is a missing value in a stratum dimension, as
-in \code{make_strata()}, and in an unordered outcome of a cumulative model, which the
-fit makes ordered without it. \code{$context} lists it as a unit of its own, and
-\code{$outcome_levels} as a category of an ordered outcome.
+An explicit \code{NA} level of a factor (\code{addNA()}) is a missing value in the
+outcome, a stratum dimension, a grouping column of the formula and a context, as in
+the fit, and \code{$warnings} names those columns.
 
 \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and

@@ -47,7 +47,9 @@ the bare main effect is removed, so the interaction survives into the null model
 which would then already adjust for that dimension.}
 
 \item{data}{A data frame with the model variables (and the \code{group}
-variable, if used).}
+variable, if used). An explicit \code{NA} level of the outcome, a grouping
+column, \code{context}, \code{id} or \code{group} is a missing value, as in
+\code{\link{fit_maihda}}.}
 
 \item{group}{Optional character string naming a higher-level grouping variable
 (e.g. \code{"country"}). When supplied, \code{\link{compare_maihda_groups}}

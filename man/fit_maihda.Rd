@@ -81,7 +81,11 @@ one fit, and up to about nine times where lmer's own fit stops with a variance a
 zero.
 Pass \code{start} through \code{...} to fit from your own starting values only.}
 
-\item{data}{A data frame containing the variables in the formula.}
+\item{data}{A data frame containing the variables in the formula. An explicit
+\code{NA} level of a factor (\code{addNA()}) is a missing value in the outcome,
+in a grouping column of a random-effect term, in \code{context} and in \code{id},
+as \code{\link{make_strata}} reads it in a stratum dimension, and a message names
+those columns; in a covariate it stays a level of its own.}
 
 \item{engine}{Character string specifying which engine to use: "lme4"
 (default), "brms", "wemix" (design-weighted pseudo-maximum-likelihood via
