@@ -9,8 +9,9 @@
 # machinery: the strata come from make_strata() via the same shorthand
 # resolution as fit_maihda() (maihda_resolve_strata_formula), the auto-bin cut-points
 # and the analytic sample from the rows the engines keep (maihda_strata_bin_rows), the
-# family from the same auto-detection as the fitters, and the outcome values from the
-# same family-aware extraction as the plots (maihda_observed_outcome_for_plot) -- so the
+# family from the same auto-detection as the fitters, and the outcome values coded over
+# the levels the model fits (maihda_describe_code_outcome) and read by the same
+# family-aware extraction as the plots (maihda_observed_outcome_for_plot) -- so the
 # description matches a subsequent fit_maihda() / maihda(), except where only brms drops
 # a row (Missing data, below).
 
@@ -57,22 +58,28 @@
 #'   \item binomial (including an aggregated outcome written either as
 #'     \code{cbind(success, failure)} or, for \code{brms}, as
 #'     \code{success | trials(n)}): event count, trials, and the observed
-#'     proportion. Trials are the binomial denominator, so a row with a missing
-#'     or non-positive trial count has no observed outcome;
+#'     proportion. The second level of a two-level outcome is the event, whatever
+#'     its coding (0/1, 1/2, a factor or text). Under \code{brms::bernoulli()} two
+#'     values that are not whole numbers are coded 0/1 as well, and a single value
+#'     is 1 unless it is 0, as brms codes them. Trials are the binomial
+#'     denominator, so a row with a missing or non-positive trial count has no
+#'     observed outcome. Any other numeric outcome is read as proportions; a
+#'     value outside 0 to 1 in a row the model fits is an error, because no
+#'     binomial model takes it;
 #'   \item poisson / negative binomial: the same numeric summaries, read as the
 #'     observed count mean (rate);
 #'   \item cumulative (ordinal): the mean and (lower) median category score
-#'     (categories scored 1..K in level order, the same convention as the
-#'     package's plots), with the full category distribution in
-#'     \code{$outcome_levels}.
+#'     (the categories among the rows the model fits, scored 1..K in level order,
+#'     the same convention as the package's plots), with the full category
+#'     distribution in \code{$outcome_levels}.
 #' }
 #'
 #' \strong{Rows behind each summary.} \code{$strata} and
 #' \code{$outcome_overall} summarise every row with an observed outcome, which
-#' can include rows a model drops, for example for a missing covariate. When
-#' \code{x} is a formula and the outcome is binary, a value other than the two
-#' levels the model fits counts as a missing outcome in a row with a missing
-#' \code{context}.
+#' can include rows a model drops, for example for a missing covariate. If such a
+#' row holds a value of a two-level or ordered outcome that none of the fitted rows
+#' has, the value counts as a missing outcome; \code{$warnings} names it, unless
+#' the fit being described already stores it as missing.
 #' \code{$dimensions} summarises each level over its rows in the analytic
 #' sample, the rows a model fits, pooling the strata that share the level row by
 #' row: a level's mean is the mean of its rows, not of its stratum means. Its
@@ -104,6 +111,10 @@
 #' without \code{sampling_weights} a row with a missing value under a term that
 #' gives it a value, such as \code{is.na(x)}, is
 #' counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
+#' An explicit \code{NA} level of a factor is a missing value in a stratum dimension, as
+#' in \code{make_strata()}, and in an unordered outcome of a cumulative model, which the
+#' fit makes ordered without it. \code{$context} lists it as a unit of its own, and
+#' \code{$outcome_levels} as a category of an ordered outcome.
 #'
 #' \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 #' outcome means/proportions are reported alongside the unweighted ones, and
@@ -171,9 +182,9 @@
 #'   when the weights are non-unit whole numbers -- the same rule
 #'   \code{\link{maihda_discriminatory_accuracy}} uses, so the two never report
 #'   different sample sizes for one model -- and it covers a proportion response
-#'   and a 0/1 frequency-cell response alike. Non-integral weights are not trial
-#'   counts and are left alone. The \code{binomial_weights} overrides available
-#'   on the AUC have no counterpart here: they select an estimand for the
+#'   and a two-level frequency-cell response alike. Non-integral weights are not
+#'   trial counts and are left alone. The \code{binomial_weights} overrides
+#'   available on the AUC have no counterpart here: they select an estimand for the
 #'   concordance, not a way to count a sample. Mutually exclusive with
 #'   \code{sampling_weights}, which are design weights and mean something
 #'   different. Must be omitted for a fitted-model input (the fit already carries
@@ -205,7 +216,8 @@
 #'   \item{outcome_overall}{the same family-aware outcome summary over every row
 #'     with an observed outcome}
 #'   \item{outcome_levels}{the outcome's category distribution (binomial /
-#'     ordinal outcomes; \code{NULL} otherwise)}
+#'     ordinal outcomes; \code{NULL} otherwise), under the labels in the data: 0
+#'     and 1 for a fit that recoded a two-level outcome}
 #'   \item{context}{one row per context unit: \code{context}, \code{level},
 #'     \code{n}, \code{n_analytic}, \code{pct} (\code{NULL} without a context)}
 #'   \item{missingness}{per variable (outcome, each dimension, each context,
@@ -213,8 +225,8 @@
 #'   \item{warnings}{data-quality flags as a data frame of \code{check} /
 #'     \code{message} rows (zero rows when clean): auto-binned or ID-like or
 #'     linear-numeric dimensions, empty/small strata, rows outside every
-#'     stratum, high or concentrated outcome missingness, and weakly
-#'     identified contexts}
+#'     stratum, outcome values the model does not fit, high or concentrated
+#'     outcome missingness, and weakly identified contexts}
 #'   \item{observations}{a slim per-row frame (stratum and the outcome
 #'     numerator/denominator on the summary scale) kept so \code{plot()} is
 #'     self-contained}
@@ -474,9 +486,14 @@ maihda_describe_formula_agg <- function(formula, data, keep, fam_obj, weights_va
   y <- tryCatch(eval(maihda_describe_response_expr(formula), envir = data,
                      enclos = environment(formula)),
                 error = function(e) NULL)
-  # A cbind() matrix response is numeric too, and carries its own denominator; it is
-  # summarised row-wise upstream and must not be routed through the weights rule.
-  if (!is.numeric(y) || !is.null(dim(y)) || length(y) != n_total) {
+  # A cbind() matrix response carries its own denominator; it is summarised row-wise
+  # upstream and must not be routed through the weights rule.
+  if (is.null(y) || !is.null(dim(y)) || length(y) != n_total) {
+    return(NULL)
+  }
+  # The rule reads the outcome the engine gets, 0/1 for a two-level one of any coding.
+  y <- maihda_describe_code_outcome(y, y[keep], "binomial")$values
+  if (!is.numeric(y)) {
     return(NULL)
   }
   agg <- maihda_agg_counts_from_weights(y[keep], weights_value[keep],
@@ -642,27 +659,50 @@ maihda_describe_response_expr <- function(formula) {
   resp
 }
 
-# The outcome values `y` of a formula-path description, with a value other than the two
-# levels of a binary outcome set to missing in the rows without a context
-# (`no_context`), which no model fits. The two levels are those of the analytic rows
-# `keep`. Every other row, one dropped for a covariate included, and the outcome of any
-# other family are returned as they are. fit_maihda()'s 0/1 recoding of a bare outcome
-# column under binomial() makes such a value missing too
-# (maihda_prepare_binomial_response()).
-maihda_describe_drop_context_values <- function(y, fam_obj, keep, no_context) {
-  fam_name <- maihda_normalize_family_name(fam_obj$family)
-  if (!fam_name %in% c("binomial", "quasibinomial", "bernoulli") ||
-      !is.null(dim(y)) || length(y) != length(keep) ||
-      !maihda_is_binary_vector(y[keep])) {
-    return(y)
+# The position of each value of `x` among the labels `lv`, NA for a missing value. An
+# explicit NA level of a factor has the label NA and is found like any other.
+maihda_describe_level_index <- function(x, lv) {
+  index <- match(as.character(x), lv)
+  index[is.na(x)] <- NA_integer_
+  index
+}
+
+# The outcome `y`, one value per row of the data, coded as the model codes it. `fitted`
+# holds the outcome of the rows the model fits and gives the levels; every row gives
+# them only when no fitted value can be read. A two-level outcome is 0/1, whatever its
+# coding, with the second level as the event. Under brms::bernoulli() (`bernoulli`),
+# brms's own rule adds two values that are not whole numbers, coded 0/1 in order, and a
+# single value, coded 1 unless it is 0. An ordered outcome is scored 1..K over the
+# categories of the fitted rows; an unordered factor is made ordered first, as the
+# cumulative engines make it (maihda_ordinal_prepare_response()), which turns an
+# explicit NA level into a missing value. Any other outcome stands as it is. Returns
+# the `values`, the `levels` of a coded outcome, and `other`, TRUE for a value that is
+# not one of them and so is NA in `values`. Only a row the model drops can hold one.
+maihda_describe_code_outcome <- function(y, fitted, outcome_kind, bernoulli = FALSE) {
+  if (outcome_kind == "ordinal" && is.factor(y) && !is.ordered(y)) {
+    y <- factor(y, levels = levels(y))
+    if (is.factor(fitted)) fitted <- factor(fitted, levels = levels(fitted))
   }
-  levels_2 <- as.character(maihda_binary_levels(y[keep]))
-  stray <- no_context & !is.na(y) & !as.character(y) %in% levels_2
-  if (!any(stray)) {
-    return(y)
+  if (length(fitted) == 0 || all(is.na(fitted))) fitted <- y
+  observed <- fitted[!is.na(fitted)]
+  lv <- NULL
+  if (outcome_kind == "ordinal") {
+    if (is.factor(observed) && length(observed) > 0) lv <- maihda_dim_levels(observed)
+  } else if (outcome_kind == "binomial") {
+    u <- unique(observed)
+    if (maihda_is_binary_vector(observed)) {
+      lv <- maihda_dim_levels(observed)
+    } else if (bernoulli && is.numeric(u) && length(u) %in% 1:2) {
+      lv <- if (length(u) == 2) sort(u) else c(0, if (u == 0) 1 else u)
+    }
   }
-  y[stray] <- NA
-  if (is.factor(y)) droplevels(y) else y
+  if (is.null(lv)) {
+    return(list(values = y, levels = NULL, other = rep(FALSE, length(y))))
+  }
+  lv <- as.character(lv)
+  index <- maihda_describe_level_index(y, lv)
+  list(values = if (outcome_kind == "binomial") index - 1L else index,
+       levels = lv, other = is.na(index) & !is.na(y))
 }
 
 # Assemble the maihda_describe object from resolved pieces. `data` is the full
@@ -689,13 +729,47 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     error = function(e) stop("maihda_describe(): could not evaluate the outcome '",
                              outcome_name, "' in the data: ",
                              conditionMessage(e), call. = FALSE))
-  # On the formula path only, and not for a response with a brms addition term, whose
-  # value can be a count of successes (y | trials(n)).
-  if (!is.null(analytic_rows) && !is.null(context_vars) &&
-      identical(resp_expr, formula[[2]])) {
-    outcome_vals <- maihda_describe_drop_context_values(
-      outcome_vals, fam_obj, analytic_rows,
-      no_context = !stats::complete.cases(data[, context_vars, drop = FALSE]))
+  fam_name <- maihda_normalize_family_name(fam_obj$family)
+  outcome_kind <- if (fam_name %in% c("binomial", "quasibinomial", "bernoulli")) {
+    "binomial"
+  } else if (identical(fam_name, "cumulative")) {
+    "ordinal"
+  } else if (fam_name %in% c("poisson", "negbinomial")) {
+    "count"
+  } else {
+    "continuous"
+  }
+  # The outcome as the model takes it. Successes out of trials, a cbind() matrix or the
+  # counts of `y | trials(n)`, are not coded.
+  coded <- list(values = outcome_vals, levels = NULL, other = FALSE)
+  if (is.null(dim(outcome_vals)) &&
+      is.null(maihda_brms_addition_arg(formula, "trials"))) {
+    fitted_vals <- if (is.null(analytic_rows)) {
+      maihda_response_from_frame(analytic_data, formula)
+    } else {
+      outcome_vals[analytic_rows]
+    }
+    coded <- maihda_describe_code_outcome(outcome_vals, fitted_vals, outcome_kind,
+                                          bernoulli = identical(fam_name, "bernoulli"))
+    # On a formula, a row whose outcome the coding makes missing is one the model drops.
+    if (!is.null(analytic_rows)) {
+      lost <- analytic_rows & is.na(coded$values) & !is.na(outcome_vals)
+      if (any(lost)) {
+        analytic_data <- analytic_data[!lost[analytic_rows], , drop = FALSE]
+        analytic_rows <- analytic_rows & !lost
+      }
+    }
+    # On a formula: no engine fits a numeric outcome that the coding leaves with a value
+    # outside 0 to 1, so there is no model whose sample could be described.
+    if (!is.null(analytic_rows) && outcome_kind == "binomial" &&
+        is.null(coded$levels) && is.numeric(fitted_vals)) {
+      outside <- which(fitted_vals < 0 | fitted_vals > 1)
+      if (length(outside) > 0) {
+        stop("maihda_describe(): the outcome '", outcome_name, "' is not binary and ",
+             "has values outside 0 to 1 (such as ", format(fitted_vals[outside[1]]),
+             "), so no binomial model fits it.", call. = FALSE)
+      }
+    }
   }
   # An aggregated-binomial brms response keeps its denominator in a `trials()`
   # addition term (`y | trials(n)`), which the leftmost-leaf extraction above
@@ -712,9 +786,9 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
   # detector the AUC uses), and only when the formula carries no trials() term and the
   # response is not already a cbind() matrix -- both of those are exact and take
   # precedence. `outcome_for_extract` then holds SUCCESS COUNTS, which is what the
-  # extractor's trials branch expects; `outcome_vals` stays the raw response so the
-  # missingness and category-level reporting below are unchanged.
-  outcome_for_extract <- outcome_vals
+  # extractor's trials branch expects; the missingness and category-level reporting
+  # below stay on the outcome itself.
+  outcome_for_extract <- coded$values
   if (is.null(outcome_trials) && !is.null(model_agg) &&
       !is.matrix(outcome_vals) && !is.data.frame(outcome_vals) &&
       length(model_agg$trials) == n_total) {
@@ -735,20 +809,10 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
       stop("The outcome '", outcome_name, "' does not have one value per data row.",
            call. = FALSE)
     }
-    outcome_missing <- is.na(outcome_vals)
+    outcome_missing <- is.na(coded$values)
   }
 
-  # --- Family kind and the family-aware numerator/denominator -----------------
-  fam_name <- maihda_normalize_family_name(fam_obj$family)
-  outcome_kind <- if (fam_name %in% c("binomial", "quasibinomial", "bernoulli")) {
-    "binomial"
-  } else if (identical(fam_name, "cumulative")) {
-    "ordinal"
-  } else if (fam_name %in% c("poisson", "negbinomial")) {
-    "count"
-  } else {
-    "continuous"
-  }
+  # --- The family-aware numerator/denominator ---------------------------------
   # brms spells Bernoulli "bernoulli"; hand the extractor the canonical binomial
   # family so factor/character/matrix outcomes take the binomial branches.
   fam_for_extract <- if (outcome_kind == "binomial") {
@@ -761,7 +825,7 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
   # than allowed to redefine the outcome (or its missingness) there.
   if (outcome_kind != "binomial") {
     outcome_trials <- NULL
-    outcome_for_extract <- outcome_vals
+    outcome_for_extract <- coded$values
   }
   # A row with no finite, positive trial count has no observed outcome -- the same
   # rule the matrix branch applies to a zero/NA row total.
@@ -789,14 +853,13 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     outcome_missing <- outcome_missing | !complete
   }
 
-  # Category levels (binomial / ordinal vector outcomes) for $outcome_levels and
-  # the event-level report; the second binary level is the modeled event, the
-  # same convention as the fitters' 0/1 recoding.
-  lv_out <- NULL
-  if (outcome_kind == "ordinal" && is.factor(outcome_vals)) {
-    lv_out <- levels(droplevels(outcome_vals))
-  } else if (outcome_kind == "binomial" && is.null(dim(outcome_vals)) &&
-             maihda_is_binary_vector(outcome_vals)) {
+  # Category levels (binomial / ordinal vector outcomes), under the labels of the
+  # data, for $outcome_levels and the event-level report; the second binary level is
+  # the modeled event, the same convention as the fitters' 0/1 recoding.
+  lv_out <- coded$levels
+  if (is.null(lv_out) && outcome_kind == "binomial" && is.null(dim(outcome_vals)) &&
+      maihda_is_binary_vector(outcome_vals)) {
+    # Two distinct success counts out of trials().
     lv_out <- as.character(maihda_binary_levels(outcome_vals))
   }
   event_level <- if (outcome_kind == "binomial" && length(lv_out) == 2) {
@@ -806,12 +869,12 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
   }
   outcome_levels <- NULL
   if (!is.null(lv_out)) {
-    ov_chr <- as.character(outcome_vals)
-    cnt <- table(factor(ov_chr[!outcome_missing], levels = lv_out))
+    cnt <- tabulate(maihda_describe_level_index(outcome_vals, lv_out)[!outcome_missing],
+                    length(lv_out))
     outcome_levels <- data.frame(
       level = lv_out,
-      n = as.integer(cnt),
-      pct = if (sum(cnt) > 0) 100 * as.integer(cnt) / sum(cnt) else NA_real_,
+      n = cnt,
+      pct = if (sum(cnt) > 0) 100 * cnt / sum(cnt) else NA_real_,
       stringsAsFactors = FALSE
     )
   }
@@ -830,6 +893,10 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
   }
 
   # --- Strata table ------------------------------------------------------------
+  # make_strata() takes an explicit NA level of a dimension as a missing value.
+  for (v in intersect(strata_vars, names(data))) {
+    if (is.factor(data[[v]]) && anyNA(levels(data[[v]]))) data[[v]] <- factor(data[[v]])
+  }
   grp <- as.character(data$stratum)
   valid <- !is.na(data$stratum)
   have_dims <- !is.null(strata_vars) && length(strata_vars) > 0 &&
@@ -987,13 +1054,11 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     ctx_rows <- lapply(context_vars, function(cv) {
       col <- data[[cv]]
       lv <- as.character(maihda_dim_levels(col))
-      cnt <- table(factor(as.character(col), levels = lv))
-      an_col <- analytic_data[[cv]]
-      an_cnt <- table(factor(as.character(an_col), levels = lv))
-      data.frame(context = cv, level = lv, n = as.integer(cnt),
-                 n_analytic = as.integer(an_cnt),
-                 pct = if (sum(cnt) > 0) 100 * as.integer(cnt) / sum(cnt)
-                       else NA_real_,
+      count <- function(x) tabulate(maihda_describe_level_index(x, lv), length(lv))
+      cnt <- count(col)
+      data.frame(context = cv, level = lv, n = cnt,
+                 n_analytic = count(analytic_data[[cv]]),
+                 pct = if (sum(cnt) > 0) 100 * cnt / sum(cnt) else NA_real_,
                  stringsAsFactors = FALSE)
     })
     context_df <- do.call(rbind, ctx_rows)
@@ -1063,6 +1128,7 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     data = data, strata = strata, strata_vars = strata_vars,
     have_dims = have_dims, autobin_info = autobin_info,
     outcome_name = outcome_name, outcome_missing = outcome_missing,
+    outcome_other = outcome_vals[coded$other],
     n_total = n_total, n_expected = n_expected, n_empty = n_empty,
     flag_stratum_n = flag_stratum_n, context_df = context_df,
     n_rows_missing_dimensions = sum(!valid), binned_dims = binned_dims)
@@ -1183,7 +1249,8 @@ maihda_describe_outcome_summaries <- function(rows_by, num, den, complete,
 # top of this file); a clean sample returns a zero-row frame.
 maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
                                      autobin_info, outcome_name,
-                                     outcome_missing, n_total, n_expected,
+                                     outcome_missing, outcome_other,
+                                     n_total, n_expected,
                                      n_empty, flag_stratum_n, context_df,
                                      n_rows_missing_dimensions,
                                      binned_dims = NULL) {
@@ -1302,6 +1369,17 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
     }
   }
 
+  # An observed value in a missing outcome's place: say so, and which.
+  k <- length(outcome_other)
+  if (k > 0) {
+    shown <- unique(as.character(sort(outcome_other)))
+    if (length(shown) > 3) shown <- c(shown[1:3], "...")
+    add("outcome_other_values", sprintf(
+      "%d %s a value of '%s' that is not one of the levels the model fits (%s); %s.",
+      k, if (k == 1) "row has" else "rows have", outcome_name,
+      paste(shown, collapse = ", "),
+      if (k == 1) "it counts as a missing outcome" else "they count as missing outcomes"))
+  }
   overall_pct <- if (n_total > 0) 100 * sum(outcome_missing) / n_total else 0
   if (overall_pct > .maihda_describe_high_missing) {
     add("outcome_missingness", sprintf(
