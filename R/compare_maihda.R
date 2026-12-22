@@ -545,7 +545,13 @@ plot.maihda_comparison <- function(x, ...) {
 #' before fitting -- that is, when \code{shared_strata = TRUE} or \code{data}
 #' already carries a \code{stratum} column. Under \code{shared_strata = FALSE}
 #' strata are rebuilt inside each group, so a degenerate single-stratum group is
-#' instead reported with a "fit failed" status rather than a pre-fit skip. A
+#' instead reported with a "fit failed" status rather than a pre-fit skip. With
+#' \code{engine = "brms"} or \code{"wemix"} and a binomial family, a group whose
+#' outcome, if it is not \code{cbind()}, \code{trials()} or a proportion, has one value
+#' on every analytic row, such as a 0/1 outcome without a 1, is skipped with a warning,
+#' since no model of it can be estimated, and so, under \code{brms::bernoulli()}, is a
+#' group with any outcome of one value; under lme4, \code{glmer()} refuses such a group
+#' by default, and it is reported as a failed fit. A
 #' singular fit yields a VPC of 0 rather than an error (unlike
 #' \code{\link{calculate_pcv}}). A hard fit failure in one group records \code{NA}
 #' and a status note without aborting the whole comparison; one warning names the
@@ -926,6 +932,8 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   if (identical(engine, "wemix")) {
     maihda_wemix_check_family(fam_obj)
   }
+  # The model a group whose outcome has one value is skipped for, or NULL.
+  constant_binary_model <- maihda_constant_binary_model(engine, fam_obj)
 
   # ---- build shared strata (or defer to per-group) and the fitting formula ----
   # Shared numeric strata must be auto-binned on the pooled ANALYTIC sample -- the
@@ -1148,6 +1156,25 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
                       g, row$n_strata), call. = FALSE)
       rows[[gi]] <- row
       next
+    }
+    # A binomial or Bernoulli outcome with one value on every analytic row of the group
+    # (no event, or nothing but events) has no model under brms or WeMix, which
+    # fit_maihda() refuses (maihda_stop_constant_binary()); glmer refuses it itself.
+    if (!is.null(constant_binary_model)) {
+      constant <- maihda_constant_binary_response(fit_formula, sub,
+                                                  model = constant_binary_model,
+                                                  subset = analytic_rows, engine = engine)
+      if (!is.null(constant)) {
+        value_text <- maihda_constant_value_text(constant$value)
+        row$status <- sprintf("skipped: outcome is %s on all %d rows (no %s model)",
+                              value_text, constant$n, constant_binary_model)
+        warning(sprintf(paste0("Group '%s': the outcome '%s' is %s on all %d analytic ",
+                               "rows, so a %s model of it cannot be estimated; skipped."),
+                        g, maihda_constant_outcome_label(fit_formula), value_text,
+                        constant$n, constant_binary_model), call. = FALSE)
+        rows[[gi]] <- row
+        next
+      }
     }
 
     # Fit the per-group model. In crossed-dimensions mode this is the single
@@ -1946,7 +1973,8 @@ plot.maihda_group_comparison <- function(x, type = c("vpc", "components", "betwe
   }
   group_var <- attr(x, "group_var")
 
-  # Groups skipped (small analytic n, a single populated stratum) or whose fit failed
+  # Groups skipped (small analytic n, a single populated stratum, a binomial outcome
+  # with one value) or whose fit failed
   # carry an NA vpc and are dropped from every view. Note them on the plot rather than
   # letting them disappear silently (long lists are truncated past five names).
   omitted <- as.character(df_all$group[is.na(df_all$vpc)])
