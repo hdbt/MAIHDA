@@ -396,7 +396,8 @@ plot.maihda_comparison <- function(x, ...) {
 #'   otherwise survive into the derived null model. Transform the column in
 #'   \code{data} instead (\code{data$edu <- factor(data$edu)}).
 #' @param data A data frame containing the variables in \code{formula} and the
-#'   grouping variable.
+#'   grouping variable. An explicit \code{NA} level of the outcome, a grouping column,
+#'   \code{context} or \code{group} is a missing value, as in \code{\link{fit_maihda}}.
 #' @param group Character string naming the grouping variable in \code{data}
 #'   (e.g. \code{"country"}). A separate model is fitted for each non-missing
 #'   level.
@@ -631,6 +632,11 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
          "the stratified comparison (one independent fit per level), not a ",
          "within-group crossed context. Drop it from 'context'.", call. = FALSE)
   }
+  # An explicit NA level of the outcome, a grouping column, the context or the group is
+  # a missing value in every group's model, as in fit_maihda().
+  data <- maihda_na_levels_as_missing(
+    data, maihda_na_level_columns(formula, data, context, group),
+    "compare_maihda_groups()")$data
 
   # Sampling weights select the design-weighted engine, mirroring fit_maihda().
   # The weights are a data COLUMN, so the per-group slicing below carries them

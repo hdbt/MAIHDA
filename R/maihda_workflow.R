@@ -66,7 +66,9 @@
 #'   the bare main effect is removed, so the interaction survives into the null model,
 #'   which would then already adjust for that dimension.
 #' @param data A data frame with the model variables (and the \code{group}
-#'   variable, if used).
+#'   variable, if used). An explicit \code{NA} level of the outcome, a grouping
+#'   column, \code{context}, \code{id} or \code{group} is a missing value, as in
+#'   \code{\link{fit_maihda}}.
 #' @param group Optional character string naming a higher-level grouping variable
 #'   (e.g. \code{"country"}). When supplied, \code{\link{compare_maihda_groups}}
 #'   is run and attached to the result. \code{group} runs a \emph{stratified}
@@ -528,6 +530,17 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
     maihda_wemix_check_offset(formula)
   }
 
+  # An explicit NA level of the outcome, a grouping column, the context, the id or the
+  # group is a missing value in every model below, as in fit_maihda().
+  # fit_maihda_fwd() gives each model the record of those columns, less the group,
+  # which the models do not read.
+  na_read <- maihda_na_levels_as_missing(
+    data, maihda_na_level_columns(formula, data, context, id, group), "maihda()")
+  data <- na_read$data
+  na_levels <- na_read$na_levels
+  na_levels <- na_levels[intersect(names(na_levels),
+                                   maihda_na_level_columns(formula, data, context, id))]
+
   # Resolve the forwarded engine arguments (subset/weights/offset/control/...) once,
   # against the user data, and forward the VALUES -- not the expressions -- to every
   # fit_maihda() call below (via fit_maihda_fwd). A data-masked subset/weights that
@@ -572,7 +585,11 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
             "whose 'seed' does reach brm().", call. = FALSE)
   }
 
-  fit_maihda_fwd <- function(...) do.call(fit_maihda, c(list(...), dots_eval))
+  fit_maihda_fwd <- function(...) {
+    fit <- do.call(fit_maihda, c(list(...), dots_eval))
+    if (length(na_levels) > 0) fit$na_levels <- na_levels
+    fit
+  }
 
   # Ordinal (cumulative) family <-> engine handshake, mirroring fit_maihda():
   # the wrappers pass 'engine' explicitly to every fit, so fit_maihda()'s own

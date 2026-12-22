@@ -111,10 +111,9 @@
 #' without \code{sampling_weights} a row with a missing value under a term that
 #' gives it a value, such as \code{is.na(x)}, is
 #' counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
-#' An explicit \code{NA} level of a factor is a missing value in a stratum dimension, as
-#' in \code{make_strata()}, and in an unordered outcome of a cumulative model, which the
-#' fit makes ordered without it. \code{$context} lists it as a unit of its own, and
-#' \code{$outcome_levels} as a category of an ordered outcome.
+#' An explicit \code{NA} level of a factor (\code{addNA()}) is a missing value in the
+#' outcome, a stratum dimension, a grouping column of the formula and a context, as in
+#' the fit, and \code{$warnings} names those columns.
 #'
 #' \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted
 #' outcome means/proportions are reported alongside the unweighted ones, and
@@ -223,7 +222,8 @@
 #'   \item{missingness}{per variable (outcome, each dimension, each context,
 #'     the weight column): \code{n_missing} and \code{pct_missing}}
 #'   \item{warnings}{data-quality flags as a data frame of \code{check} /
-#'     \code{message} rows (zero rows when clean): auto-binned or ID-like or
+#'     \code{message} rows (zero rows when clean): columns whose explicit \code{NA}
+#'     level counts as a missing value, auto-binned or ID-like or
 #'     linear-numeric dimensions, empty/small strata, rows outside every
 #'     stratum, outcome values the model does not fit, high or concentrated
 #'     outcome missingness, and weakly identified contexts}
@@ -321,6 +321,11 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   if (!is.null(sampling_weights)) {
     sampling_weights <- maihda_validate_sampling_weights(sampling_weights, data)
   }
+  # An explicit NA level of the outcome, a grouping column or the context is a missing
+  # value, as in fit_maihda(); $warnings names the columns.
+  na_read <- maihda_na_levels_as_missing(data, maihda_na_level_columns(x, data, context))
+  data <- na_read$data
+  na_levels <- na_read$na_levels
   # Precision weights, resolved against `data` exactly as fit_maihda() resolves its
   # own: the same column name gives the same rows and the same binomial denominator
   # in both calls. They are mutually exclusive with design weights there, so they are
@@ -425,7 +430,7 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
     include_empty_strata = include_empty_strata,
     source = "formula", engine = NULL, longitudinal_info = NULL,
     response_recoding = NULL, digits = digits, call = call,
-    analytic_rows = keep
+    analytic_rows = keep, na_levels = na_levels
   )
 }
 
@@ -453,7 +458,7 @@ maihda_describe_from_model <- function(model, source, flag_stratum_n,
     source = source, engine = model$engine,
     longitudinal_info = model$longitudinal_info,
     response_recoding = model$response_recoding,
-    digits = digits, call = call
+    digits = digits, call = call, na_levels = model$na_levels
   )
 }
 
@@ -717,7 +722,7 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
                                   include_empty_strata, source, engine,
                                   longitudinal_info, response_recoding,
                                   digits, call, model_agg = NULL,
-                                  analytic_rows = NULL) {
+                                  analytic_rows = NULL, na_levels = NULL) {
   if (is.null(sep)) sep <- " \u00d7 "
   n_total <- nrow(data)
 
@@ -1131,7 +1136,8 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     outcome_other = outcome_vals[coded$other],
     n_total = n_total, n_expected = n_expected, n_empty = n_empty,
     flag_stratum_n = flag_stratum_n, context_df = context_df,
-    n_rows_missing_dimensions = sum(!valid), binned_dims = binned_dims)
+    n_rows_missing_dimensions = sum(!valid), binned_dims = binned_dims,
+    na_levels = na_levels)
 
   # Slim per-row frame (complete-outcome rows) so plot() needs no re-derivation.
   observations <- data.frame(stratum = grp[complete],
@@ -1253,11 +1259,17 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
                                      n_total, n_expected,
                                      n_empty, flag_stratum_n, context_df,
                                      n_rows_missing_dimensions,
-                                     binned_dims = NULL) {
+                                     binned_dims = NULL, na_levels = NULL) {
   rows <- list()
   add <- function(check, message) {
     rows[[length(rows) + 1]] <<- data.frame(check = check, message = message,
                                             stringsAsFactors = FALSE)
+  }
+
+  # The columns whose explicit NA level counts as a missing value, with its rows.
+  if (length(na_levels) > 0) {
+    text <- maihda_na_levels_text(na_levels)
+    add("explicit_na_level", paste0(toupper(substr(text, 1, 1)), substring(text, 2)))
   }
 
   if (have_dims) {

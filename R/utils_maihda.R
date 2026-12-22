@@ -5000,6 +5000,76 @@ maihda_cc_components_table <- function(per_dim, interaction_var, within_var,
   out
 }
 
+# ---- Explicit NA levels ------------------------------------------------------
+# A factor can hold NA as a level of its own (addNA()). is.na() is FALSE on its rows,
+# so na.omit() and complete.cases() keep them, and each engine reads the level its own
+# way: lme4 fits the rows with no random effect of that grouping, brms makes them a
+# unit, glmer counts them as events of a two-level outcome. make_strata() reads it as a
+# missing value. So does every column below that decides which rows a model fits.
+
+# The columns of `data` in which an explicit NA level counts as a missing value: the
+# variables of the outcome, the grouping variables of every random-effect term (the
+# shorthand's dimensions, a stratum column, a context written in the formula), on the
+# ready-made route the stratum dimensions make_strata() recorded, and the columns named
+# in `...` (context, id, group). A covariate keeps R's own coding, a dummy for the
+# level.
+maihda_na_level_columns <- function(formula, data, ...) {
+  vars <- character(0)
+  if (inherits(formula, "formula")) {
+    if (length(formula) == 3L) vars <- all.vars(formula[[2L]])
+    grouping <- unlist(lapply(reformulas::findbars(formula),
+                              function(b) all.vars(b[[3L]])), use.names = FALSE)
+    vars <- c(vars, grouping)
+    if ("stratum" %in% grouping && is.character(attr(data, "strata_vars"))) {
+      vars <- c(vars, attr(data, "strata_vars"))
+    }
+  }
+  vars <- c(vars, unlist(lapply(list(...), function(v) if (is.character(v)) v),
+                         use.names = FALSE))
+  intersect(unique(vars), names(data))
+}
+
+# Turns the explicit NA level of each factor column in `vars` into a missing value,
+# so the engines, the family detection and the auto-bin cut-points leave those rows
+# out as they leave out a plain NA. The other levels keep their order and the factor
+# its class and attributes; a contrasts matrix, which spans the old levels, goes, as
+# model.frame() drops it when levels go. Returns list(data, na_levels): the columns
+# with rows in the level and their number (a named integer, empty when none), which
+# one message from `fn` names (none when `fn` is NULL). Data already read this way
+# have no such level left, so a fit from its $data or $original_data records none.
+maihda_na_levels_as_missing <- function(data, vars, fn = NULL) {
+  found <- integer(0)
+  if (is.data.frame(data)) {
+    for (v in intersect(vars, names(data))) {
+      x <- data[[v]]
+      lev <- levels(x)
+      if (!is.factor(x) || !anyNA(lev)) next
+      codes <- as.integer(x)
+      y <- match(codes, which(!is.na(lev)))
+      attributes(y) <- attributes(x)
+      attr(y, "levels") <- lev[!is.na(lev)]
+      if (is.matrix(attr(y, "contrasts"))) attr(y, "contrasts") <- NULL
+      data[[v]] <- y
+      n <- sum(!is.na(codes) & is.na(y))
+      if (n > 0) found[[v]] <- n
+    }
+  }
+  if (length(found) > 0 && !is.null(fn)) {
+    message(fn, ": ", maihda_na_levels_text(found))
+  }
+  list(data = data, na_levels = found)
+}
+
+# The sentence naming the columns whose explicit NA level counts as a missing value,
+# and the rows in it: the message of the fitting functions and maihda_describe()'s
+# $warnings line.
+maihda_na_levels_text <- function(counts) {
+  paste0("an explicit NA level counts as a missing value: ",
+         paste(sprintf("'%s' (%d %s)", names(counts), as.integer(counts),
+                       ifelse(counts == 1, "row", "rows")), collapse = ", "),
+         ".")
+}
+
 # ---- Contextual cross-classified MAIHDA (stratum x place/institution) -------
 # These support fit_maihda(context = ): individuals cross-classified by their
 # intersectional stratum AND one or more higher-level contexts (school, hospital,

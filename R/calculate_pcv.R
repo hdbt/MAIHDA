@@ -1548,6 +1548,12 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
            "engine = \"wemix\" or \"brms\".", call. = FALSE)
     }
   }
+  # An explicit NA level of the outcome, the stratum column, a context or a stratum
+  # dimension is a missing value, as in fit_maihda(), so the complete-case filter
+  # below drops those rows. A covariate keeps R's own coding.
+  data <- maihda_na_levels_as_missing(
+    data, c(outcome, "stratum", context, attr(data, "strata_vars")),
+    paste0(fn, "()"))$data
   required_vars <- unique(c(outcome, "stratum", vars, covariates, context,
                             sampling_weights))
   missing_vars <- setdiff(required_vars, names(data))
@@ -1680,7 +1686,9 @@ maihda_pcv_null_subject <- function(covariates) {
 #' model-dependent change, not an order-invariant \dQuote{unique} contribution.
 #'
 #' @param data Data frame with observations. Ensure \code{\link{make_strata}} was
-#'   run first so the \code{stratum} variable exists.
+#'   run first so the \code{stratum} variable exists. An explicit \code{NA} level of
+#'   the outcome, \code{stratum}, a stratum dimension or \code{context} is a missing
+#'   value, as in \code{\link{fit_maihda}}.
 #' @param outcome Character string; the dependent variable.
 #' @param vars Character vector; predictors (strata groupings & covariates) to
 #'   add sequentially to the model.

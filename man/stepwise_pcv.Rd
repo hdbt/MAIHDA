@@ -18,7 +18,9 @@ stepwise_pcv(
 }
 \arguments{
 \item{data}{Data frame with observations. Ensure \code{\link{make_strata}} was
-run first so the \code{stratum} variable exists.}
+run first so the \code{stratum} variable exists. An explicit \code{NA} level of
+the outcome, \code{stratum}, a stratum dimension or \code{context} is a missing
+value, as in \code{\link{fit_maihda}}.}
 
 \item{outcome}{Character string; the dependent variable.}
 

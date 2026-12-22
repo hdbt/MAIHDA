@@ -63,7 +63,11 @@
 #'   one fit, and up to about nine times where lmer's own fit stops with a variance at
 #'   zero.
 #'   Pass \code{start} through \code{...} to fit from your own starting values only.
-#' @param data A data frame containing the variables in the formula.
+#' @param data A data frame containing the variables in the formula. An explicit
+#'   \code{NA} level of a factor (\code{addNA()}) is a missing value in the outcome,
+#'   in a grouping column of a random-effect term, in \code{context} and in \code{id},
+#'   as \code{\link{make_strata}} reads it in a stratum dimension, and a message names
+#'   those columns; in a covariate it stays a level of its own.
 #' @param engine Character string specifying which engine to use: "lme4"
 #'   (default), "brms", "wemix" (design-weighted pseudo-maximum-likelihood via
 #'   \code{WeMix::mix()}; requires \code{sampling_weights}), or "ordinal"
@@ -589,6 +593,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
            "cross-classified model.", call. = FALSE)
     }
   }
+
+  # An explicit NA level (addNA()) of the outcome, a grouping column, the context or
+  # the id is a missing value, as make_strata() reads it in a stratum dimension: every
+  # engine, the family detection and the auto-bin cut-points leave those rows out.
+  na_read <- maihda_na_levels_as_missing(
+    data, maihda_na_level_columns(formula, data, context, id), "fit_maihda()")
+  data <- na_read$data
+  na_levels <- na_read$na_levels
 
   # Capture the forwarded engine arguments as quosures (each keeps its expression
   # AND its environment) and evaluate them once, here, against the data. Plain
@@ -1466,6 +1478,9 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     ),
     class = "maihda_model"
   )
+  # The columns whose explicit NA level this call read as a missing value, with the
+  # rows in it; absent when none.
+  if (length(na_levels) > 0) result$na_levels <- na_levels
 
   # Opt-in per-stratum interaction diagnostic (parallel to maihda(), which computes
   # it by default). For a single fit this is meaningful only on the *adjusted*
