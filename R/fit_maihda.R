@@ -101,7 +101,9 @@
 #'   the function will automatically switch to "binomial", recode two-level
 #'   responses to 0/1 for \code{glmer()}, and issue a warning. A row with a
 #'   missing value in a model term, \code{context}, \code{id} or \code{time} does
-#'   not count in either automatic choice.
+#'   not count in either automatic choice, and with \code{engine = "brms"} neither
+#'   does a row that brms drops, such as one with a missing \code{x} beside
+#'   \code{is.na(x)}.
 #'   When a two-level non-0/1 response is recoded (on either the auto-detected or
 #'   an explicit \code{family = "binomial"} path), the mapping follows the usual
 #'   convention -- the first level becomes 0 (reference) and the second becomes 1
@@ -696,7 +698,7 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     is_binary <- tryCatch(
       maihda_response_is_binary(formula, data, subset = subset_value,
                                 weights = detect_weights, offset = offset_value,
-                                extra_vars = later_vars),
+                                extra_vars = later_vars, engine = engine),
       error = function(e) FALSE)
     if (isTRUE(is_binary)) {
       warning("The outcome variable appears to be binary. Automatically switching to family = 'binomial'. To fit a Linear Probability Model, explicitly specify family = 'gaussian'.", call. = FALSE)
@@ -704,7 +706,7 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     } else if (isTRUE(tryCatch(
       maihda_response_is_ordinal(formula, data, subset = subset_value,
                                  weights = detect_weights, offset = offset_value,
-                                 extra_vars = later_vars),
+                                 extra_vars = later_vars, engine = engine),
       error = function(e) FALSE))) {
       warning("The outcome variable is an ordered factor. Automatically ",
               "switching to the cumulative (ordinal) model, family = 'ordinal'. ",
@@ -997,12 +999,13 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   is_binomial_family <- family$family %in% c("binomial", "quasibinomial")
   response_is_binary <- is_binomial_family &&
     maihda_response_is_binary(formula, data, subset = subset_value,
-                              weights = detect_weights, offset = offset_value)
+                              weights = detect_weights, offset = offset_value,
+                              engine = engine)
   response_recoding <- NULL
   if (response_is_binary) {
     data <- maihda_prepare_binomial_response(data, formula, subset = subset_value,
                                              weights = detect_weights,
-                                             offset = offset_value)
+                                             offset = offset_value, engine = engine)
     # Mapping of original outcome levels to 0/1 (which level is the modeled event),
     # captured so it is inspectable on the returned model object.
     response_recoding <- attr(data, "response_recoding")
@@ -1017,7 +1020,7 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     if (!is.symbol(formula[[2]])) {
       resp_value <- maihda_analytic_response(formula, data, subset = subset_value,
                                              weights = detect_weights,
-                                             offset = offset_value)
+                                             offset = offset_value, engine = engine)
       if (!maihda_binomial_expression_is_engine_ready(resp_value)) {
         # Describe the offending value without assuming its type: the predicate
         # refuses anything that is not logical / 0/1 / factor, so this has to cope

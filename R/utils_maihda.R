@@ -3651,21 +3651,45 @@ maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
 # maihda_is_binary_vector() rejects on its dim(), and a proportion such as
 # I(s / n) is non-integral, which it rejects on its values.
 #
+# For engine = "brms" the frame also leaves out the rows brms drops
+# (maihda_strata_bin_rows()), such as one with a missing x beside is.na(x): they join it
+# as one more term, so the frame can only lose rows, and where brms drops no further row
+# the response is base R's. Where base R cannot build the frame, as beside s(x) or
+# (1 |id| g) or for `y | weights(w)`, the outcome left of `|` is evaluated by itself on
+# the rows brms keeps. Without an `engine` (maihda_describe() on a formula) the same
+# holds, with the rows maihda_strata_bin_rows() gives for no engine. The successes of
+# `y | trials(n)` are no outcome of their own and give NULL, as does a frame that cannot
+# be built for any other engine.
+#
 # NOTE for the binomial path: maihda_prepare_binomial_response() recodes
-# data[[outcome]] BY NAME and so still applies to bare columns only. An
-# expression therefore reaches the engine exactly as it evaluates -- fine for a
-# logical, 0/1 or two-level factor, not for a character or a 1/2 coding, which
-# fit_maihda() refuses explicitly rather than letting the engine raise a
-# confusing error (see maihda_binomial_expression_is_engine_ready).
+# data[[outcome]] BY NAME and so applies to bare columns only (y of a brms
+# `y | weights(w)` is one). An expression therefore reaches the engine exactly as
+# it evaluates -- fine for a logical, 0/1 or two-level factor, not for a character
+# or a 1/2 coding, which fit_maihda() refuses explicitly rather than letting the
+# engine raise a confusing error (see maihda_binomial_expression_is_engine_ready).
 maihda_analytic_response <- function(formula, data, subset = NULL,
                                      weights = NULL, offset = NULL,
-                                     extra_vars = NULL) {
+                                     extra_vars = NULL, engine = NULL) {
   if (length(formula) != 3L) {
     return(NULL)
+  }
+  keep <- NULL
+  if (is.null(engine) || identical(engine, "brms")) {
+    keep <- maihda_strata_bin_rows(formula, data, subset = subset, weights = weights,
+                                   offset = offset, extra_vars = extra_vars,
+                                   engine = engine)
+    data[[".maihda_kept"]] <- ifelse(keep, TRUE, NA)
+    extra_vars <- c(extra_vars, ".maihda_kept")
   }
   fr <- maihda_analytic_model_frame(formula, data, subset = subset,
                                     weights = weights, offset = offset,
                                     extra_vars = extra_vars)
+  if (is.null(fr) && !is.null(keep) &&
+      !"trials" %in% maihda_brms_addition_terms(formula)) {
+    formula[[2]] <- maihda_describe_response_expr(formula)
+    formula[[3]] <- 1
+    fr <- maihda_analytic_model_frame(formula, data, subset = keep)
+  }
   if (is.null(fr)) {
     return(NULL)
   }
@@ -3702,8 +3726,14 @@ maihda_recode_to_01 <- function(x, levels_2) {
 }
 
 maihda_prepare_binomial_response <- function(data, formula, subset = NULL,
-                                             weights = NULL, offset = NULL) {
-  response <- formula[[2]]
+                                             weights = NULL, offset = NULL,
+                                             engine = NULL) {
+  # The outcome column of a brms `y | weights(w)` is y.
+  response <- if (identical(engine, "brms")) {
+    maihda_describe_response_expr(formula)
+  } else {
+    formula[[2]]
+  }
   if (!is.symbol(response)) {
     return(data)
   }
@@ -3717,7 +3747,8 @@ maihda_prepare_binomial_response <- function(data, formula, subset = NULL,
   # out-of-sample value becomes NA (and is dropped) rather than left as a stray
   # level that glmer() would reject.
   resp <- maihda_analytic_response(formula, data, subset = subset,
-                                   weights = weights, offset = offset)
+                                   weights = weights, offset = offset,
+                                   engine = engine)
   if (!outcome %in% names(data) || is.null(resp) ||
       !maihda_is_binary_vector(resp)) {
     return(data)
@@ -3751,22 +3782,22 @@ maihda_prepare_binomial_response <- function(data, formula, subset = NULL,
   data
 }
 
-# TRUE only when the model response is a single two-level (Bernoulli) vector,
-# i.e. a plain symbol naming a binary column. Aggregated binomial responses such
-# as cbind(success, failure) or `y | trials(n)` are calls, not symbols, so they
-# return FALSE and must remain a binomial() model.
+# TRUE only when the model response is a single two-level (Bernoulli) vector.
+# Aggregated binomial responses such as cbind(success, failure) or `y | trials(n)`
+# are not one, so they return FALSE and must remain a binomial() model.
 #
 # The check is evaluated on the analytic sample lme4/brms actually fits -- the
 # model frame after transformations, missing-row dropping, any `subset`, and the
 # removal of rows with a missing prior weight or a missing value in `extra_vars` (a
 # context, id or time column the formula does not hold yet) -- so a response that is
-# 0/1 only once excluded rows are removed is still recognised as Bernoulli.
+# 0/1 only once excluded rows are removed is still recognised as Bernoulli. `engine`
+# as in maihda_analytic_response().
 maihda_response_is_binary <- function(formula, data, subset = NULL,
                                       weights = NULL, offset = NULL,
-                                      extra_vars = NULL) {
+                                      extra_vars = NULL, engine = NULL) {
   resp <- maihda_analytic_response(formula, data, subset = subset,
                                    weights = weights, offset = offset,
-                                   extra_vars = extra_vars)
+                                   extra_vars = extra_vars, engine = engine)
   if (is.null(resp)) {
     return(FALSE)
   }
@@ -3778,13 +3809,13 @@ maihda_response_is_binary <- function(formula, data, subset = NULL,
 # default-family auto-detection, after the binary check (a 2-level ordered
 # factor is a binomial model). An unordered factor stays FALSE: its level order
 # is not declared meaningful, so silently treating it as ordinal would be wrong.
-# `extra_vars` as in maihda_response_is_binary().
+# `extra_vars` and `engine` as in maihda_response_is_binary().
 maihda_response_is_ordinal <- function(formula, data, subset = NULL,
                                        weights = NULL, offset = NULL,
-                                       extra_vars = NULL) {
+                                       extra_vars = NULL, engine = NULL) {
   resp <- maihda_analytic_response(formula, data, subset = subset,
                                    weights = weights, offset = offset,
-                                   extra_vars = extra_vars)
+                                   extra_vars = extra_vars, engine = engine)
   if (is.null(resp)) {
     return(FALSE)
   }
