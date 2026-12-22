@@ -25,8 +25,11 @@ maihda_binomial_observed_01 <- function(x, n) {
 #   * otherwise the fitted response -- the model frame's, or for a wemix model, whose
 #     stored rows are plain data, its outcome expression evaluated on them: a
 #     factor's first level is the failure, as in R's binomial family and in brms
-#     (whose binary families code by position in the fit's response levels); a
-#     logical's TRUE is the event; 0/1 numbers are themselves.
+#     (whose binary families code by position in the fit's response levels), and so
+#     is the first label of a text outcome in the order brms recorded when fitting it
+#     (sorted then); a logical's TRUE is the event; 0/1 numbers are themselves, and of
+#     two other whole numbers (a 1/2 coding brms holds as given) the smaller is the
+#     failure.
 #   * with neither (a bare WeMix fit exposes no response), the plotted rows' own two
 #     values, as before.
 # A value the fit never saw (another label, a stray code) is NA like a missing one; the
@@ -79,8 +82,18 @@ maihda_prediction_panel_fit_01 <- function(maihda_obj, model, x) {
   }
   if (!is.null(y) && is.null(dim(y))) {
     out <- NULL
-    if (is.factor(y)) {
-      lev <- levels(y)
+    if (is.factor(y) || is.character(y)) {
+      # A factor by its levels; text, which brms holds as given, as brms codes it: by
+      # the labels it recorded when the model was fitted (basis$resp_levels, their
+      # sorted order in that session's collation), else by its sorted labels. The first
+      # is the failure.
+      lev <- levels(as.factor(y))
+      if (is.character(y) && inherits(model, "brmsfit")) {
+        rec <- tryCatch(model[["basis"]][["resp_levels"]], error = function(e) NULL)
+        if (is.character(rec) && length(rec) == length(lev) && setequal(rec, lev)) {
+          lev <- rec
+        }
+      }
       out <- ifelse(xc == lev[1], 0L, ifelse(xc %in% lev[-1], 1L, NA_integer_))
     } else if (is.logical(y)) {
       xl <- if (is.logical(x)) {
@@ -94,6 +107,13 @@ maihda_prediction_panel_fit_01 <- function(maihda_obj, model, x) {
     } else if (is.numeric(y) && all(y[!is.na(y)] %in% c(0, 1))) {
       xn <- if (is.logical(x)) as.numeric(x) else suppressWarnings(as.numeric(xc))
       out <- ifelse(xn %in% c(0, 1), as.integer(xn), NA_integer_)
+    } else if (is.numeric(y) && maihda_is_binary_vector(y)) {
+      # Two whole numbers other than 0/1 (a 1/2 coding, which brms holds as given): the
+      # smaller is the failure, as brms codes them (levels(as.factor(y))). A proportion
+      # is not a whole number and is scored from its trials instead.
+      lev <- sort(unique(y[!is.na(y)]))
+      xn <- if (is.logical(x)) as.numeric(x) else suppressWarnings(as.numeric(xc))
+      out <- ifelse(xn == lev[1], 0L, ifelse(xn == lev[2], 1L, NA_integer_))
     }
     if (!is.null(out)) {
       return(flag(as.integer(out)))
@@ -1472,10 +1492,10 @@ plot_prediction_deviation_panels <- function(model, data = NULL,
   # recognised by its prediction (maihda_prediction_panel_prior_weights()).
 
   # The rows handed to brms's own prediction calls. brms validates them against its
-  # fitted data, so supplied rows lose an outcome still in its original coding
-  # (maihda_brms_newdata(), the copy predict_maihda() hands brms too); `data` itself,
-  # original outcome included, stays for the panel's own summaries. Every other model
-  # predicts from `data` as it stands.
+  # fitted data, so supplied rows lose an outcome it would check and their unused
+  # factor levels (maihda_brms_newdata(), the copy predict_maihda() hands brms too);
+  # `data` itself, outcome and levels as supplied, stays for the panel's own
+  # summaries. Every other model predicts from `data` as it stands.
   pred_data <- if (data_supplied && inherits(model, "brmsfit")) {
     maihda_brms_newdata(maihda_obj, data)
   } else {

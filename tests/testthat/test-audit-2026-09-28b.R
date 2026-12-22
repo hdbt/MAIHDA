@@ -179,14 +179,14 @@ test_that("controls: the model's own rows, its stored frame, rows missing an out
                m$model$p, tolerance = 1e-12)
 })
 
-test_that("only the recoded outcome, and only on supplied rows, is dropped", {
+test_that("the recoded outcome is dropped, and only from supplied rows", {
   skip_if_not_installed("brms")
   e <- a28b_data()
   m <- a28b_mock(e)
   expect_false("yf" %in% names(maihda_brms_newdata(m, e)))
-  expect_identical(maihda_brms_newdata(m, e, drop_outcome = FALSE), e)
-  # An outcome the fit did not recode, and a model that is not a fit_maihda() one, are
-  # left alone.
+  expect_identical(maihda_brms_newdata(m, e, supplied = FALSE), e)
+  # An outcome the fit did not recode and brms holds as a number, and a model that is
+  # not a fit_maihda() one, are left alone.
   m0 <- m
   m0$response_recoding <- NULL
   expect_identical(maihda_brms_newdata(m0, e), e)
