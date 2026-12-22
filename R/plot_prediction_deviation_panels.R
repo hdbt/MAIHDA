@@ -1472,10 +1472,10 @@ plot_prediction_deviation_panels <- function(model, data = NULL,
   # recognised by its prediction (maihda_prediction_panel_prior_weights()).
 
   # The rows handed to brms's own prediction calls. brms validates them against its
-  # fitted data, so supplied rows lose an outcome still in its original coding
-  # (maihda_brms_newdata(), the copy predict_maihda() hands brms too); `data` itself,
-  # original outcome included, stays for the panel's own summaries. Every other model
-  # predicts from `data` as it stands.
+  # fitted data, so supplied rows lose an outcome it would check and their unused
+  # factor levels (maihda_brms_newdata(), the copy predict_maihda() hands brms too);
+  # `data` itself, outcome and levels as supplied, stays for the panel's own
+  # summaries. Every other model predicts from `data` as it stands.
   pred_data <- if (data_supplied && inherits(model, "brmsfit")) {
     maihda_brms_newdata(maihda_obj, data)
   } else {
