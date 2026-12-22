@@ -30,7 +30,10 @@ stepwise_pcv(
 
   Data frame with observations. Ensure
   [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
-  was run first so the `stratum` variable exists.
+  was run first so the `stratum` variable exists. An explicit `NA` level
+  of the outcome, `stratum`, a stratum dimension or `context` is a
+  missing value, as in
+  [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md).
 
 - outcome:
 

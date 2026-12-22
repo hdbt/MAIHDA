@@ -150,7 +150,11 @@ Pass <code>start</code> through <code>...</code> to fit from your own starting v
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>A data frame containing the variables in the formula.</p></dd>
+<dd><p>A data frame containing the variables in the formula. An explicit
+<code>NA</code> level of a factor (<code><a href="https://rdrr.io/r/base/factor.html" class="external-link">addNA()</a></code>) is a missing value in the outcome,
+in a grouping column of a random-effect term, in <code>context</code> and in <code>id</code>,
+as <code><a href="make_strata.html">make_strata</a></code> reads it in a stratum dimension, and a message names
+those columns; in a covariate it stays a level of its own.</p></dd>
 
 
 <dt id="arg-engine">engine<a class="anchor" aria-label="anchor" href="#arg-engine"></a></dt>

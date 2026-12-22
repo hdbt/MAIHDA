@@ -66,7 +66,9 @@ maihda(
 - data:
 
   A data frame with the model variables (and the `group` variable, if
-  used).
+  used). An explicit `NA` level of the outcome, a grouping column,
+  `context`, `id` or `group` is a missing value, as in
+  [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md).
 
 - group:
 
@@ -656,10 +658,10 @@ a$pcv                          # proportional change in between-stratum variance
 #>   Between-stratum variance is 49.6% lower in Model 2 than in Model 1.
 a$formula                      # null:     BMI ~ Age + (1 | stratum)
 #> BMI ~ Age + (1 | stratum)
-#> <environment: 0x55a91b98bf50>
+#> <environment: 0x55dd2c5d5320>
 a$adjusted_formula             # adjusted: null + Gender + Race main effects
 #> BMI ~ Age + Gender + Race + (1 | stratum)
-#> <environment: 0x55a91aacbbb8>
+#> <environment: 0x55dd2bb1ca70>
 
 # Omitting them is equivalent -- maihda() adds them to the adjusted model and
 # emits a message; the null and PCV are identical to the explicit form above.
@@ -715,7 +717,7 @@ cc$decomposition$additive_share       # crossed-dimensions analogue of the PCV
 #> [1] 0.6136712
 cc$formula                            # BMI ~ Age + (1|Gender) + (1|Race) + (1|stratum)
 #> BMI ~ Age + (1 | Gender) + (1 | Race) + (1 | stratum)
-#> <environment: 0x55a9134b2770>
+#> <environment: 0x55dd23932290>
 
 # Add a higher-level grouping variable to also compare across its levels.
 # maihda_country_data has a real country grouping (PISA achievement data):

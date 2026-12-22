@@ -54,7 +54,9 @@ compare_maihda_groups(
 - data:
 
   A data frame containing the variables in `formula` and the grouping
-  variable.
+  variable. An explicit `NA` level of the outcome, a grouping column,
+  `context` or `group` is a missing value, as in
+  [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md).
 
 - group:
 

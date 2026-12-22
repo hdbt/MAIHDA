@@ -99,7 +99,13 @@ fit_maihda(
 
 - data:
 
-  A data frame containing the variables in the formula.
+  A data frame containing the variables in the formula. An explicit `NA`
+  level of a factor ([`addNA()`](https://rdrr.io/r/base/factor.html)) is
+  a missing value in the outcome, in a grouping column of a
+  random-effect term, in `context` and in `id`, as
+  [`make_strata`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+  reads it in a stratum dimension, and a message names those columns; in
+  a covariate it stays a level of its own.
 
 - engine:
 

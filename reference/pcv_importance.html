@@ -133,7 +133,9 @@ latent-scale caveat below for non-Gaussian families).</p>
 
 <dl><dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
 <dd><p>Data frame with observations. Ensure <code><a href="make_strata.html">make_strata</a></code>
-was run first so the <code>stratum</code> variable exists.</p></dd>
+was run first so the <code>stratum</code> variable exists. An explicit <code>NA</code> level
+of the outcome, <code>stratum</code>, a stratum dimension or <code>context</code> is a
+missing value, as in <code><a href="fit_maihda.html">fit_maihda</a></code>.</p></dd>
 
 
 <dt id="arg-outcome">outcome<a class="anchor" aria-label="anchor" href="#arg-outcome"></a></dt>

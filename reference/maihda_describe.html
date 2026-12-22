@@ -261,7 +261,8 @@ its weights). Supply it by name.</p></dd>
 
   <dt>warnings</dt>
 <dd><p>data-quality flags as a data frame of <code>check</code> /
-    <code>message</code> rows (zero rows when clean): auto-binned or ID-like or
+    <code>message</code> rows (zero rows when clean): columns whose explicit <code>NA</code>
+    level counts as a missing value, auto-binned or ID-like or
     linear-numeric dimensions, empty/small strata, rows outside every
     stratum, outcome values the model does not fit, high or concentrated
     outcome missingness, and weakly identified contexts</p></dd>
@@ -336,10 +337,9 @@ the engines apply, so it equals <code>nrow(fit_maihda(...)$data)</code>, except 
 without <code>sampling_weights</code> a row with a missing value under a term that
 gives it a value, such as <code>is.na(x)</code>, is
 counted although <code>engine = "brms"</code> drops it; describing that fit leaves it out.
-An explicit <code>NA</code> level of a factor is a missing value in a stratum dimension, as
-in <code><a href="make_strata.html">make_strata()</a></code>, and in an unordered outcome of a cumulative model, which the
-fit makes ordered without it. <code>$context</code> lists it as a unit of its own, and
-<code>$outcome_levels</code> as a category of an ordered outcome.</p>
+An explicit <code>NA</code> level of a factor (<code><a href="https://rdrr.io/r/base/factor.html" class="external-link">addNA()</a></code>) is a missing value in the
+outcome, a stratum dimension, a grouping column of the formula and a context, as in
+the fit, and <code>$warnings</code> names those columns.</p>
 <p><strong>Weights.</strong> With <code>sampling_weights</code>, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones, and
 rows with a missing or non-positive weight are excluded from the analytic

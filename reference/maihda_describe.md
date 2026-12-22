@@ -197,7 +197,8 @@ metadata:
 - warnings:
 
   data-quality flags as a data frame of `check` / `message` rows (zero
-  rows when clean): auto-binned or ID-like or linear-numeric dimensions,
+  rows when clean): columns whose explicit `NA` level counts as a
+  missing value, auto-binned or ID-like or linear-numeric dimensions,
   empty/small strata, rows outside every stratum, outcome values the
   model does not fit, high or concentrated outcome missingness, and
   weakly identified contexts
@@ -284,12 +285,10 @@ computed with the same row mask the engines apply, so it equals
 `nrow(fit_maihda(...)$data)`, except that without `sampling_weights` a
 row with a missing value under a term that gives it a value, such as
 `is.na(x)`, is counted although `engine = "brms"` drops it; describing
-that fit leaves it out. An explicit `NA` level of a factor is a missing
-value in a stratum dimension, as in
-[`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md),
-and in an unordered outcome of a cumulative model, which the fit makes
-ordered without it. `$context` lists it as a unit of its own, and
-`$outcome_levels` as a category of an ordered outcome.
+that fit leaves it out. An explicit `NA` level of a factor
+([`addNA()`](https://rdrr.io/r/base/factor.html)) is a missing value in
+the outcome, a stratum dimension, a grouping column of the formula and a
+context, as in the fit, and `$warnings` names those columns.
 
 **Weights.** With `sampling_weights`, weighted counts and weighted
 outcome means/proportions are reported alongside the unweighted ones,

@@ -28,6 +28,23 @@
 
 ### API changes
 
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md),
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md),
+  [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md),
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  and
+  [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  take an explicit `NA` level
+  ([`addNA()`](https://rdrr.io/r/base/factor.html)) of the outcome, a
+  grouping column, `context`, `id` or `group` as a missing value, as
+  [`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md)
+  does in a stratum dimension, and name those columns in a message
+  ([`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  in `$warnings`); lme4 and brms fitted the rows of such a level of a
+  grouping column, glmer counted the level of a two-level outcome as
+  events, and the level moved the family choice and the auto-bin
+  cut-points.
 - The Shiny app’s stepwise panel and its exported script hold the
   selected covariates in every model in place of adding them as steps,
   so the last `Total_PCV` equals the app’s PCV.
@@ -107,6 +124,19 @@
   rows with a missing `x` beside `is.na(x)`, made a 0/1 outcome gaussian
   and stopped the call for an ordered outcome; both are now a Bernoulli
   model.
+- With `engine = "brms"`, the automatic family and the 0/1 recoding
+  count the rows brms fits on which a variable taken out of the formula
+  with `-`, as `x` in `y ~ z - x`, is missing. A value of the outcome
+  that only those rows have, such as a 2 beside 0/1 or the third
+  category of an ordered outcome, stopped the call or, with a ready-made
+  `stratum` column, gave a Bernoulli model without those rows, under
+  `family = "binomial"` too, which now stops as it does without the
+  minus. A two-level outcome whose second value is on those rows only
+  was fitted as gaussian, or stopped the call if not numeric, and with a
+  ready-made `stratum` column `family = "binomial"` stopped in brms.
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  follow.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   treats a row in an explicit `NA` level of `group`, which no group’s
   model fits, as a row without a group: it no longer moves the shared
@@ -143,6 +173,13 @@
   or with a missing `x` under `is.na(x)`, counted. Strata, VPCs, PCVs
   and the groups a comparison skips change for such data;
   `maihda_describe(formula, data)` leaves out the former rows too.
+- With `engine = "brms"`, a cumulative model has the categories of the
+  rows brms fits, as with `engine = "ordinal"`: a category that only
+  rows brms drops have, such as rows with a missing `x`, added a
+  threshold no row informs, gave each category above it the name of the
+  one below it in brms’s own predictions and stopped the deviation
+  panels under the default `ordinal_mode = "surprise"`. Thresholds, VPCs
+  and predictions change for such data.
 - With `engine = "wemix"`, the stored data, strata, auto-bin cut-points
   and family choice use only the rows
   [`WeMix::mix()`](https://american-institutes-for-research.github.io/WeMix/reference/mix.html)
@@ -160,6 +197,19 @@
   cut-points and left out a row with a missing value under `is.na(pid)`,
   and the WeMix fit stopped with an error from
   [`WeMix::mix()`](https://american-institutes-for-research.github.io/WeMix/reference/mix.html).
+- Where base R cannot evaluate the formula on every row, such as
+  `poly(x, 2)` with a missing `x`, the default family and the 0/1
+  recoding read the outcome on the rows where each variable has a value,
+  the rows the ordinal and WeMix engines fit:
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  and [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  took an ordered outcome as gaussian and stopped on
+  [`poly()`](https://rdrr.io/r/stats/poly.html)’s error, or refused it
+  under `engine = "ordinal"`, and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  failed every group’s fit; with `engine = "wemix"`, a 0/1 outcome
+  beside `poly(log(z), 2)` of a negative `z` was fitted as gaussian and
+  `family = "binomial"` was refused as an aggregated response.
 - A variable taken out of the formula with `-`, as `pid` in
   `y ~ x - pid`, drops no row: a row with a missing `pid` was left out
   of the auto-bin cut-points and, with a ready-made `stratum` column,
@@ -201,11 +251,7 @@
   dimension.
 - [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
   no longer stops on a two-level factor with an unused third level, nor
-  on a factor with an explicit `NA` level: that level is a missing value
-  in a stratum dimension, as in
-  [`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md),
-  and in an unordered outcome of a cumulative model, as in the fit, and
-  is listed as a `context` unit or a category of an ordered outcome.
+  on a factor with an explicit `NA` level.
 
 ## MAIHDA 0.3.1
 
