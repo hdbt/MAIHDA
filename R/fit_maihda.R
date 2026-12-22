@@ -107,7 +107,10 @@
 #'   missing value in a model term, \code{context}, \code{id} or \code{time} does
 #'   not count in either automatic choice, and with \code{engine = "brms"} neither
 #'   does a row that brms drops, such as one with a missing \code{x} beside
-#'   \code{is.na(x)}.
+#'   \code{is.na(x)}. With \code{family} left unspecified, an outcome with one value
+#'   on every row the model fits (a number, a logical, a label or one observed factor
+#'   level) is an error on every engine, naming the outcome, the value and the number
+#'   of rows: no model of it can be estimated.
 #'   When a two-level non-0/1 response is recoded (on either the auto-detected or
 #'   an explicit \code{family = "binomial"} path), the mapping follows the usual
 #'   convention -- the first level becomes 0 (reference) and the second becomes 1
@@ -711,9 +714,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # binary check taking precedence (a 2-level ordered factor is a binomial
   # model). Both switches warn so the family choice is never silent. The context, id
   # and time enter the formula only below, so the detection is given their names: the
-  # fit drops a row missing one of them too.
+  # fit drops a row missing one of them too. An outcome with one value on those rows is
+  # refused before a family is chosen: it is no binary outcome, and a Gaussian model of
+  # it has a residual variance of 0.
   if (missing(family)) {
     later_vars <- c(context, id, time)
+    maihda_stop_constant_outcome(formula, data, subset = subset_value,
+                                 weights = detect_weights, offset = offset_value,
+                                 extra_vars = later_vars, engine = engine)
     is_binary <- tryCatch(
       maihda_response_is_binary(formula, data, subset = subset_value,
                                 weights = detect_weights, offset = offset_value,

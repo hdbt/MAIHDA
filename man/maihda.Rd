@@ -102,7 +102,9 @@ ordered-factor outcome).}
 \item{family}{Model family. Default "gaussian". As in \code{\link{fit_maihda}},
 a binary outcome is auto-detected when \code{family} is left at the default,
 and the same resolved family is then used for the group comparison so all
-models agree.}
+models agree. An outcome with one value on every row the model fits is then an
+error, and in the group comparison a group whose outcome has one value is skipped
+with a warning, as in \code{\link{compare_maihda_groups}}.}
 
 \item{decomposition}{How to decompose the intersectional inequality into additive
 and interaction parts. \code{"two-model"} (default) is the classic MAIHDA

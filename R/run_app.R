@@ -348,6 +348,14 @@ maihda_app_fit_models <- function(dat, outcome_var, grouping_vars,
   # fit an LPM intentionally, call fit_maihda(..., family = "gaussian") from R.
   family_requested <- family
   family_autoswitched <- FALSE
+  # Under that default, an outcome with one value is refused, as fit_maihda() refuses
+  # it when no family is given.
+  if (identical(family, "gaussian")) {
+    constant <- maihda_constant_value(complete_dat[[outcome_var]])
+    if (!is.null(constant)) {
+      stop(maihda_constant_outcome_message(outcome_var, constant), call. = FALSE)
+    }
+  }
   if (identical(family, "gaussian") &&
       maihda_is_binary_vector(complete_dat[[outcome_var]])) {
     message("maihda_app: outcome '", outcome_var,

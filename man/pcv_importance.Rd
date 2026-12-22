@@ -64,7 +64,8 @@ variables (see Details).}
 
 \item{family}{Error distribution and link function. Default "gaussian";
 a binary or ordered-factor outcome is auto-detected when \code{family} is
-left unspecified, mirroring \code{\link{stepwise_pcv}}.}
+left unspecified, mirroring \code{\link{stepwise_pcv}}, and an outcome with one
+value on every row the models fit is then an error.}
 
 \item{context}{Optional higher-level context column(s) (e.g.
 \code{"school"}), forwarded to every subset fit so each model carries the

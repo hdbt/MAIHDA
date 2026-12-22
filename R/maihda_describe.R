@@ -149,8 +149,11 @@
 #' @param family \code{NULL} (default) auto-detects the family the same way the
 #'   fitters do -- a binary outcome becomes \code{"binomial"}, an ordered factor
 #'   with 3+ levels becomes the cumulative (ordinal) model, anything else is
-#'   described as \code{"gaussian"}. Otherwise any family specification
-#'   \code{\link{fit_maihda}} accepts (e.g. \code{"poisson"},
+#'   described as \code{"gaussian"}. An outcome with one value on every row the model
+#'   fits, which the fitters refuse, is then described with a
+#'   \code{"constant_outcome"} row in \code{$warnings} when it is a number or a
+#'   logical, and is an error when it is a label or a factor level. Otherwise any
+#'   family specification \code{\link{fit_maihda}} accepts (e.g. \code{"poisson"},
 #'   \code{"negbinomial"}, a family object). Must be omitted for a fitted-model
 #'   input.
 #' @param sampling_weights Optional single character string naming a numeric
@@ -222,7 +225,8 @@
 #'   \item{missingness}{per variable (outcome, each dimension, each context,
 #'     the weight column): \code{n_missing} and \code{pct_missing}}
 #'   \item{warnings}{data-quality flags as a data frame of \code{check} /
-#'     \code{message} rows (zero rows when clean): columns whose explicit \code{NA}
+#'     \code{message} rows (zero rows when clean): an outcome with one value on every
+#'     row the model fits, columns whose explicit \code{NA}
 #'     level counts as a missing value, auto-binned or ID-like or
 #'     linear-numeric dimensions, empty/small strata, rows outside every
 #'     stratum, outcome values the model does not fit, high or concentrated
@@ -385,7 +389,20 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
   # missing context, which enters the formula only below), or resolve an explicit
   # specification with the fitters' own resolver.
   family_detected <- FALSE
+  constant_outcome <- NULL
   if (is.null(family)) {
+    # An outcome with one value on the rows the model fits, which the fitters refuse:
+    # a number or a logical is described with a warning row, while a label or a
+    # factor level has no description under the Gaussian family taken here.
+    constant <- maihda_constant_response(formula, data, weights = detect_weights,
+                                         extra_vars = context)
+    if (!is.null(constant)) {
+      constant_outcome <- maihda_constant_outcome_message(
+        maihda_constant_outcome_label(formula), constant)
+      if (is.character(constant$value) || is.factor(constant$value)) {
+        stop(constant_outcome, call. = FALSE)
+      }
+    }
     if (isTRUE(tryCatch(
       maihda_response_is_binary(formula, data, weights = detect_weights,
                                 extra_vars = context),
@@ -430,7 +447,7 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
     include_empty_strata = include_empty_strata,
     source = "formula", engine = NULL, longitudinal_info = NULL,
     response_recoding = NULL, digits = digits, call = call,
-    analytic_rows = keep, na_levels = na_levels
+    analytic_rows = keep, na_levels = na_levels, constant_outcome = constant_outcome
   )
 }
 
@@ -722,7 +739,8 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
                                   include_empty_strata, source, engine,
                                   longitudinal_info, response_recoding,
                                   digits, call, model_agg = NULL,
-                                  analytic_rows = NULL, na_levels = NULL) {
+                                  analytic_rows = NULL, na_levels = NULL,
+                                  constant_outcome = NULL) {
   if (is.null(sep)) sep <- " \u00d7 "
   n_total <- nrow(data)
 
@@ -1137,7 +1155,7 @@ maihda_describe_build <- function(formula, data, analytic_data, fam_obj,
     n_total = n_total, n_expected = n_expected, n_empty = n_empty,
     flag_stratum_n = flag_stratum_n, context_df = context_df,
     n_rows_missing_dimensions = sum(!valid), binned_dims = binned_dims,
-    na_levels = na_levels)
+    na_levels = na_levels, constant_outcome = constant_outcome)
 
   # Slim per-row frame (complete-outcome rows) so plot() needs no re-derivation.
   observations <- data.frame(stratum = grp[complete],
@@ -1259,11 +1277,17 @@ maihda_describe_warnings <- function(data, strata, strata_vars, have_dims,
                                      n_total, n_expected,
                                      n_empty, flag_stratum_n, context_df,
                                      n_rows_missing_dimensions,
-                                     binned_dims = NULL, na_levels = NULL) {
+                                     binned_dims = NULL, na_levels = NULL,
+                                     constant_outcome = NULL) {
   rows <- list()
   add <- function(check, message) {
     rows[[length(rows) + 1]] <<- data.frame(check = check, message = message,
                                             stringsAsFactors = FALSE)
+  }
+
+  # An outcome with one value on every row the model fits (the fitters' refusal).
+  if (!is.null(constant_outcome)) {
+    add("constant_outcome", constant_outcome)
   }
 
   # The columns whose explicit NA level counts as a missing value, with its rows.

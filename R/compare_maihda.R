@@ -551,7 +551,11 @@ plot.maihda_comparison <- function(x, ...) {
 #' on every analytic row, such as a 0/1 outcome without a 1, is skipped with a warning,
 #' since no model of it can be estimated, and so, under \code{brms::bernoulli()}, is a
 #' group with any outcome of one value; under lme4, \code{glmer()} refuses such a group
-#' by default, and it is reported as a failed fit. A
+#' by default, and it is reported as a failed fit. With \code{family} left unspecified,
+#' an outcome with one value on the analytic rows of all groups together is an error, and
+#' a group whose outcome has one value on its own analytic rows is skipped with a
+#' warning on every engine, unless the outcome is binary: the family is then binomial
+#' and the rules above hold. A
 #' singular fit yields a VPC of 0 rather than an error (unlike
 #' \code{\link{calculate_pcv}}). A hard fit failure in one group records \code{NA}
 #' and a status note without aborting the whole comparison; one warning names the
@@ -676,7 +680,15 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # subset, silently recycles onto the wrong rows). Resolved here, BEFORE the
   # engine handshake, so the ordinal pre-check detects the cumulative outcome on
   # the same analytic sample the per-group family resolution uses.
-  dot_vals <- lapply(rlang::enquos(...), function(q) rlang::eval_tidy(q, data = data))
+  dot_quos <- rlang::enquos(...)
+  # The family is automatic when none is given, or when maihda(group = ) passes the
+  # family its own automatic choice resolved, or the app passes its default family,
+  # saying so with the internal flag .auto_family. The flag is taken out before the
+  # engine arguments are evaluated, so no fit sees it.
+  auto_family <- missing(family) || isTRUE(tryCatch(
+    rlang::eval_tidy(dot_quos[[".auto_family"]]), error = function(e) FALSE))
+  dot_quos[[".auto_family"]] <- NULL
+  dot_vals <- lapply(dot_quos, function(q) rlang::eval_tidy(q, data = data))
   # A partial spelling (subse = keep) reaches the engine as subset: rename it before
   # the reads below (see maihda_resolve_engine_dots()).
   dot_vals <- maihda_resolve_engine_dots(dot_vals, engine, family)
@@ -887,7 +899,13 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # ---- resolve family once for every group (mirrors fit_maihda) ----
   # Detect on the analytic rows of all groups together (transformations, subset and
   # weight-NA applied, rows without a context or a group left out), not the raw outcome
-  # column.
+  # column. Under the automatic family, an outcome with one value on those rows is
+  # refused before a family is chosen, as in fit_maihda().
+  if (auto_family) {
+    maihda_stop_constant_outcome(formula, data, subset = grouped_rows,
+                                 weights = detect_weights, offset = offset_value,
+                                 extra_vars = context, engine = engine)
+  }
   if (missing(family)) {
     is_binary <- tryCatch(
       maihda_response_is_binary(formula, data, subset = grouped_rows,
@@ -934,6 +952,10 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   }
   # The model a group whose outcome has one value is skipped for, or NULL.
   constant_binary_model <- maihda_constant_binary_model(engine, fam_obj)
+  # Under the automatic family, a group whose outcome has one value is skipped
+  # whatever the engine, unless the family taken is binomial: then brms and WeMix skip
+  # such a group under constant_binary_model, and glmer refuses it itself.
+  skip_constant_group <- auto_family && !identical(fam_obj$family, "binomial")
 
   # ---- build shared strata (or defer to per-group) and the fitting formula ----
   # Shared numeric strata must be auto-binned on the pooled ANALYTIC sample -- the
@@ -1172,6 +1194,21 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
                                "rows, so a %s model of it cannot be estimated; skipped."),
                         g, maihda_constant_outcome_label(fit_formula), value_text,
                         constant$n, constant_binary_model), call. = FALSE)
+        rows[[gi]] <- row
+        next
+      }
+    }
+    if (skip_constant_group) {
+      constant <- maihda_constant_response(fit_formula, sub, subset = analytic_rows,
+                                           engine = engine)
+      if (!is.null(constant)) {
+        value_text <- maihda_constant_value_text(constant$value)
+        row$status <- sprintf("skipped: outcome is %s on all %d rows (no model)",
+                              value_text, constant$n)
+        warning(sprintf(paste0("Group '%s': the outcome '%s' is %s on all %d analytic ",
+                               "rows, so no model of it can be estimated; skipped."),
+                        g, maihda_constant_outcome_label(fit_formula), value_text,
+                        constant$n), call. = FALSE)
         rows[[gi]] <- row
         next
       }

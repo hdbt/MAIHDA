@@ -242,7 +242,11 @@ outcome, if it is not \code{cbind()}, \code{trials()} or a proportion, has one v
 on every analytic row, such as a 0/1 outcome without a 1, is skipped with a warning,
 since no model of it can be estimated, and so, under \code{brms::bernoulli()}, is a
 group with any outcome of one value; under lme4, \code{glmer()} refuses such a group
-by default, and it is reported as a failed fit. A
+by default, and it is reported as a failed fit. With \code{family} left unspecified,
+an outcome with one value on the analytic rows of all groups together is an error, and
+a group whose outcome has one value on its own analytic rows is skipped with a
+warning on every engine, unless the outcome is binary: the family is then binomial
+and the rules above hold. A
 singular fit yields a VPC of 0 rather than an error (unlike
 \code{\link{calculate_pcv}}). A hard fit failure in one group records \code{NA}
 and a status note without aborting the whole comparison; one warning names the

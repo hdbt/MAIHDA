@@ -296,9 +296,11 @@ test_that("two values, trials(), cbind(), proportions and other families reach b
     expect_identical(reach(fit_maihda(y01 ~ z + (1 | g:r), dC, engine = "brms", family = fam)),
                      list(family = fam, values = "0"), label = fam)
   }
-  # Left at the default, one value is not taken for a binary outcome.
-  expect_identical(reach(fit_maihda(y01 ~ z + (1 | g:r), dC, engine = "brms")),
-                   list(family = "gaussian", values = "0"))
+  # Left at the default, one value is no binary outcome, and no model of it is fitted (see
+  # test-audit-2026-12-22-auto-family-constant.R).
+  r <- bcb22_run(fit_maihda(y01 ~ z + (1 | g:r), dC, engine = "brms"))
+  expect_identical(bcb22_error(r), paste0("The outcome 'y01' is 0 on all 80 rows the model ",
+                                          "fits, so no model of it can be estimated."))
 })
 
 test_that("WeMix refuses a binomial outcome with one value before its fit", {
@@ -416,8 +418,8 @@ test_that("compare_maihda_groups() skips a brms group whose outcome has one valu
   expect_identical(seen, rep(list(list(family = "bernoulli", n = 80L,
                                        values = c("no", "yes"))), 2L))
   # ... and a group whose one value is not a whole number: -0.5, beside -0.5/0.5 in the
-  # other groups. With the family left to the package, -0.5/0.5 is no binary outcome, and
-  # no group is skipped.
+  # other groups. With the family left to the package, -0.5/0.5 is no binary outcome: the
+  # family is gaussian, and the group is skipped as having no model.
   dpm <- replace(d, "ypm", list(d$y01 - 0.5))
   seen <- list()
   r <- bcb22_run(compare_maihda_groups(ypm ~ z + (1 | g:r), dpm, group = "grp",
@@ -431,8 +433,9 @@ test_that("compare_maihda_groups() skips a brms group whose outcome has one valu
   seen <- list()
   r <- bcb22_run(compare_maihda_groups(ypm ~ z + (1 | g:r), dpm, group = "grp",
                                        engine = "brms"))
-  expect_identical(status(r), c(A = failed, B = failed, C = failed))
-  expect_identical(vapply(seen, `[[`, "", "family"), rep("gaussian", 3L))
+  expect_identical(status(r), c(A = failed, B = failed,
+                                C = "skipped: outcome is -0.5 on all 80 rows (no model)"))
+  expect_identical(vapply(seen, `[[`, "", "family"), rep("gaussian", 2L))
   # Only the group's analytic rows count: its one 1 is on a row with a missing z.
   dz <- d
   first_c <- which(dz$grp == "C")[1]

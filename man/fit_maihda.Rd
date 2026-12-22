@@ -127,7 +127,10 @@ responses to 0/1 for \code{glmer()}, and issue a warning. A row with a
 missing value in a model term, \code{context}, \code{id} or \code{time} does
 not count in either automatic choice, and with \code{engine = "brms"} neither
 does a row that brms drops, such as one with a missing \code{x} beside
-\code{is.na(x)}.
+\code{is.na(x)}. With \code{family} left unspecified, an outcome with one value
+on every row the model fits (a number, a logical, a label or one observed factor
+level) is an error on every engine, naming the outcome, the value and the number
+of rows: no model of it can be estimated.
 When a two-level non-0/1 response is recoded (on either the auto-detected or
 an explicit \code{family = "binomial"} path), the mapping follows the usual
 convention -- the first level becomes 0 (reference) and the second becomes 1

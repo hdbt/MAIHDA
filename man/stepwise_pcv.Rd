@@ -31,7 +31,10 @@ add sequentially to the model.}
 is "lme4"; switches to "wemix" automatically when \code{sampling_weights} is
 supplied, and to "ordinal" for an ordinal family or ordered-factor outcome.}
 
-\item{family}{Error distribution and link function. Default is "gaussian".}
+\item{family}{Error distribution and link function. Default is "gaussian". Left
+unspecified, it is chosen from the outcome as in \code{\link{fit_maihda}}, and an
+outcome with one value on every row the models fit is an error: no model of it
+can be estimated.}
 
 \item{context}{Optional character vector naming one or more higher-level
 \emph{context} columns in \code{data} (e.g. \code{"school"}, \code{"region"}),
