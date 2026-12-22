@@ -200,8 +200,9 @@ cut-points, which only a row the model drops can have, or with every dimension
 observed but no stratum, as when \code{make_strata()} drops a combination with
 fewer rows than \code{min_n} -- from rows with a missing outcome, and reports
 the resulting complete-case \code{n_analytic} -- computed with the same row mask
-the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that a row
-with a missing value under a term that gives it a value, such as \code{is.na(x)}, is
+the engines apply, so it equals \code{nrow(fit_maihda(...)$data)}, except that
+without \code{sampling_weights} a row with a missing value under a term that
+gives it a value, such as \code{is.na(x)}, is
 counted although \code{engine = "brms"} drops it; describing that fit leaves it out.
 
 \strong{Weights.} With \code{sampling_weights}, weighted counts and weighted

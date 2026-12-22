@@ -249,22 +249,15 @@ maihda_fit_wemix <- function(formula, data, family, sampling_weights, dot_vals) 
   dot_vals <- maihda_validate_wemix_max_iteration(dot_vals)
 
   w <- as.numeric(data[[sampling_weights]])
-  # Keep exactly the rows WeMix::mix() will fit: the evaluated analytic frame (fixed-
-  # effect transformations applied, rows missing AFTER them dropped) intersected with
-  # finite, positive sampling weights. Passing the weight mask makes the analytic-frame
-  # helper drop non-positive/NA-weight rows too (maihda_sampling_weight_mask maps them
-  # to NA). A raw complete.cases() over the formula's columns misses NAs introduced by
-  # a transformed term (e.g. log(x) of x <= 0), which left the weight vector longer than
-  # the model matrix and triggered a weight/X row-count mismatch in mix(). Fall back to
-  # the raw check only when the analytic frame cannot be built.
-  keep <- maihda_analytic_keep_mask(formula, data,
-                                    weights = maihda_sampling_weight_mask(w))
-  if (is.null(keep)) {
-    model_vars <- intersect(unique(c(all.vars(formula), sampling_weights)),
-                            names(data))
-    keep <- stats::complete.cases(data[, model_vars, drop = FALSE]) &
-      is.finite(w) & w > 0
-  }
+  # Keep exactly the rows WeMix::mix() will fit (maihda_strata_bin_rows()): mix() leaves
+  # out every row with a missing value in a column the formula names, even under
+  # is.na(x), and builds its frame on the rest, where a transformed term such as log(x)
+  # of x <= 0 can still be missing; rows with a non-finite or non-positive sampling
+  # weight go too (maihda_sampling_weight_mask() maps them to NA). A row that mix()'s
+  # own frame drops would leave its weight vector longer than its model matrix, which
+  # mix() refuses.
+  keep <- maihda_strata_bin_rows(formula, data, weights = maihda_sampling_weight_mask(w),
+                                 engine = "wemix")
   if (!any(keep)) {
     stop("No usable rows remain for the wemix fit after dropping rows with ",
          "missing model variables or non-positive sampling weights.", call. = FALSE)

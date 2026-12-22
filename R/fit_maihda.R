@@ -565,6 +565,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     stop("'engine' should be one of: lme4, brms, wemix, ordinal", call. = FALSE)
   }
 
+  # A variable taken out with `-`, as pid of y ~ x - pid, is in no term of the model, so
+  # its missing values drop no row: the formula goes on without it, as stats::update()
+  # writes it on the strata shorthand route. brms keeps those rows by itself and gets
+  # the formula as written.
+  if (!identical(engine, "brms")) {
+    formula <- maihda_drop_removed_terms(formula)
+  }
+
   context <- maihda_validate_context(context, data)
 
   if (identical(engine, "wemix")) {
@@ -665,6 +673,11 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     maihda_sampling_weight_mask(data[[sampling_weights]])
   } else {
     weights_value
+  }
+  # WeMix::mix() also leaves out every row with a missing value in a column the formula
+  # names (maihda_wemix_named_rows()).
+  if (identical(engine, "wemix")) {
+    detect_weights[!maihda_wemix_named_rows(formula, data)] <- NA
   }
 
   # Automatically switch to binomial for binary outcomes if family is default.
