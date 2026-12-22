@@ -3811,6 +3811,84 @@ maihda_response_is_binary <- function(formula, data, subset = NULL,
   maihda_is_binary_vector(resp)
 }
 
+# The model whose outcome may not take one value only: "binomial" for a binomial or
+# quasibinomial family under engine = "brms" or "wemix", "Bernoulli" for
+# brms::bernoulli() under engine = "brms", NULL otherwise. glmer() refuses a constant
+# response itself (glmerControl(check.response.not.const = )).
+maihda_constant_binary_model <- function(engine, family) {
+  fam <- family$family
+  if (engine %in% c("brms", "wemix") && fam %in% c("binomial", "quasibinomial")) {
+    return("binomial")
+  }
+  if (identical(engine, "brms") && identical(fam, "bernoulli")) {
+    return("Bernoulli")
+  }
+  NULL
+}
+
+# The one value and the number of rows of an outcome that has a single value on the
+# analytic sample (no event, or nothing but events), or NULL. As in
+# maihda_is_binary_vector(), a matrix (cbind()) and a numeric value that is not a whole
+# number (a proportion) are no such outcome, and `y | trials(n)` gives no response.
+# Arguments as in maihda_response_is_binary().
+maihda_constant_binary_response <- function(formula, data, subset = NULL,
+                                            weights = NULL, offset = NULL,
+                                            extra_vars = NULL, engine = NULL) {
+  resp <- maihda_analytic_response(formula, data, subset = subset,
+                                   weights = weights, offset = offset,
+                                   extra_vars = extra_vars, engine = engine)
+  if (is.null(resp) || !is.null(dim(resp))) {
+    return(NULL)
+  }
+  value <- unique(resp)
+  if (length(value) != 1L) {
+    return(NULL)
+  }
+  if (is.numeric(value) && !(is.finite(value) && abs(value - round(value)) < 1e-8)) {
+    return(NULL)
+  }
+  list(value = value, n = length(resp))
+}
+
+# The value of maihda_constant_binary_response() as a message shows it: a label in
+# quotes, a number or a logical as it prints.
+maihda_constant_value_text <- function(value) {
+  if (is.character(value) || is.factor(value)) {
+    paste0("'", as.character(value), "'")
+  } else {
+    as.character(value)
+  }
+}
+
+# The outcome of `formula` as a message names it: the response left of any brms `|`.
+maihda_constant_outcome_label <- function(formula) {
+  paste(deparse(maihda_describe_response_expr(formula), width.cutoff = 500L),
+        collapse = " ")
+}
+
+# Stop, naming the outcome, its value and the number of rows, when the outcome of a
+# binomial or Bernoulli model (maihda_constant_binary_model()) has one value on every
+# row the model fits: the data do not identify such a model, and brms or WeMix would
+# stop on another cause or, under brms::bernoulli(), sample a posterior that rests on
+# its priors.
+maihda_stop_constant_binary <- function(formula, data, engine, family, subset = NULL,
+                                        weights = NULL, offset = NULL) {
+  model <- maihda_constant_binary_model(engine, family)
+  if (is.null(model)) {
+    return(invisible(NULL))
+  }
+  constant <- maihda_constant_binary_response(formula, data, subset = subset,
+                                              weights = weights, offset = offset,
+                                              engine = engine)
+  if (is.null(constant)) {
+    return(invisible(NULL))
+  }
+  stop(sprintf(
+    "The outcome '%s' is %s on all %d rows the model fits, so a %s model of it cannot be estimated.",
+    maihda_constant_outcome_label(formula), maihda_constant_value_text(constant$value),
+    constant$n, model), call. = FALSE)
+}
+
 # TRUE when the analytic response is an ORDERED factor with 3+ observed levels
 # -- the signature of a cumulative (ordinal) outcome. Used by fit_maihda()'s
 # default-family auto-detection, after the binary check (a 2-level ordered

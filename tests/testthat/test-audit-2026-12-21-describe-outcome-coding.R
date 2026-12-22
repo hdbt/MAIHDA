@@ -314,31 +314,43 @@ test_that("brms codes the outcome as its description does", {
   expect_identical(desc$outcome_levels$level, c("l1", "l3", "l4"))
   expect_equal(desc$outcome_overall$outcome_mean_score, mean(d$score[-5]))
   expect_match(do21_note(desc), "the model fits (l2)", fixed = TRUE)
-  # Two values that are not whole numbers are 0/1 to brms too, and a single value is 1.
+  # Two values that are not whole numbers are 0/1 to brms too.
   d0 <- do21_data()
   bern <- brms::bernoulli()
   both <- function(fit, d) {
     list(maihda_describe(fit), maihda_describe(do21_formula, data = d, family = bern))
   }
   for (case in list(list(y = d0$event - 0.5, labels = c("-0.5", "0.5")),
-                    list(y = d0$event + 0.5, labels = c("0.5", "1.5")),
-                    list(y = rep(2, nrow(d0)), labels = c("0", "2")))) {
+                    list(y = d0$event + 0.5, labels = c("0.5", "1.5")))) {
     d <- replace(d0, "y", list(case$y))
     fit <- unfitted(d, family = bern)
     event <- brms_codes(fit)
-    expect_equal(event, if (case$labels[1] == "0") rep(1, nrow(d)) else d$event)
+    expect_equal(event, d$event)
     for (desc in both(fit, d)) do21_expect_events(desc, d, event, case$labels)
   }
+  # A single value other than 0 is 1 to brms. fit_maihda() refuses an outcome with one
+  # value, so brms's coding is read from the data brms makes of it.
+  data_codes <- function(d) {
+    do21_keep_seed(1, as.vector(suppressWarnings(
+      brms::make_standata(do21_formula, data = d, family = bern))$Y))
+  }
+  d <- replace(d0, "y", list(rep(2, nrow(d0))))
+  event <- data_codes(d)
+  expect_equal(event, rep(1, nrow(d)))
+  do21_expect_events(maihda_describe(do21_formula, data = d, family = bern), d, event,
+                     c("0", "2"))
+  expect_error(unfitted(d, family = bern), "is 2 on all 200 rows the model fits",
+               fixed = TRUE)
   # A value beside the single fitted one is not one of the model's levels.
   d <- replace(d0, "y", list(replace(rep(1, nrow(d0)), 5, 2)))
   d$x[5] <- NA
-  fit <- unfitted(d, family = bern)
-  expect_equal(brms_codes(fit), rep(1, nrow(d) - 1))
-  for (desc in both(fit, d)) {
-    do21_expect_events(desc, d, replace(rep(1, nrow(d)), 5, NA), c("0", "1"),
-                       keep = !is.na(d$x))
-    expect_match(do21_note(desc), "the model fits (2)", fixed = TRUE)
-  }
+  expect_equal(data_codes(d), rep(1, nrow(d) - 1))
+  desc <- maihda_describe(do21_formula, data = d, family = bern)
+  do21_expect_events(desc, d, replace(rep(1, nrow(d)), 5, NA), c("0", "1"),
+                     keep = !is.na(d$x))
+  expect_match(do21_note(desc), "the model fits (2)", fixed = TRUE)
+  expect_error(unfitted(d, family = bern), "is 1 on all 199 rows the model fits",
+               fixed = TRUE)
   # More than two values: brms refuses them, and so does the description.
   d <- replace(d0, "y", list(d0$event + (d0$score == 3)))
   expect_error(brms::standata(unfitted(d, family = bern)$model), "two different values")

@@ -236,7 +236,13 @@ analytic sample has fewer than two populated strata is also skipped
 before fitting -- that is, when \code{shared_strata = TRUE} or \code{data}
 already carries a \code{stratum} column. Under \code{shared_strata = FALSE}
 strata are rebuilt inside each group, so a degenerate single-stratum group is
-instead reported with a "fit failed" status rather than a pre-fit skip. A
+instead reported with a "fit failed" status rather than a pre-fit skip. With
+\code{engine = "brms"} or \code{"wemix"} and a binomial family (or
+\code{brms::bernoulli()}), a group whose outcome, if it is not \code{cbind()},
+\code{trials()} or a proportion, has one value on every analytic row, such as a 0/1
+outcome without a 1, is skipped with a warning, since no model of it can be
+estimated; under lme4, \code{glmer()} refuses such a group by default,
+and it is reported as a failed fit. A
 singular fit yields a VPC of 0 rather than an error (unlike
 \code{\link{calculate_pcv}}). A hard fit failure in one group records \code{NA}
 and a status note without aborting the whole comparison; one warning names the

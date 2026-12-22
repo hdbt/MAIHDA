@@ -136,6 +136,12 @@ character outcome and the declared order for a factor. The chosen mapping is
 reported via a \code{message()} and stored on the result as
 \code{$response_recoding}; set the factor levels (or supply a 0/1 outcome) to
 control which level is the event.
+With \code{engine = "brms"} or \code{"wemix"}, a binomial outcome that is not
+\code{cbind()}, \code{trials()} or a proportion and has one value on every row the
+model fits, as a 0/1 outcome without a 1 has, is an error that names the outcome,
+the value and the number of rows: no model of it can be estimated. The same holds
+under \code{brms::bernoulli()}. \code{engine = "lme4"} leaves such an outcome to
+\code{glmer()}, which stops on it by default.
 Although any valid family object is accepted for fitting, the MAIHDA variance
 summaries (\code{\link{summary.maihda_model}}, VPC/ICC, PCV) are only defined
 for \code{gaussian("identity")}, the binomial/Bernoulli families with a logit,

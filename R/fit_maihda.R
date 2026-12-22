@@ -116,6 +116,12 @@
 #'   reported via a \code{message()} and stored on the result as
 #'   \code{$response_recoding}; set the factor levels (or supply a 0/1 outcome) to
 #'   control which level is the event.
+#'   With \code{engine = "brms"} or \code{"wemix"}, a binomial outcome that is not
+#'   \code{cbind()}, \code{trials()} or a proportion and has one value on every row the
+#'   model fits, as a 0/1 outcome without a 1 has, is an error that names the outcome,
+#'   the value and the number of rows: no model of it can be estimated. The same holds
+#'   under \code{brms::bernoulli()}. \code{engine = "lme4"} leaves such an outcome to
+#'   \code{glmer()}, which stops on it by default.
 #'   Although any valid family object is accepted for fitting, the MAIHDA variance
 #'   summaries (\code{\link{summary.maihda_model}}, VPC/ICC, PCV) are only defined
 #'   for \code{gaussian("identity")}, the binomial/Bernoulli families with a logit,
@@ -1109,6 +1115,10 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     maihda_wemix_check_family(family)
     maihda_wemix_check_formula(formula)
     if (is_binomial_family && !response_is_binary) {
+      # A 0/1 outcome with one value only on the rows mix() fits is no aggregated
+      # response: say what it is.
+      maihda_stop_constant_binary(formula, data, engine, family, subset = subset_value,
+                                  weights = detect_weights, offset = offset_value)
       stop("engine = \"wemix\" supports a binary (Bernoulli) 0/1 outcome only; ",
            "aggregated binomial responses (cbind(success, failure) or trials) ",
            "are not supported. Use engine = \"lme4\" or \"brms\".", call. = FALSE)
@@ -1207,6 +1217,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     # Check if brms is installed
     if (!requireNamespace("brms", quietly = TRUE)) {
       stop("Package 'brms' is required but not installed. Please install it with: install.packages('brms')")
+    }
+
+    # A binomial or brms::bernoulli() outcome with one value only on the rows brms fits
+    # (no event, or nothing but events) has no model to estimate: stop before brms, which
+    # would ask for trials() under binomial().
+    if (!response_is_binary) {
+      maihda_stop_constant_binary(formula, data, engine, family, subset = subset_value,
+                                  weights = detect_weights, offset = offset_value)
     }
 
     if (is_ordinal) {
