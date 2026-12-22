@@ -163,8 +163,9 @@ test_that("a brms fit reads the outcome on the rows it fits beside is.na(x)", {
   expect_true(maihda_response_is_ordinal(f, d, engine = "lme4"))
   expect_true(maihda_response_is_ordinal(f, d))
   # Where base R builds the frame, brms adds only the rows it drops beyond it. A term taken
-  # out with a minus drops rows from that frame which brms keeps, and they stay out.
-  expect_true(maihda_response_is_binary(y3 ~ z - x + (1 | g:r), d, engine = "brms"))
+  # out with a minus leaves out of that frame rows brms keeps, the 2s among them, and the
+  # outcome is then read on the rows brms keeps.
+  expect_false(maihda_response_is_binary(y3 ~ z - x + (1 | g:r), d, engine = "brms"))
 })
 
 test_that("the 0/1 recoding of a brms fit finds the outcome column and its rows", {

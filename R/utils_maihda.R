@@ -3653,10 +3653,12 @@ maihda_strata_bin_rows <- function(formula, data, subset = NULL, weights = NULL,
 #
 # For engine = "brms" the frame also leaves out the rows brms drops
 # (maihda_strata_bin_rows()), such as one with a missing x beside is.na(x): they join it
-# as one more term, so the frame can only lose rows, and where brms drops no further row
-# the response is base R's. Where base R cannot build the frame, as beside s(x) or
-# (1 |id| g) or for `y | weights(w)`, the outcome left of `|` is evaluated by itself on
-# the rows brms keeps. Without an `engine` (maihda_describe() on a formula) the same
+# as one more term, so the frame can only lose rows, and where it loses none that brms
+# keeps, the response is base R's. Where base R cannot build the frame, as beside s(x)
+# or (1 |id| g) or for `y | weights(w)`, or where its frame loses rows brms keeps, as
+# the rows with a missing x of y ~ z - x (x is in no term), the outcome left of `|` is
+# evaluated by itself on the rows brms keeps, as brms evaluates it.
+# Without an `engine` (maihda_describe() on a formula) the same
 # holds, with the rows maihda_strata_bin_rows() gives for no engine. The successes of
 # `y | trials(n)` are no outcome of their own and give NULL, as does a frame that cannot
 # be built for any other engine.
@@ -3686,6 +3688,11 @@ maihda_analytic_response <- function(formula, data, subset = NULL,
                                     extra_vars = extra_vars)
   if (is.null(fr) && !is.null(keep) &&
       !"trials" %in% maihda_brms_addition_terms(formula)) {
+    formula[[2]] <- maihda_describe_response_expr(formula)
+    formula[[3]] <- 1
+    fr <- maihda_analytic_model_frame(formula, data, subset = keep)
+  }
+  if (!is.null(fr) && !is.null(keep) && nrow(fr) < sum(keep)) {
     formula[[2]] <- maihda_describe_response_expr(formula)
     formula[[3]] <- 1
     fr <- maihda_analytic_model_frame(formula, data, subset = keep)
