@@ -18,9 +18,13 @@
   estimates differences, differences-in-differences and other linear
   combinations of the predicted stratum means
   [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
-  ranks, with Wald intervals from the joint uncertainty of the
-  predictions, on Gaussian lme4 fits
-  ([\#77](https://github.com/hdbt/MAIHDA/issues/77)).
+  ranks, with intervals from the joint uncertainty of the predictions,
+  on Gaussian lme4 fits
+  ([\#77](https://github.com/hdbt/MAIHDA/issues/77)). The intervals of
+  two or more contrasts hold together at `conf_level`;
+  `interval = "pointwise"` gives each its own, and `bootstrap = TRUE`
+  allows for the uncertainty of the variance estimates
+  ([\#82](https://github.com/hdbt/MAIHDA/issues/82)).
 - `maihda_describe()$dimensions` gains `n_analytic`,
   `n_missing_outcome`, `pct_missing_outcome` and the family-aware
   outcome summaries of each dimension level, pooled from the rows of the

@@ -4,12 +4,16 @@ the predicted stratum means that maihda_table() ranks, with standard
 errors and intervals from the joint uncertainty of all the predictions. The
 covariance the strata share through the fixed effects is counted, so each
 combination gets its own interval rather than one assembled from the strata's
-separate intervals."><meta property="og:description" content="Estimates differences, differences-in-differences and other linear combinations of
+separate intervals. The intervals of two or more contrasts are simultaneous by
+default: they are widened so that all of them hold at once with probability
+conf_level."><meta property="og:description" content="Estimates differences, differences-in-differences and other linear combinations of
 the predicted stratum means that maihda_table() ranks, with standard
 errors and intervals from the joint uncertainty of all the predictions. The
 covariance the strata share through the fixed effects is counted, so each
 combination gets its own interval rather than one assembled from the strata's
-separate intervals."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
+separate intervals. The intervals of two or more contrasts are simultaneous by
+default: they are widened so that all of them hold at once with probability
+conf_level."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -67,7 +71,9 @@ the predicted stratum means that <code><a href="maihda_table.html">maihda_table(
 errors and intervals from the joint uncertainty of all the predictions. The
 covariance the strata share through the fixed effects is counted, so each
 combination gets its own interval rather than one assembled from the strata's
-separate intervals.</p>
+separate intervals. The intervals of two or more contrasts are simultaneous by
+default: they are widened so that all of them hold at once with probability
+<code>conf_level</code>.</p>
     </div>
 
     <div class="section level2">
@@ -76,7 +82,10 @@ separate intervals.</p>
 <span>  <span class="va">fit</span>,</span>
 <span>  <span class="va">contrasts</span>,</span>
 <span>  which <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"adjusted"</span>, <span class="st">"null"</span><span class="op">)</span>,</span>
-<span>  conf_level <span class="op">=</span> <span class="fl">0.95</span></span>
+<span>  conf_level <span class="op">=</span> <span class="fl">0.95</span>,</span>
+<span>  interval <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"simultaneous"</span>, <span class="st">"pointwise"</span><span class="op">)</span>,</span>
+<span>  bootstrap <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  n_boot <span class="op">=</span> <span class="fl">1000</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -106,6 +115,22 @@ crossed-dimensions analysis or a single model.</p></dd>
 <dt id="arg-conf-level">conf_level<a class="anchor" aria-label="anchor" href="#arg-conf-level"></a></dt>
 <dd><p>Confidence level of the intervals. Default 0.95.</p></dd>
 
+
+<dt id="arg-interval">interval<a class="anchor" aria-label="anchor" href="#arg-interval"></a></dt>
+<dd><p><code>"simultaneous"</code> (default): the intervals of all the contrasts
+hold together at <code>conf_level</code>. <code>"pointwise"</code>: each interval holds for its
+own contrast. A single contrast has the same interval either way.</p></dd>
+
+
+<dt id="arg-bootstrap">bootstrap<a class="anchor" aria-label="anchor" href="#arg-bootstrap"></a></dt>
+<dd><p>If <code>TRUE</code>, take the multiplier of the intervals from a parametric
+bootstrap that refits the model <code>n_boot</code> times, which allows for the
+uncertainty of the variance estimates (see Details). Default <code>FALSE</code>.</p></dd>
+
+
+<dt id="arg-n-boot">n_boot<a class="anchor" aria-label="anchor" href="#arg-n-boot"></a></dt>
+<dd><p>Number of bootstrap draws if <code>bootstrap = TRUE</code>. Default 1000.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -131,20 +156,28 @@ crossed-dimensions analysis or a single model.</p></dd>
     <code><a href="fit_maihda.html">fit_maihda()</a></code> model)</p></dd>
 
   <dt>method</dt>
-<dd><p><code>"joint Wald"</code>: a Wald interval from the joint covariance of
-    the fixed and random effects, with the variance parameters taken as known</p></dd>
+<dd><p><code>"joint Wald"</code>: an interval from the joint covariance of the
+    fixed and random effects, with the variance parameters taken as known; or
+    <code>"parametric bootstrap"</code></p></dd>
 
   <dt>interval</dt>
-<dd><p><code>"pointwise"</code>: each interval holds for its own contrast</p></dd>
+<dd><p><code>"simultaneous"</code>: the intervals of all the rows hold together;
+    or <code>"pointwise"</code>: each interval holds for its own contrast</p></dd>
 
   <dt>boundary</dt>
 <dd><p><code>TRUE</code> when a random-effect variance the predictions use is
     estimated at zero</p></dd>
 
 </dl><p>The attribute <code>weights</code> holds the contrasts-by-strata weight matrix (columns
-  named by stratum ID), <code>vcov</code> the contrasts' covariance matrix and
-  <code>boundary_terms</code> the random-effect terms the predictions use whose variance
-  is estimated at zero.</p>
+  named by stratum ID), <code>vcov</code> the contrasts' covariance matrix,
+  <code>multiplier</code> the number of standard errors on either side of each estimate,
+  <code>reliability</code> the average reliability of the strata in the contrasts (see
+  Details) and <code>boundary_terms</code> the random-effect terms the predictions use whose
+  variance is estimated at zero. With <code>bootstrap = TRUE</code>, <code>n_boot</code> holds the
+  number of draws, <code>n_boot_ok</code> those whose refit succeeded, <code>n_boot_singular</code>
+  those among them with a random-effect variance of the predictions estimated at zero,
+  <code>n_boot_nonconverged</code> those whose optimiser did not converge (they are kept) and
+  <code>interval_reliable</code> whether at most half did not.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -154,19 +187,53 @@ stratum's rows of the fixed part of the model plus the stratum's random effect (
 the dimension random effects on a crossed-dimensions fit), weighted by the prior
 weights when the fit has them. Context random effects are left out. For a contrast
 with weights \(k\) and predicted means \(m\) the estimate is
-\(k^\top m\), so a single stratum with weight 1 returns its table value and
-interval.</p>
+\(k^\top m\), so a single stratum with weight 1 returns its table value, and
+its pointwise interval is the table's. All the strata come from one fit: to compare the
+same strata between groups, such as two countries, make the group one of the stratum
+dimensions.</p>
 <p><strong>Uncertainty.</strong> The standard error is
 \(\sqrt{k^\top D C D^\top k}\), where \(D\) maps the fixed
 and random effects to the predicted means and \(C\) is their joint covariance from
 Henderson's mixed-model equations, so the interval covers the realised stratum
 effects as well as the fixed effects. The variance parameters are taken as known (a
-plug-in): the intervals make no allowance for the uncertainty of the variance
-estimates (Kackar and Harville 1984), and with few strata, or a stratum variance
-estimated near zero, they run short of their nominal level. They are pointwise
-Wald intervals, one per contrast, with no adjustment for multiplicity; the
-contrasts' joint covariance matrix is returned in <code>attr(, "vcov")</code> for
-simultaneous inference.</p>
+plug-in): the standard error makes no allowance for the uncertainty of the variance
+estimates (Kackar and Harville 1984). Every interval is the estimate plus or minus a
+multiplier times the standard error, and <code>interval</code> and <code>bootstrap</code> choose
+the multiplier.</p>
+<p><strong>Simultaneous or pointwise.</strong> With separate 95% intervals the chance that at
+least one of them misses its true contrast grows with their number. Simultaneous
+intervals (the default) share one larger multiplier, set so that all of them hold at
+once with probability <code>conf_level</code>; the dependence between contrasts, such as a
+reference stratum they share, is counted (Hothorn, Bretz and Westfall 2008). All the
+contrasts of one call are adjusted together, and those of another call are a separate
+set: put the comparisons a conclusion rests on in one call. <code>interval =
+"pointwise"</code> gives each contrast the interval it would have alone. One contrast has the
+same interval either way.</p>
+<p><strong>Without the bootstrap</strong> the multiplier comes from the contrasts' joint normal
+distribution with the variance estimates taken as known, by numerical integration
+accurate to about 0.01 at the 95% level. The intervals fall short of their nominal level
+when the stratum variance is poorly estimated: when the predicted means have low
+reliability (few rows per stratum, or little variance between strata), or when there are
+few strata. The reliability of a stratum's mean is
+\(\tau^2 / (\tau^2 + \sigma^2 / n)\), with
+\(\tau^2\) the stratum variance (the interaction variance on a
+crossed-dimensions fit), \(\sigma^2\) the residual variance and \(n\) the
+stratum's rows, or the sum of their prior weights. When its average over the strata in
+a simultaneous set is below 0.5, a message says so and suggests
+<code>bootstrap = TRUE</code>, unless the stratum variance is estimated at zero (see Boundary
+fits).</p>
+<p><strong>With <code>bootstrap = TRUE</code></strong> the multiplier also carries the uncertainty of the
+variance estimates. Each of <code>n_boot</code> draws simulates new random effects and
+responses from the fit, refits the model, and measures how far the refit's contrasts are
+from the draw's true ones, in the refit's own standard errors (Chatterjee, Lahiri and Li
+2008); the multiplier is the critical value of the largest such distance in each draw,
+or of each contrast's own when <code>interval = "pointwise"</code>. In a refit with the
+stratum variance at or near zero, a contrast in which the fixed effects cancel has
+almost no standard error, so a refit's standard error counts as at least half that of the
+fit. The bootstrap intervals are approximate too: they rest on the fitted model and its
+normal random effects and residuals, and they still fall short when the stratum variance
+is estimated close to zero (a reliability below about 0.2). Set a seed with
+<code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> to reproduce them.</p>
 <p><strong>Weights.</strong> Each contrast is a numeric vector named by stratum ID, the
 <code>stratum</code> column of <code>maihda_table(fit)$strata</code>; strata it does not name
 get weight 0. The IDs are assigned when the strata are built, so take them from the
@@ -183,7 +250,8 @@ stratum variance, or a dimension variance on a crossed-dimensions fit) is estima
 at zero, the intervals take those effects as exactly zero, with no uncertainty. With
 the stratum variance at zero, a contrast in which the fixed effects cancel, such as
 a difference-in-differences on an adjusted model, has a standard error at or near
-zero. Such fits are flagged in <code>boundary</code> and warned about.</p>
+zero, with or without the bootstrap. Such fits are flagged in <code>boundary</code> and warned
+about.</p>
 <p><strong>Supported fits.</strong> Gaussian models fitted with lme4: the null and adjusted
 models of a two-model <code><a href="maihda.html">maihda()</a></code> analysis, with or without
 <code>context</code>, crossed-dimensions analyses, and single
@@ -201,6 +269,12 @@ mixed-effects models using lme4. <em>Journal of Statistical Software</em>, 67(1)
 estimators of fixed and random effects in mixed linear models. <em>Journal of the
 American Statistical Association</em>, 79(388), 853-862.
 <a href="https://doi.org/10.1080/01621459.1984.10477102" class="external-link">doi:10.1080/01621459.1984.10477102</a></p>
+<p>Hothorn, T., Bretz, F., &amp; Westfall, P. (2008). Simultaneous inference in general
+parametric models. <em>Biometrical Journal</em>, 50(3), 346-363.
+<a href="https://doi.org/10.1002/bimj.200810425" class="external-link">doi:10.1002/bimj.200810425</a></p>
+<p>Chatterjee, S., Lahiri, P., &amp; Li, H. (2008). Parametric bootstrap approximation to the
+distribution of EBLUP and related prediction intervals in linear mixed models.
+<em>The Annals of Statistics</em>, 36(3), 1221-1245. <a href="https://doi.org/10.1214/07-AOS512" class="external-link">doi:10.1214/07-AOS512</a></p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -229,14 +303,64 @@ American Statistical Association</em>, 79(388), 853-862.
 <span class="r-in"><span>  gender_gap_difference <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/setNames.html" class="external-link">setNames</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="op">-</span><span class="fl">1</span>, <span class="op">-</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">A</span>, <span class="va">B</span>, <span class="va">C</span>, <span class="va">D</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Contrasts of predicted stratum means</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Model: adjusted model | Intervals: 95% pointwise</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Model: adjusted model | Intervals: 95% simultaneous, 2 contrasts</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Contrast Estimate    SE        Interval</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   black_vs_white_women    3.056 0.952  [1.190, 4.923]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  gender_gap_difference   -1.512 1.305 [-4.069, 1.046]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   black_vs_white_women    3.056 0.952  [0.964, 5.148]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  gender_gap_difference   -1.512 1.305 [-4.378, 1.355]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Wald intervals from the joint covariance of the fixed and random effects,</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> taking the variance estimates as known.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> taking the variance estimates as known. The 2 contrasts are adjusted</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> together: each interval is the estimate -/+ 2.20 standard errors, so that</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> all of them hold at once with 95% confidence. Contrasts from another call</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> are a separate set.</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Every other stratum of women against one reference, as one set</span></span></span>
+<span class="r-in"><span><span class="va">women</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sets.html" class="external-link">setdiff</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">si</span><span class="op">$</span><span class="va">stratum</span><span class="op">[</span><span class="va">si</span><span class="op">$</span><span class="va">Gender</span> <span class="op">==</span> <span class="st">"female"</span><span class="op">]</span><span class="op">)</span>, <span class="va">A</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">vs_reference</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/setNames.html" class="external-link">setNames</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">women</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/setNames.html" class="external-link">setNames</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="op">-</span><span class="fl">1</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">k</span>, <span class="va">A</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                         <span class="va">si</span><span class="op">$</span><span class="va">label</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">women</span>, <span class="va">si</span><span class="op">$</span><span class="va">stratum</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">maihda_contrasts</span><span class="op">(</span><span class="va">a</span>, <span class="va">vs_reference</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> The stratum means in these contrasts have low reliability (0.43 on average), so the intervals are likely too narrow to hold together at 95%. bootstrap = TRUE allows for the uncertainty of the variance estimates.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Contrasts of predicted stratum means</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Model: adjusted model | Intervals: 95% simultaneous, 24 contrasts</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                            Contrast Estimate    SE        Interval</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        female × Mexican × 8th Grade    3.489 0.955  [0.566, 6.413]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        female × White × High School    2.072 0.534  [0.436, 3.708]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × White × 9 - 11th Grade    2.563 0.672  [0.506, 4.620]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × Hispanic × High School    2.633 1.040 [-0.551, 5.816]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × White × Some College    1.868 0.483  [0.388, 3.348]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    female × Hispanic × College Grad    0.621 1.093 [-2.726, 3.968]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    female × Hispanic × Some College    1.016 1.005 [-2.060, 4.093]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        female × Black × High School    6.308 0.862  [3.667, 8.949]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × Black × Some College    4.347 0.745  [2.067, 6.627]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × Other × College Grad   -1.787 0.856 [-4.408, 0.835]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × Mexican × College Grad    1.072 1.271 [-2.820, 4.964]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        female × Other × High School    1.654 1.220 [-2.082, 5.389]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × Other × Some College   -0.824 0.921 [-3.643, 1.995]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × Mexican × Some College    1.325 1.009 [-1.765, 4.416]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × Hispanic × 8th Grade    2.555 1.187 [-1.081, 6.191]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          female × White × 8th Grade    1.939 1.014 [-1.164, 5.043]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          female × Other × 8th Grade   -0.385 1.201 [-4.063, 3.293]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   female × Mexican × 9 - 11th Grade    2.547 1.113 [-0.860, 5.953]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      female × Mexican × High School    3.642 1.062  [0.390, 6.895]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × Black × 9 - 11th Grade    4.394 0.976  [1.406, 7.382]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     female × Other × 9 - 11th Grade   -0.518 1.263 [-4.386, 3.349]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       female × Black × College Grad    3.056 0.952  [0.140, 5.973]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  female × Hispanic × 9 - 11th Grade    2.351 1.185 [-1.276, 5.979]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          female × Black × 8th Grade    3.280 1.418 [-1.063, 7.623]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Wald intervals from the joint covariance of the fixed and random effects,</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> taking the variance estimates as known. The 24 contrasts are adjusted</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> together: each interval is the estimate -/+ 3.06 standard errors, so that</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> all of them hold at once with 95% confidence. Contrasts from another call</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> are a separate set. The stratum means in these contrasts have low</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> reliability (0.43 on average), so the intervals are likely too narrow to</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hold together at 95%. bootstrap = TRUE allows for the uncertainty of the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> variance estimates.</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># The same set with bootstrap intervals (refits the model 1000 times)</span></span></span>
+<span class="r-in"><span><span class="co"># maihda_contrasts(a, vs_reference, bootstrap = TRUE)</span></span></span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
