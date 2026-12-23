@@ -14,7 +14,9 @@
 #' errors and intervals from the joint uncertainty of all the predictions. The
 #' covariance the strata share through the fixed effects is counted, so each
 #' combination gets its own interval rather than one assembled from the strata's
-#' separate intervals.
+#' separate intervals. The intervals of two or more contrasts are simultaneous by
+#' default: they are widened so that all of them hold at once with probability
+#' \code{conf_level}.
 #'
 #' @details
 #' \strong{What is combined.} The predicted mean of a stratum is the value
@@ -23,20 +25,57 @@
 #' the dimension random effects on a crossed-dimensions fit), weighted by the prior
 #' weights when the fit has them. Context random effects are left out. For a contrast
 #' with weights \eqn{k} and predicted means \eqn{m} the estimate is
-#' \eqn{k^\top m}{k'm}, so a single stratum with weight 1 returns its table value and
-#' interval.
+#' \eqn{k^\top m}{k'm}, so a single stratum with weight 1 returns its table value, and
+#' its pointwise interval is the table's. All the strata come from one fit: to compare the
+#' same strata between groups, such as two countries, make the group one of the stratum
+#' dimensions.
 #'
 #' \strong{Uncertainty.} The standard error is
 #' \eqn{\sqrt{k^\top D C D^\top k}}{sqrt(k' D C D' k)}, where \eqn{D} maps the fixed
 #' and random effects to the predicted means and \eqn{C} is their joint covariance from
 #' Henderson's mixed-model equations, so the interval covers the realised stratum
 #' effects as well as the fixed effects. The variance parameters are taken as known (a
-#' plug-in): the intervals make no allowance for the uncertainty of the variance
-#' estimates (Kackar and Harville 1984), and with few strata, or a stratum variance
-#' estimated near zero, they run short of their nominal level. They are pointwise
-#' Wald intervals, one per contrast, with no adjustment for multiplicity; the
-#' contrasts' joint covariance matrix is returned in \code{attr(, "vcov")} for
-#' simultaneous inference.
+#' plug-in): the standard error makes no allowance for the uncertainty of the variance
+#' estimates (Kackar and Harville 1984). Every interval is the estimate plus or minus a
+#' multiplier times the standard error, and \code{interval} and \code{bootstrap} choose
+#' the multiplier.
+#'
+#' \strong{Simultaneous or pointwise.} With separate 95\% intervals the chance that at
+#' least one of them misses its true contrast grows with their number. Simultaneous
+#' intervals (the default) share one larger multiplier, set so that all of them hold at
+#' once with probability \code{conf_level}; the dependence between contrasts, such as a
+#' reference stratum they share, is counted (Hothorn, Bretz and Westfall 2008). All the
+#' contrasts of one call are adjusted together, and those of another call are a separate
+#' set: put the comparisons a conclusion rests on in one call. \code{interval =
+#' "pointwise"} gives each contrast the interval it would have alone. One contrast has the
+#' same interval either way.
+#'
+#' \strong{Without the bootstrap} the multiplier comes from the contrasts' joint normal
+#' distribution with the variance estimates taken as known, by numerical integration
+#' accurate to about 0.01 at the 95\% level. The intervals fall short of their nominal level
+#' when the stratum variance is poorly estimated: when the predicted means have low
+#' reliability (few rows per stratum, or little variance between strata), or when there are
+#' few strata. The reliability of a stratum's mean is
+#' \eqn{\tau^2 / (\tau^2 + \sigma^2 / n)}{tau^2 / (tau^2 + sigma^2 / n)}, with
+#' \eqn{\tau^2}{tau^2} the stratum variance (the interaction variance on a
+#' crossed-dimensions fit), \eqn{\sigma^2}{sigma^2} the residual variance and \eqn{n} the
+#' stratum's rows, or the sum of their prior weights. When its average over the strata in
+#' a simultaneous set is below 0.5, a message says so and suggests
+#' \code{bootstrap = TRUE}, unless the stratum variance is estimated at zero (see Boundary
+#' fits).
+#'
+#' \strong{With \code{bootstrap = TRUE}} the multiplier also carries the uncertainty of the
+#' variance estimates. Each of \code{n_boot} draws simulates new random effects and
+#' responses from the fit, refits the model, and measures how far the refit's contrasts are
+#' from the draw's true ones, in the refit's own standard errors (Chatterjee, Lahiri and Li
+#' 2008); the multiplier is the critical value of the largest such distance in each draw,
+#' or of each contrast's own when \code{interval = "pointwise"}. In a refit with the
+#' stratum variance at or near zero, a contrast in which the fixed effects cancel has
+#' almost no standard error, so a refit's standard error counts as at least half that of the
+#' fit. The bootstrap intervals are approximate too: they rest on the fitted model and its
+#' normal random effects and residuals, and they still fall short when the stratum variance
+#' is estimated close to zero (a reliability below about 0.2). Set a seed with
+#' \code{set.seed()} to reproduce them.
 #'
 #' \strong{Weights.} Each contrast is a numeric vector named by stratum ID, the
 #' \code{stratum} column of \code{maihda_table(fit)$strata}; strata it does not name
@@ -55,7 +94,8 @@
 #' at zero, the intervals take those effects as exactly zero, with no uncertainty. With
 #' the stratum variance at zero, a contrast in which the fixed effects cancel, such as
 #' a difference-in-differences on an adjusted model, has a standard error at or near
-#' zero. Such fits are flagged in \code{boundary} and warned about.
+#' zero, with or without the bootstrap. Such fits are flagged in \code{boundary} and warned
+#' about.
 #'
 #' \strong{Supported fits.} Gaussian models fitted with lme4: the null and adjusted
 #' models of a two-model \code{\link{maihda}()} analysis, with or without
@@ -74,6 +114,13 @@
 #'   combined: \code{"adjusted"} (default) or \code{"null"}. Ignored for a
 #'   crossed-dimensions analysis or a single model.
 #' @param conf_level Confidence level of the intervals. Default 0.95.
+#' @param interval \code{"simultaneous"} (default): the intervals of all the contrasts
+#'   hold together at \code{conf_level}. \code{"pointwise"}: each interval holds for its
+#'   own contrast. A single contrast has the same interval either way.
+#' @param bootstrap If \code{TRUE}, take the multiplier of the intervals from a parametric
+#'   bootstrap that refits the model \code{n_boot} times, which allows for the
+#'   uncertainty of the variance estimates (see Details). Default \code{FALSE}.
+#' @param n_boot Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.
 #'
 #' @return A data frame of class \code{maihda_contrasts} with one row per contrast:
 #'   \item{contrast}{the contrast's name}
@@ -84,15 +131,23 @@
 #'   \item{model}{the model whose predictions were combined: \code{"adjusted"},
 #'     \code{"null"}, \code{"crossed-dimensions"} or \code{"model"} (a single
 #'     \code{fit_maihda()} model)}
-#'   \item{method}{\code{"joint Wald"}: a Wald interval from the joint covariance of
-#'     the fixed and random effects, with the variance parameters taken as known}
-#'   \item{interval}{\code{"pointwise"}: each interval holds for its own contrast}
+#'   \item{method}{\code{"joint Wald"}: an interval from the joint covariance of the
+#'     fixed and random effects, with the variance parameters taken as known; or
+#'     \code{"parametric bootstrap"}}
+#'   \item{interval}{\code{"simultaneous"}: the intervals of all the rows hold together;
+#'     or \code{"pointwise"}: each interval holds for its own contrast}
 #'   \item{boundary}{\code{TRUE} when a random-effect variance the predictions use is
 #'     estimated at zero}
 #'   The attribute \code{weights} holds the contrasts-by-strata weight matrix (columns
-#'   named by stratum ID), \code{vcov} the contrasts' covariance matrix and
-#'   \code{boundary_terms} the random-effect terms the predictions use whose variance
-#'   is estimated at zero.
+#'   named by stratum ID), \code{vcov} the contrasts' covariance matrix,
+#'   \code{multiplier} the number of standard errors on either side of each estimate,
+#'   \code{reliability} the average reliability of the strata in the contrasts (see
+#'   Details) and \code{boundary_terms} the random-effect terms the predictions use whose
+#'   variance is estimated at zero. With \code{bootstrap = TRUE}, \code{n_boot} holds the
+#'   number of draws, \code{n_boot_ok} those whose refit succeeded, \code{n_boot_singular}
+#'   those among them with a random-effect variance of the predictions estimated at zero,
+#'   \code{n_boot_nonconverged} those whose optimiser did not converge (they are kept) and
+#'   \code{interval_reliable} whether at most half did not.
 #'
 #' @references
 #' Henderson, C. R. (1975). Best linear unbiased estimation and prediction under a
@@ -106,6 +161,14 @@
 #' estimators of fixed and random effects in mixed linear models. \emph{Journal of the
 #' American Statistical Association}, 79(388), 853-862.
 #' \doi{10.1080/01621459.1984.10477102}
+#'
+#' Hothorn, T., Bretz, F., & Westfall, P. (2008). Simultaneous inference in general
+#' parametric models. \emph{Biometrical Journal}, 50(3), 346-363.
+#' \doi{10.1002/bimj.200810425}
+#'
+#' Chatterjee, S., Lahiri, P., & Li, H. (2008). Parametric bootstrap approximation to the
+#' distribution of EBLUP and related prediction intervals in linear mixed models.
+#' \emph{The Annals of Statistics}, 36(3), 1221-1245. \doi{10.1214/07-AOS512}
 #'
 #' @seealso \code{\link{maihda_table}} for the predicted stratum means and their IDs,
 #'   \code{\link{maihda}}.
@@ -128,11 +191,22 @@
 #'   black_vs_white_women = setNames(c(-1, 1), c(A, B)),
 #'   gender_gap_difference = setNames(c(1, -1, -1, 1), c(A, B, C, D))
 #' ))
+#'
+#' # Every other stratum of women against one reference, as one set
+#' women <- setdiff(as.character(si$stratum[si$Gender == "female"]), A)
+#' vs_reference <- setNames(lapply(women, function(k) setNames(c(1, -1), c(k, A))),
+#'                          si$label[match(women, si$stratum)])
+#' maihda_contrasts(a, vs_reference)
+#'
+#' # The same set with bootstrap intervals (refits the model 1000 times)
+#' # maihda_contrasts(a, vs_reference, bootstrap = TRUE)
 #' }
 #'
 #' @export
 maihda_contrasts <- function(fit, contrasts, which = c("adjusted", "null"),
-                             conf_level = 0.95) {
+                             conf_level = 0.95,
+                             interval = c("simultaneous", "pointwise"),
+                             bootstrap = FALSE, n_boot = 1000) {
   # Both choices together, in either order, leave the choice to this function, as
   # maihda_table() reads them.
   if (length(which) > 1L && setequal(which, c("adjusted", "null"))) {
@@ -142,6 +216,10 @@ maihda_contrasts <- function(fit, contrasts, which = c("adjusted", "null"),
   if (!is.numeric(conf_level) || length(conf_level) != 1L || !is.finite(conf_level) ||
       conf_level <= 0 || conf_level >= 1) {
     stop("'conf_level' must be a single number between 0 and 1.", call. = FALSE)
+  }
+  interval <- match.arg(interval)
+  if (!is.logical(bootstrap) || length(bootstrap) != 1L || is.na(bootstrap)) {
+    stop("'bootstrap' must be TRUE or FALSE.", call. = FALSE)
   }
   if (missing(contrasts)) {
     stop("'contrasts' is required: a named list of numeric vectors named by stratum ID, ",
@@ -165,21 +243,62 @@ maihda_contrasts <- function(fit, contrasts, which = c("adjusted", "null"),
   Db <- directions$Db %*% Kt
   Dbeta <- directions$Dbeta %*% Kt
   v <- maihda_lme4_combination_var(object$model, Db, Dbeta)
-  vc <- maihda_contrast_vcov(object$model, Db, Dbeta, v)
+  A <- maihda_contrasts_factor(object$model, Db, Dbeta)
+  vc <- stats::sigma(object$model)^2 * crossprod(A)
+  diag(vc) <- v
   dimnames(vc) <- list(rownames(K), rownames(K))
   est <- as.numeric(K %*% directions$mean)
   se <- sqrt(pmax(v, 0))
-  z <- stats::qnorm(1 - (1 - conf_level) / 2)
   boundary_terms <- intersect(directions$terms, maihda_singular_terms_lme4(object$model))
   boundary <- length(boundary_terms) > 0L
 
+  # Every interval is estimate -/+ multiplier * std_error. A contrast left with no
+  # uncertainty by a variance at zero has the same interval whatever the multiplier, so it
+  # keeps the pointwise one and takes no part in the set's. The set is sorted by its weights
+  # for the numerical integral, whose last digits would follow the order it is given in.
+  joint <- identical(interval, "simultaneous") && nrow(K) > 1L
+  live <- maihda_contrasts_uncertain(object$model, directions, K, boundary_terms)
+  z <- stats::qnorm(1 - (1 - conf_level) / 2)
+  wald <- if (joint && sum(live) > 1L) {
+    set <- which(live)[do.call(order, unname(as.data.frame(K[live, , drop = FALSE])))]
+    maihda_max_abs_normal_point(A[, set, drop = FALSE], conf_level)
+  } else {
+    z
+  }
+  multiplier <- stats::setNames(rep(z, nrow(K)), rownames(K))
+  multiplier[live] <- wald
+  boot <- if (bootstrap && any(live)) {
+    maihda_contrasts_bootstrap(object$model, Db[, live, drop = FALSE],
+                               Dbeta[, live, drop = FALSE], se[live], directions,
+                               conf_level = conf_level, n_boot = n_boot, joint = joint)
+  }
+  if (!is.null(boot)) {
+    multiplier[live] <- boot$multiplier
+  }
+  half <- as.numeric(multiplier) * se
+  # A variance estimated at zero has a warning of its own.
+  reliability <- maihda_contrasts_reliability(object, directions, K)
+  low <- joint && !bootstrap && !directions$group %in% boundary_terms &&
+    reliability < .maihda_contrasts_low_reliability
+
   out <- data.frame(contrast = rownames(K), estimate = est, std_error = se,
-                    lower = est - z * se, upper = est + z * se,
+                    lower = est - half, upper = est + half,
                     conf_level = conf_level, model = target$model,
-                    method = "joint Wald", interval = "pointwise", boundary = boundary,
+                    method = if (is.null(boot)) "joint Wald" else "parametric bootstrap",
+                    interval = if (joint) "simultaneous" else "pointwise",
+                    boundary = boundary,
                     stringsAsFactors = FALSE, row.names = NULL)
   attr(out, "weights") <- K
   attr(out, "vcov") <- vc
+  attr(out, "multiplier") <- multiplier
+  for (nm in c("n_boot", "n_boot_ok", "n_boot_singular", "n_boot_nonconverged",
+               "interval_reliable")) {
+    attr(out, nm) <- boot[[nm]]
+  }
+  attr(out, "reliability") <- reliability
+  attr(out, "reliability_note") <- if (low) {
+    maihda_contrasts_reliability_text(reliability, conf_level)
+  }
   attr(out, "boundary_terms") <- boundary_terms
   attr(out, "boundary_note") <- if (boundary) {
     maihda_contrasts_boundary_text(boundary_terms, directions$group)
@@ -187,6 +306,9 @@ maihda_contrasts <- function(fit, contrasts, which = c("adjusted", "null"),
   class(out) <- c("maihda_contrasts", "data.frame")
   if (boundary) {
     warning(attr(out, "boundary_note"), call. = FALSE)
+  }
+  if (low) {
+    message(attr(out, "reliability_note"))
   }
   out
 }
@@ -265,8 +387,9 @@ maihda_contrasts_check_fit <- function(object) {
 # random effects, in lme4's order) and of `Dbeta` (the fixed effects) is the derivative
 # of stratum j's mean, which keeps exactly the random effects the mean adds, as
 # maihda_lme4_stratum_joint_interval() does for the bars. Returns the strata in the
-# prediction table's order, their means (taken from that table), `Db`, `Dbeta` and the
-# random-effect terms the means use.
+# prediction table's order, their means (taken from that table), `Db`, `Dbeta`, the
+# random-effect terms the means use (`terms`) and the term of each random effect
+# (`b_term`).
 maihda_lme4_stratum_mean_directions <- function(object, stratum_est) {
   model <- object$model
   pred <- maihda_stratum_predictions_lme4(object, list(stratum_estimates = stratum_est),
@@ -314,7 +437,8 @@ maihda_lme4_stratum_mean_directions <- function(object, stratum_est) {
   list(strata = sm$groups, mean = mean,
        Db = Matrix::Diagonal(x = keep) %*% Matrix::crossprod(Z, sm$A),
        Dbeta = as.matrix(Matrix::crossprod(X, sm$A)),
-       terms = unique(term_group[term_group %in% c(dims, group)]), group = group)
+       terms = unique(term_group[term_group %in% c(dims, group)]), group = group,
+       b_term = rep(term_group, diff(Gp)))
 }
 
 # The contrasts-by-strata weight matrix from the `contrasts` argument: one row per
@@ -378,23 +502,198 @@ maihda_contrast_matrix <- function(contrasts, ids) {
   K
 }
 
-# Covariance matrix of the contrasts whose derivative columns are `Db` / `Dbeta` and
-# whose variances are `v`, by polarisation: Cov(h, l) = (Var(h + l) - Var(h) - Var(l)) / 2,
-# the pair sums' variances again from maihda_lme4_combination_var().
-maihda_contrast_vcov <- function(model, Db, Dbeta, v) {
-  h <- length(v)
-  out <- diag(v, h)
-  if (h > 1L) {
-    pairs <- utils::combn(h, 2L)
-    vs <- maihda_lme4_combination_var(
-      model,
-      Db[, pairs[1L, ], drop = FALSE] + Db[, pairs[2L, ], drop = FALSE],
-      Dbeta[, pairs[1L, ], drop = FALSE] + Dbeta[, pairs[2L, ], drop = FALSE])
-    cv <- (vs - v[pairs[1L, ]] - v[pairs[2L, ]]) / 2
-    out[t(pairs)] <- cv
-    out[t(pairs[2:1, , drop = FALSE])] <- cv
+# The factor A of the joint covariance sigma^2 A'A of the combinations with derivative
+# columns `Db` / `Dbeta` (one column each): the matrix M of
+# maihda_lme4_combination_var(), whose C = sigma^2 M'M is the joint covariance of the
+# random and fixed effects given the variance parameters, times the derivatives.
+maihda_contrasts_factor <- function(model, Db, Dbeta) {
+  L <- lme4::getME(model, "L")
+  U <- Matrix::solve(L, Matrix::solve(L, lme4::getME(model, "Lambdat") %*% Db,
+                                      system = "P"), system = "L")
+  V <- backsolve(lme4::getME(model, "RX"),
+                 as.matrix(Dbeta - Matrix::crossprod(lme4::getME(model, "RZX"), U)),
+                 transpose = TRUE)
+  rbind(as.matrix(U), V)
+}
+
+# `Db` with the rows of the random-effect terms `zero` set to zero: the derivatives once
+# those terms, whose variance is estimated at zero, are taken as exactly zero.
+maihda_contrasts_without_terms <- function(Db, b_term, zero) {
+  if (length(zero) == 0L) {
+    return(Db)
   }
-  out
+  Matrix::Diagonal(x = as.numeric(!b_term %in% zero)) %*% Db
+}
+
+# TRUE for each contrast (row of `K`) that has a standard error once the terms
+# `zero` are taken as exactly zero. One in which the fixed effects cancel has none when
+# the stratum variance is at zero; what is left of its standard error is rounding or an
+# optimiser's stop short of the bound, so it is measured against the strata's own
+# standard errors.
+maihda_contrasts_uncertain <- function(model, directions, K, zero) {
+  if (length(zero) == 0L) {
+    return(rep(TRUE, nrow(K)))
+  }
+  A <- maihda_contrasts_factor(
+    model, maihda_contrasts_without_terms(directions$Db, directions$b_term, zero),
+    directions$Dbeta)
+  sqrt(colSums((A %*% t(K))^2)) > 1e-6 * sqrt(as.numeric(K^2 %*% colSums(A^2)))
+}
+
+# A set of Wald intervals gets a note below this mean reliability
+# (maihda_contrasts_reliability()).
+.maihda_contrasts_low_reliability <- 0.5
+
+# Mean reliability of the strata that the contrasts (rows of `K`) give a weight to:
+# tau^2 / (tau^2 + sigma^2 / w_j) for stratum j, tau^2 the stratum variance (the
+# interaction variance of a crossed-dimensions fit), sigma^2 the residual variance and w_j
+# the sum of the prior weights of its rows, their number on an unweighted fit. Where it is
+# low the intervals hang on the estimate of tau^2, and the Wald multiplier leaves out how
+# uncertain that is.
+maihda_contrasts_reliability <- function(object, directions, K) {
+  model <- object$model
+  key <- as.character(object$data$stratum)
+  w <- maihda_lme4_simulation_weights(model)
+  if (is.null(w)) {
+    w <- rep(1, length(key))
+  }
+  size <- as.numeric(tapply(w, key, sum)[colnames(K)[colSums(K != 0) > 0]])
+  term <- match(directions$group,
+                gsub("`", "", names(lme4::getME(model, "cnms")), fixed = TRUE))
+  tau2 <- lme4::VarCorr(model)[[term]][1L]
+  mean(tau2 * size / (tau2 * size + stats::sigma(model)^2))
+}
+
+# The message (and print note) for a set of Wald intervals of strata with low reliability.
+maihda_contrasts_reliability_text <- function(reliability, conf_level) {
+  sprintf(paste0("The stratum means in these contrasts have low reliability (%.2f on ",
+                 "average), so the intervals are likely too narrow to hold together at ",
+                 "%s%%. bootstrap = TRUE allows for the uncertainty of the variance ",
+                 "estimates."), reliability, format(100 * conf_level))
+}
+
+# The point c with P(max_h |Z_h| <= c) = conf_level for Z normal with the correlation
+# matrix of the columns of `A` (that of the covariance A'A): the number of standard errors
+# at which the Wald intervals of contrasts with factor A hold together (Hothorn, Bretz and
+# Westfall 2008, section 3.2). Write that matrix as L'L with L of rank q rows and Z = L'u;
+# u = r w has a radius, r^2 ~ chi-squared on q degrees of freedom, and an independent
+# direction w uniform on the sphere, so
+#   P(max_h |Z_h| <= c) = E_w[ P(r^2 <= (c / max_h |l_h' w|)^2) ],
+# an average of a smooth function over directions. The directions come from a fixed
+# sequence (|2 x - 1| for the fractional parts x of i sqrt(p_k), p_k the k-th prime) mapped
+# to normals: the value is the same on every call and the random-number stream is left as
+# it is. L comes from a QR decomposition, which changes little when A does; eigenvectors
+# have arbitrary signs, which would let rounding move the value. At the 95% level the value
+# is within about 0.01 of the exact one for a reference against up to 200 others and for all
+# pairs of 50 means; it lies between the pointwise one and that of independent contrasts
+# (Sidak's inequality).
+maihda_max_abs_normal_point <- function(A, conf_level, n_dir = 32768L, block = 4096L) {
+  z <- stats::qnorm(1 - (1 - conf_level) / 2)
+  factor <- qr(sweep(A, 2L, sqrt(colSums(A^2)), "/"))
+  q <- factor$rank
+  if (q < 2L) {
+    return(z)
+  }
+  L <- qr.R(factor)[seq_len(q), , drop = FALSE]
+  root_p <- sqrt(maihda_first_primes(q))
+  reach <- unlist(lapply(seq(1L, n_dir, by = block), function(start) {
+    i <- seq.int(start, min(n_dir, start + block - 1L))
+    x <- abs(2 * (outer(i, root_p) %% 1) - 1)
+    u <- stats::qnorm(pmin(pmax(x, 1e-12), 1 - 1e-12))
+    size <- abs(u %*% L)
+    size[cbind(seq_along(i), max.col(size, "first"))] / sqrt(rowSums(u^2))
+  }))
+  sidak <- stats::qnorm(1 - (1 - conf_level^(1 / ncol(A))) / 2)
+  gap <- function(c) mean(stats::pchisq((c / reach)^2, q)) - conf_level
+  c <- stats::uniroot(gap, c(0.9 * z, 1.1 * sidak), tol = 1e-7)$root
+  min(max(c, z), sidak)
+}
+
+# The first `n` prime numbers.
+maihda_first_primes <- function(n) {
+  top <- max(15, ceiling(n * (log(n + 1) + log(log(n + 3)) + 1)))
+  prime <- c(FALSE, rep(TRUE, top - 1))
+  for (i in seq_len(floor(sqrt(top)))) {
+    if (prime[i]) {
+      prime[seq(i * i, top, by = i)] <- FALSE
+    }
+  }
+  which(prime)[seq_len(n)]
+}
+
+# In the bootstrap a refit's standard error counts as at least this share of the fit's
+# (maihda_contrasts_bootstrap()).
+.maihda_contrasts_se_floor <- 0.5
+
+# Parametric-bootstrap multipliers for contrasts with derivative columns `Db` / `Dbeta`
+# and standard errors `se`: one for the whole set when `joint`, else one per contrast.
+#
+# Each draw takes new random effects b* and residuals from the fit, forms y*, refits the
+# model and measures how far the refit's prediction is from the draw's own true contrast
+# in the refit's own standard errors,
+#   T_h = |k_h'(m* - m(b*))| / SE*_h,
+# which carries the uncertainty of the variance estimates (Chatterjee, Lahiri and Li 2008,
+# section 3). A set takes the largest T_h of each draw, which keeps the dependence between
+# its contrasts, and the multiplier is the draws' critical value at `conf_level`
+# (maihda_boot_critical_rank()).
+#
+# That theory takes the variance estimates as positive. In a refit with the stratum variance
+# at or near zero SE*_h collapses when the fixed effects cancel in the contrast, or nearly
+# do, and T_h grows without limit, so SE*_h counts as at least `.maihda_contrasts_se_floor`
+# times `se`. The statistic of a draw depends on neither the level nor the other contrasts:
+# a higher level, or a larger set, never has a smaller multiplier.
+maihda_contrasts_bootstrap <- function(model, Db, Dbeta, se, directions, conf_level,
+                                       n_boot, joint) {
+  n_boot <- maihda_validate_bootstrap_args(n_boot, conf_level, interval = "studentized",
+                                           what = "contrast")$n_boot
+  X <- lme4::getME(model, "X")
+  Z <- lme4::getME(model, "Z")
+  Lambdat <- lme4::getME(model, "Lambdat")
+  beta <- lme4::fixef(model)
+  sigma <- stats::sigma(model)
+  w <- maihda_lme4_simulation_weights(model)
+  if (is.null(w)) {
+    w <- rep(1, nrow(X))
+  }
+  sd <- sigma / sqrt(w)
+  fixed <- as.numeric(lme4::getME(model, "offset")) + as.numeric(X %*% beta)
+
+  studentized <- matrix(NA_real_, n_boot, length(se))
+  singular <- failed <- logical(n_boot)
+  for (i in seq_len(n_boot)) {
+    b <- sigma * as.numeric(Matrix::crossprod(Lambdat, stats::rnorm(ncol(Z))))
+    y <- fixed + as.numeric(Z %*% b) + sd * stats::rnorm(nrow(X))
+    tryCatch({
+      # lme4 announces every singular refit in a message; they are counted here instead.
+      refit <- suppressMessages(maihda_refit_draw(model, y))
+      error <- as.numeric(Matrix::crossprod(Db, lme4::getME(refit, "b") - b)) +
+        as.numeric(crossprod(Dbeta, lme4::fixef(refit) - beta))
+      se_star <- sqrt(pmax(maihda_lme4_combination_var(refit, Db, Dbeta), 0))
+      studentized[i, ] <- abs(error) / pmax(se_star, .maihda_contrasts_se_floor * se)
+      singular[i] <- any(directions$terms %in% maihda_singular_terms_lme4(refit))
+      failed[i] <- maihda_lme4_optimizer_failed(refit)
+    }, error = function(e) NULL)
+  }
+  ok <- rowSums(is.na(studentized)) == 0L
+  # The bootstraps' shared rule on how many refits must succeed; its interval is not used.
+  maihda_bootstrap_ci(ifelse(ok, 0, NA_real_), n_boot, conf_level, "contrast")
+  reliable <- maihda_report_nonconvergence(sum(failed[ok]), sum(ok), "contrast")
+
+  # With too few draws for the level no critical value exists, and the intervals are
+  # unbounded, which maihda_validate_bootstrap_args() has warned of.
+  draws <- studentized[ok, , drop = FALSE]
+  if (joint) {
+    draws <- matrix(apply(draws, 1L, max))
+  }
+  rank <- maihda_boot_critical_rank(sum(ok), conf_level)
+  multiplier <- if (rank < 1L) {
+    rep(Inf, ncol(draws))
+  } else {
+    apply(draws, 2L, function(t) sort(t, decreasing = TRUE)[rank])
+  }
+  list(multiplier = multiplier, n_boot = n_boot, n_boot_ok = sum(ok),
+       n_boot_singular = sum(singular[ok]), n_boot_nonconverged = sum(failed[ok]),
+       interval_reliable = reliable)
 }
 
 # The warning (and print note) for a boundary fit, naming the random-effect terms whose
@@ -413,6 +712,76 @@ maihda_contrasts_boundary_text <- function(terms, group = "stratum") {
   out
 }
 
+# `x` without its attributes unless they describe its rows, which they do when the
+# multiplier they hold gives every interval. Some rows of one call pass; rbind() keeps the
+# attributes of its first table, whose set, refits and notes are not those of the other rows.
+maihda_contrasts_described <- function(x) {
+  reach <- as.numeric(attr(x, "multiplier")[x$contrast]) * x$std_error
+  half <- (x$upper - x$lower) / 2
+  if (length(reach) == nrow(x) && !anyDuplicated(x$contrast) &&
+      isTRUE(all(half == reach | abs(half - reach) <= 0.005 * x$std_error))) {
+    return(x)
+  }
+  attributes(x) <- attributes(x)[c("names", "row.names", "class")]
+  x
+}
+
+# The sentences under the printed table that say how the intervals were formed: the
+# refits behind a bootstrap, the set adjusted together and its multiplier, and what makes
+# the intervals doubtful. A table without its attributes is described without the numbers
+# they hold.
+maihda_contrasts_interval_text <- function(x) {
+  boot <- any(x$method == "parametric bootstrap")
+  count <- function(nm) as.integer(attr(x, nm))
+  out <- if (any(x$method == "joint Wald")) {
+    paste0("Wald intervals from the joint covariance of the fixed and random effects, ",
+           "taking the variance estimates as known.")
+  }
+  if (boot) {
+    out <- c(out, if (is.null(attr(x, "n_boot"))) {
+      "Parametric-bootstrap intervals."
+    } else {
+      sprintf(paste0("Parametric-bootstrap intervals from %d refits (%d successful, %d with ",
+                     "a random-effect variance of the predictions estimated at zero%s)."),
+              count("n_boot"), count("n_boot_ok"), count("n_boot_singular"),
+              if (count("n_boot_nonconverged") > 0L) {
+                sprintf(", %d whose optimiser did not converge", count("n_boot_nonconverged"))
+              } else {
+                ""
+              })
+    })
+  }
+  multiplier <- attr(x, "multiplier")
+  if (length(multiplier) > 0L) {
+    if (!all(is.finite(multiplier))) {
+      out <- c(out, "Too few refits for this confidence level: the intervals are unbounded.")
+    } else if (identical(x$interval[1], "simultaneous")) {
+      out <- c(out, sprintf(paste0(
+        "The %d contrasts are adjusted together: each interval is the estimate -/+ %.2f ",
+        "standard errors, so that all of them hold at once with %s%% confidence. ",
+        "Contrasts from another call are a separate set."),
+        length(multiplier), max(multiplier), format(100 * x$conf_level[1])))
+    } else if (boot) {
+      reach <- unique(sprintf("%.2f", range(multiplier)))
+      out <- c(out, sprintf("Each interval is the estimate -/+ %s standard errors%s.",
+                            paste(reach, collapse = " to "),
+                            if (length(multiplier) > 1L) {
+                              ", with a multiplier of its own for each contrast"
+                            } else {
+                              ""
+                            }))
+    }
+  } else if (any(x$interval == "simultaneous")) {
+    out <- c(out, "Contrasts from another call are a separate set.")
+  }
+  out <- c(out, attr(x, "reliability_note"))
+  if (isFALSE(attr(x, "interval_reliable"))) {
+    out <- c(out, paste0("More than half of the refits did not converge: treat the ",
+                         "intervals as indicative only."))
+  }
+  out
+}
+
 #' Print contrasts of predicted stratum means
 #'
 #' @param x A \code{maihda_contrasts} object from \code{\link{maihda_contrasts}}.
@@ -421,15 +790,28 @@ maihda_contrasts_boundary_text <- function(terms, group = "stratum") {
 #' @return Invisibly, \code{x}.
 #' @export
 print.maihda_contrasts <- function(x, digits = 3, ...) {
+  columns <- c("contrast", "estimate", "std_error", "lower", "upper", "conf_level", "model",
+               "method", "interval", "boundary")
+  # Some columns, or no rows, of a result print as the data frame they are.
+  if (nrow(x) == 0L || !all(columns %in% names(x))) {
+    print(as.data.frame(x))
+    return(invisible(x))
+  }
+  shown <- x
+  x <- maihda_contrasts_described(x)
   pal <- maihda_palette()
   cat(pal$bold("Contrasts of predicted stratum means"), "\n", sep = "")
-  model <- if (nrow(x) > 0L) x$model[1] else NA_character_
-  label <- switch(if (is.na(model)) "" else model,
-                  adjusted = "adjusted model", null = "null model",
-                  `crossed-dimensions` = "crossed-dimensions model", "model")
-  level <- if (nrow(x) > 0L) x$conf_level[1] else NA_real_
-  cat(sprintf("Model: %s | Intervals: %s%% pointwise\n\n", label,
-              format(100 * level)))
+  each <- function(v) paste(unique(v), collapse = ", ")
+  label <- c(adjusted = "adjusted model", null = "null model",
+             `crossed-dimensions` = "crossed-dimensions model", model = "model")
+  set <- length(attr(x, "multiplier"))
+  cat(sprintf("Model: %s | Intervals: %s%% %s%s\n\n", each(label[x$model]),
+              each(vapply(100 * x$conf_level, format, "")), each(x$interval),
+              if (set > 1L && identical(x$interval[1], "simultaneous")) {
+                sprintf(", %d contrasts", set)
+              } else {
+                ""
+              }))
   # Rounding first, then adding zero, prints a value that rounds to zero as 0.000 and
   # not -0.000.
   fmt <- function(v) formatC(round(v, digits) + 0, format = "f", digits = digits)
@@ -438,8 +820,7 @@ print.maihda_contrasts <- function(x, digits = 3, ...) {
                      Interval = sprintf("[%s, %s]", fmt(x$lower), fmt(x$upper)),
                      check.names = FALSE, stringsAsFactors = FALSE)
   print(disp, row.names = FALSE)
-  note <- paste0("Wald intervals from the joint covariance of the fixed and random ",
-                 "effects, taking the variance estimates as known.")
+  note <- maihda_contrasts_interval_text(x)
   if (any(x$boundary)) {
     boundary_note <- attr(x, "boundary_note")
     note <- c(note, if (length(boundary_note) == 1L) {
@@ -450,5 +831,5 @@ print.maihda_contrasts <- function(x, digits = 3, ...) {
   }
   cat("\n", paste(strwrap(paste(note, collapse = " "), width = 76), collapse = "\n"),
       "\n", sep = "")
-  invisible(x)
+  invisible(shown)
 }

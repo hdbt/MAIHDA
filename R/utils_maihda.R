@@ -2603,9 +2603,11 @@ maihda_report_nonconvergence <- function(n_nonconv, n_contrib, label = "VPC",
 # bootstraps) reads two tail quantiles; a studentized one (the fixed-effect
 # bootstrap behind summary(df_method = "bootstrap")) is symmetric about the
 # estimate at a critical value taken from a single |t*| order statistic. Callers
-# forming both pass both.
+# forming both pass both. `what` names the studentized interval in its warnings: a
+# fixed effect's, or a contrast of predicted stratum means' (maihda_contrasts()).
 maihda_validate_bootstrap_args <- function(n_boot, conf_level,
-                                           interval = "percentile") {
+                                           interval = "percentile",
+                                           what = "fixed-effect") {
   interval <- match.arg(interval, c("percentile", "studentized"),
                         several.ok = TRUE)
   # Forming an interval needs at least maihda_bootstrap_ci()'s minimum number of
@@ -2660,18 +2662,19 @@ maihda_validate_bootstrap_args <- function(n_boot, conf_level,
       # as.integer() would then warn on its own and advise "NA draws".
       need <- ceiling(min_rank / alpha - 1 - 1e-9)
       if (r < 1L) {
-        warning(sprintf(paste0("n_boot = %d cannot resolve a %g%% fixed-effect interval ",
+        warning(sprintf(paste0("n_boot = %d cannot resolve a %g%% %s interval ",
                                "at all: no attainable p-value reaches %g, so the interval ",
                                "is unbounded. Use at least %.0f draws at this level."),
-                        as.integer(n_boot), 100 * conf_level, alpha, need),
+                        as.integer(n_boot), 100 * conf_level, what, alpha, need),
                 call. = FALSE)
       } else {
-        warning(sprintf(paste0("n_boot = %d puts the %g%% fixed-effect interval's critical ",
+        warning(sprintf(paste0("n_boot = %d puts the %g%% %s interval's critical ",
                                "value at rank %d of the %d |t*| draws, counted from the ",
                                "largest: too few beyond it for a dependable cut-off. Use at ",
                                "least %.0f draws at this level, or read the interval as ",
                                "indicative only."),
-                        as.integer(n_boot), 100 * conf_level, r, as.integer(n_boot), need),
+                        as.integer(n_boot), 100 * conf_level, what, r, as.integer(n_boot),
+                        need),
                 call. = FALSE)
       }
     }

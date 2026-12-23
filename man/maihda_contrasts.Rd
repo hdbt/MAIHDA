@@ -8,7 +8,10 @@ maihda_contrasts(
   fit,
   contrasts,
   which = c("adjusted", "null"),
-  conf_level = 0.95
+  conf_level = 0.95,
+  interval = c("simultaneous", "pointwise"),
+  bootstrap = FALSE,
+  n_boot = 1000
 )
 }
 \arguments{
@@ -26,6 +29,16 @@ combined: \code{"adjusted"} (default) or \code{"null"}. Ignored for a
 crossed-dimensions analysis or a single model.}
 
 \item{conf_level}{Confidence level of the intervals. Default 0.95.}
+
+\item{interval}{\code{"simultaneous"} (default): the intervals of all the contrasts
+hold together at \code{conf_level}. \code{"pointwise"}: each interval holds for its
+own contrast. A single contrast has the same interval either way.}
+
+\item{bootstrap}{If \code{TRUE}, take the multiplier of the intervals from a parametric
+bootstrap that refits the model \code{n_boot} times, which allows for the
+uncertainty of the variance estimates (see Details). Default \code{FALSE}.}
+
+\item{n_boot}{Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.}
 }
 \value{
 A data frame of class \code{maihda_contrasts} with one row per contrast:
@@ -37,15 +50,23 @@ A data frame of class \code{maihda_contrasts} with one row per contrast:
   \item{model}{the model whose predictions were combined: \code{"adjusted"},
     \code{"null"}, \code{"crossed-dimensions"} or \code{"model"} (a single
     \code{fit_maihda()} model)}
-  \item{method}{\code{"joint Wald"}: a Wald interval from the joint covariance of
-    the fixed and random effects, with the variance parameters taken as known}
-  \item{interval}{\code{"pointwise"}: each interval holds for its own contrast}
+  \item{method}{\code{"joint Wald"}: an interval from the joint covariance of the
+    fixed and random effects, with the variance parameters taken as known; or
+    \code{"parametric bootstrap"}}
+  \item{interval}{\code{"simultaneous"}: the intervals of all the rows hold together;
+    or \code{"pointwise"}: each interval holds for its own contrast}
   \item{boundary}{\code{TRUE} when a random-effect variance the predictions use is
     estimated at zero}
   The attribute \code{weights} holds the contrasts-by-strata weight matrix (columns
-  named by stratum ID), \code{vcov} the contrasts' covariance matrix and
-  \code{boundary_terms} the random-effect terms the predictions use whose variance
-  is estimated at zero.
+  named by stratum ID), \code{vcov} the contrasts' covariance matrix,
+  \code{multiplier} the number of standard errors on either side of each estimate,
+  \code{reliability} the average reliability of the strata in the contrasts (see
+  Details) and \code{boundary_terms} the random-effect terms the predictions use whose
+  variance is estimated at zero. With \code{bootstrap = TRUE}, \code{n_boot} holds the
+  number of draws, \code{n_boot_ok} those whose refit succeeded, \code{n_boot_singular}
+  those among them with a random-effect variance of the predictions estimated at zero,
+  \code{n_boot_nonconverged} those whose optimiser did not converge (they are kept) and
+  \code{interval_reliable} whether at most half did not.
 }
 \description{
 Estimates differences, differences-in-differences and other linear combinations of
@@ -53,7 +74,9 @@ the predicted stratum means that \code{\link{maihda_table}()} ranks, with standa
 errors and intervals from the joint uncertainty of all the predictions. The
 covariance the strata share through the fixed effects is counted, so each
 combination gets its own interval rather than one assembled from the strata's
-separate intervals.
+separate intervals. The intervals of two or more contrasts are simultaneous by
+default: they are widened so that all of them hold at once with probability
+\code{conf_level}.
 }
 \details{
 \strong{What is combined.} The predicted mean of a stratum is the value
@@ -62,20 +85,57 @@ stratum's rows of the fixed part of the model plus the stratum's random effect (
 the dimension random effects on a crossed-dimensions fit), weighted by the prior
 weights when the fit has them. Context random effects are left out. For a contrast
 with weights \eqn{k} and predicted means \eqn{m} the estimate is
-\eqn{k^\top m}{k'm}, so a single stratum with weight 1 returns its table value and
-interval.
+\eqn{k^\top m}{k'm}, so a single stratum with weight 1 returns its table value, and
+its pointwise interval is the table's. All the strata come from one fit: to compare the
+same strata between groups, such as two countries, make the group one of the stratum
+dimensions.
 
 \strong{Uncertainty.} The standard error is
 \eqn{\sqrt{k^\top D C D^\top k}}{sqrt(k' D C D' k)}, where \eqn{D} maps the fixed
 and random effects to the predicted means and \eqn{C} is their joint covariance from
 Henderson's mixed-model equations, so the interval covers the realised stratum
 effects as well as the fixed effects. The variance parameters are taken as known (a
-plug-in): the intervals make no allowance for the uncertainty of the variance
-estimates (Kackar and Harville 1984), and with few strata, or a stratum variance
-estimated near zero, they run short of their nominal level. They are pointwise
-Wald intervals, one per contrast, with no adjustment for multiplicity; the
-contrasts' joint covariance matrix is returned in \code{attr(, "vcov")} for
-simultaneous inference.
+plug-in): the standard error makes no allowance for the uncertainty of the variance
+estimates (Kackar and Harville 1984). Every interval is the estimate plus or minus a
+multiplier times the standard error, and \code{interval} and \code{bootstrap} choose
+the multiplier.
+
+\strong{Simultaneous or pointwise.} With separate 95\% intervals the chance that at
+least one of them misses its true contrast grows with their number. Simultaneous
+intervals (the default) share one larger multiplier, set so that all of them hold at
+once with probability \code{conf_level}; the dependence between contrasts, such as a
+reference stratum they share, is counted (Hothorn, Bretz and Westfall 2008). All the
+contrasts of one call are adjusted together, and those of another call are a separate
+set: put the comparisons a conclusion rests on in one call. \code{interval =
+"pointwise"} gives each contrast the interval it would have alone. One contrast has the
+same interval either way.
+
+\strong{Without the bootstrap} the multiplier comes from the contrasts' joint normal
+distribution with the variance estimates taken as known, by numerical integration
+accurate to about 0.01 at the 95\% level. The intervals fall short of their nominal level
+when the stratum variance is poorly estimated: when the predicted means have low
+reliability (few rows per stratum, or little variance between strata), or when there are
+few strata. The reliability of a stratum's mean is
+\eqn{\tau^2 / (\tau^2 + \sigma^2 / n)}{tau^2 / (tau^2 + sigma^2 / n)}, with
+\eqn{\tau^2}{tau^2} the stratum variance (the interaction variance on a
+crossed-dimensions fit), \eqn{\sigma^2}{sigma^2} the residual variance and \eqn{n} the
+stratum's rows, or the sum of their prior weights. When its average over the strata in
+a simultaneous set is below 0.5, a message says so and suggests
+\code{bootstrap = TRUE}, unless the stratum variance is estimated at zero (see Boundary
+fits).
+
+\strong{With \code{bootstrap = TRUE}} the multiplier also carries the uncertainty of the
+variance estimates. Each of \code{n_boot} draws simulates new random effects and
+responses from the fit, refits the model, and measures how far the refit's contrasts are
+from the draw's true ones, in the refit's own standard errors (Chatterjee, Lahiri and Li
+2008); the multiplier is the critical value of the largest such distance in each draw,
+or of each contrast's own when \code{interval = "pointwise"}. In a refit with the
+stratum variance at or near zero, a contrast in which the fixed effects cancel has
+almost no standard error, so a refit's standard error counts as at least half that of the
+fit. The bootstrap intervals are approximate too: they rest on the fitted model and its
+normal random effects and residuals, and they still fall short when the stratum variance
+is estimated close to zero (a reliability below about 0.2). Set a seed with
+\code{set.seed()} to reproduce them.
 
 \strong{Weights.} Each contrast is a numeric vector named by stratum ID, the
 \code{stratum} column of \code{maihda_table(fit)$strata}; strata it does not name
@@ -94,7 +154,8 @@ stratum variance, or a dimension variance on a crossed-dimensions fit) is estima
 at zero, the intervals take those effects as exactly zero, with no uncertainty. With
 the stratum variance at zero, a contrast in which the fixed effects cancel, such as
 a difference-in-differences on an adjusted model, has a standard error at or near
-zero. Such fits are flagged in \code{boundary} and warned about.
+zero, with or without the bootstrap. Such fits are flagged in \code{boundary} and warned
+about.
 
 \strong{Supported fits.} Gaussian models fitted with lme4: the null and adjusted
 models of a two-model \code{\link{maihda}()} analysis, with or without
@@ -120,6 +181,15 @@ maihda_contrasts(a, list(
   black_vs_white_women = setNames(c(-1, 1), c(A, B)),
   gender_gap_difference = setNames(c(1, -1, -1, 1), c(A, B, C, D))
 ))
+
+# Every other stratum of women against one reference, as one set
+women <- setdiff(as.character(si$stratum[si$Gender == "female"]), A)
+vs_reference <- setNames(lapply(women, function(k) setNames(c(1, -1), c(k, A))),
+                         si$label[match(women, si$stratum)])
+maihda_contrasts(a, vs_reference)
+
+# The same set with bootstrap intervals (refits the model 1000 times)
+# maihda_contrasts(a, vs_reference, bootstrap = TRUE)
 }
 
 }
@@ -135,6 +205,14 @@ Kackar, R. N., & Harville, D. A. (1984). Approximations for standard errors of
 estimators of fixed and random effects in mixed linear models. \emph{Journal of the
 American Statistical Association}, 79(388), 853-862.
 \doi{10.1080/01621459.1984.10477102}
+
+Hothorn, T., Bretz, F., & Westfall, P. (2008). Simultaneous inference in general
+parametric models. \emph{Biometrical Journal}, 50(3), 346-363.
+\doi{10.1002/bimj.200810425}
+
+Chatterjee, S., Lahiri, P., & Li, H. (2008). Parametric bootstrap approximation to the
+distribution of EBLUP and related prediction intervals in linear mixed models.
+\emph{The Annals of Statistics}, 36(3), 1221-1245. \doi{10.1214/07-AOS512}
 }
 \seealso{
 \code{\link{maihda_table}} for the predicted stratum means and their IDs,
