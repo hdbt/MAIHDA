@@ -54,8 +54,10 @@ Shiny Dashboard
 ### 3. Model Fitting & Settings
 
 - Fit models with the **lme4** engine used by the interactive dashboard.
-  Bayesian **brms** models remain available from R code via
-  `fit_maihda(engine = "brms")`.
+  In R code,
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) runs
+  the same analysis, and `maihda(engine = "brms")` fits it with **brms**
+  as a Bayesian model.
 - Select covariates to control for within your models.
 - Choose whether to calculate **parametric bootstrap confidence
   intervals** to quantify uncertainty. When enabled, the dashboard

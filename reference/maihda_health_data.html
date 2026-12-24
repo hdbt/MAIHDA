@@ -113,10 +113,31 @@ supports design-weighted MAIHDA via the <code>sampling_weights</code> argument o
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">maihda_health_data</span><span class="op">)</span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Example usage:</span></span></span>
-<span class="r-in"><span><span class="co"># strata_result &lt;- make_strata(maihda_health_data, vars = c("Gender", "Race", "Education"))</span></span></span>
-<span class="r-in"><span><span class="co"># model &lt;- fit_maihda(BMI ~ Age + (1 | stratum), data = strata_result$data)</span></span></span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="co"># Null and adjusted model, VPC/ICC and PCV:</span></span></span>
+<span class="r-in"><span><span class="va">analysis</span> <span class="op">&lt;-</span> <span class="fu"><a href="maihda.html">maihda</a></span><span class="op">(</span><span class="va">BMI</span> <span class="op">~</span> <span class="va">Age</span> <span class="op">+</span> <span class="va">Gender</span> <span class="op">+</span> <span class="va">Race</span> <span class="op">+</span> <span class="va">Education</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">:</span><span class="va">Education</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                   data <span class="op">=</span> <span class="va">maihda_health_data</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">analysis</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">MAIHDA Analysis</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ===============</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Null formula:    BMI ~ Age + (1 | stratum)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Adjusted formula:BMI ~ Age + Gender + Race + Education + (1 | stratum)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Engine: lme4 | Family: gaussian</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> VPC/ICC (null): <span style="color: #D78700;">0.0627</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> PCV (null -&gt; adjusted): <span style="color: #D78700;">0.5957</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Between-stratum variance: 2.9001 (null) -&gt; 1.1724 (adjusted)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">  Variance basis: as fitted (REML for Gaussian lmer, matching summary())</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ~59.6% of the between-stratum variance is additive (the dimensions' main</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   effects); the remainder is the between-stratum variance remaining after the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   additive main effects -- a model-dependent quantity</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Strata: 50</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Intersectional interactions:</span> <span style="color: #D78700; font-weight: bold;">1</span> of 50 strata flagged (<span style="color: #555555;">95% interval, BH-adjusted</span>)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   strongest: male × White × Some College (<span style="color: #D78700;">+1.359</span>, above)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">Use summary() for variance components and plot(type = ...) for figures.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

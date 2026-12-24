@@ -323,6 +323,15 @@
   without `bootstrap = TRUE` refuses an impossible `conf_level` before
   any fit; it fitted every group and reported each as a failed fit.
 
+### Documentation
+
+- The binary-outcome and longitudinal vignettes, the README and
+  `inst/examples/example_workflow.R` lead with
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md);
+  [`vignette("introduction")`](https://hdbt.github.io/MAIHDA/articles/introduction.md)
+  has a table of which function to use for what
+  ([\#62](https://github.com/hdbt/MAIHDA/issues/62)).
+
 ## MAIHDA 0.3.1
 
 CRAN release: 2026-11-19

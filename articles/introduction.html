@@ -98,20 +98,102 @@ investigating intersectional health inequalities and understanding how
 joint social categories (e.g., Race x Gender x Education) influence
 individual outcomes.</p>
 <p>By utilizing multilevel mixed-effects models (via <code>lme4</code>
-or <code>brms</code>), MAIHDA allows researchers to: 1. Automatically
-construct intersectional strata. 2. Estimate between-stratum variance
-and Variance Partition Coefficients (VPC). 3. Evaluate the Proportional
-Change in Variance (PCV): a descriptive, model-dependent measure of how
-much the between-stratum variance changes when additive main effects are
-added (it is not a causal decomposition, and a negative PCV does not by
-itself establish hidden structural inequality). 4. Launch an interactive
-Shiny Dashboard for code-free analysis.</p>
+or <code>brms</code>), MAIHDA allows researchers to:</p>
+<ol style="list-style-type: decimal">
+<li>Automatically construct intersectional strata.</li>
+<li>Estimate between-stratum variance and Variance Partition
+Coefficients (VPC).</li>
+<li>Evaluate the Proportional Change in Variance (PCV): a descriptive,
+model-dependent measure of how much the between-stratum variance changes
+when additive main effects are added (it is not a causal decomposition,
+and a negative PCV does not by itself establish hidden structural
+inequality).</li>
+<li>Launch an interactive Shiny Dashboard for code-free analysis.</li>
+</ol>
 <p>The fastest way in is the <code><a href="../reference/maihda.html">maihda()</a></code> function: a single
 call runs the whole standard analysis and returns one object you can
 <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>.
 This vignette leads with that workflow, then opens it up to show the
 lower-level building blocks (<code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> and friends) for
 when you need finer control.</p>
+</div>
+<div class="section level2">
+<h2 id="which-function-should-i-use">Which function should I use?<a class="anchor" aria-label="anchor" href="#which-function-should-i-use"></a>
+</h2>
+<p>Start with <code><a href="../reference/maihda.html">maihda()</a></code>. The other functions prepare an
+analysis, report it, or do one part of it.</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">You want to</th>
+<th align="left">Use</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Check the sample and the strata <a href="planning_a_study.html">before fitting</a>
+</td>
+<td align="left"><code><a href="../reference/maihda_describe.html">maihda_describe()</a></code></td>
+</tr>
+<tr class="even">
+<td align="left">Run the standard analysis: null model, adjusted model,
+PCV, plots</td>
+<td align="left"><code><a href="../reference/maihda.html">maihda()</a></code></td>
+</tr>
+<tr class="odd">
+<td align="left">Run it on repeated measures, <a href="longitudinal.html">over time</a>
+</td>
+<td align="left"><code>maihda(..., id = , time = )</code></td>
+</tr>
+<tr class="even">
+<td align="left">Compare the inequality <a href="group_comparison.html">across groups</a>, such as countries</td>
+<td align="left">
+<code>maihda(..., group = )</code> or
+<code><a href="../reference/compare_maihda_groups.html">compare_maihda_groups()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td align="left">Make the <a href="reporting_results.html">tables of a
+report</a>
+</td>
+<td align="left"><code><a href="../reference/maihda_table.html">maihda_table()</a></code></td>
+</tr>
+<tr class="even">
+<td align="left">Estimate differences between chosen strata</td>
+<td align="left"><code><a href="../reference/maihda_contrasts.html">maihda_contrasts()</a></code></td>
+</tr>
+<tr class="odd">
+<td align="left">Fit one model on its own</td>
+<td align="left"><code><a href="../reference/fit_maihda.html">fit_maihda()</a></code></td>
+</tr>
+<tr class="even">
+<td align="left">Build the strata yourself, or reuse them in several
+models</td>
+<td align="left"><code><a href="../reference/make_strata.html">make_strata()</a></code></td>
+</tr>
+<tr class="odd">
+<td align="left">Work with models you have fitted: PCV, comparison,
+prediction</td>
+<td align="left">
+<code><a href="../reference/calculate_pcv.html">calculate_pcv()</a></code>,
+<code><a href="../reference/compare_maihda.html">compare_maihda()</a></code>, <code><a href="../reference/predict_maihda.html">predict_maihda()</a></code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>A standard analysis holds both of its models:
+<code>analysis$model</code> is the null model and
+<code>analysis$model_adjusted</code> the adjusted one.
+<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>,
+<code><a href="../reference/maihda_table.html">maihda_table()</a></code>, <code><a href="../reference/maihda_interactions.html">maihda_interactions()</a></code> and
+<code><a href="../reference/maihda_contrasts.html">maihda_contrasts()</a></code> take the analysis itself.
+<code><a href="../reference/calculate_pcv.html">calculate_pcv()</a></code>, <code><a href="../reference/compare_maihda.html">compare_maihda()</a></code>,
+<code><a href="../reference/predict_maihda.html">predict_maihda()</a></code>,
+<code><a href="../reference/maihda_discriminatory_accuracy.html">maihda_discriminatory_accuracy()</a></code>,
+<code><a href="../reference/maihda_vpc_response.html">maihda_vpc_response()</a></code> and <code><a href="../reference/maihda_mor.html">maihda_mor()</a></code> take a
+fitted model, so give them one of the two.</p>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
@@ -187,10 +269,10 @@ deriving the null by dropping them. (Omit them –
 <span><span class="co"><span style="color: #555555;">#&gt; </span></span></span>
 <span><span class="va">analysis</span><span class="op">$</span><span class="va">formula</span>        <span class="co"># null:     BMI ~ (1 | stratum)</span></span>
 <span><span class="co">#&gt; BMI ~ (1 | stratum)</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55c9514cccd0&gt;</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x5596b841c1e0&gt;</span></span>
 <span><span class="va">analysis</span><span class="op">$</span><span class="va">adjusted_formula</span>  <span class="co"># adjusted: BMI ~ Gender + Race + Education + (1 | stratum)</span></span>
 <span><span class="co">#&gt; BMI ~ Gender + Race + Education + (1 | stratum)</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55c94f5f2f80&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt; &lt;environment: 0x5596b6543ff0&gt;</span></span></code></pre></div>
 <p>The returned object carries everything: the full variance components,
 the PCV decomposition, and both fitted models.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">

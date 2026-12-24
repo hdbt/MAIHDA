@@ -100,6 +100,12 @@ plot(analysis) # plots all plot types
 
 ## Main Functions
 
+Start with
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md). The
+table [Which function should I
+use?](https://hdbt.github.io/MAIHDA/articles/introduction.html#which-function-should-i-use)
+in the introduction says when to use the others.
+
 ### `maihda()`
 
 A wrapper that runs the standard two-model MAIHDA workflow: it fits the
@@ -157,8 +163,14 @@ optional minimum count filtering.
 
 ### `fit_maihda()`
 
-Fits multilevel models using the lme4 (default), brms, WeMix
-(design-weighted, via `sampling_weights`), or ordinal
+Fits **one** multilevel model, the building block of
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md). Use it
+when you need a single model; for the full analysis (null model,
+adjusted model and PCV) call
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md).
+
+It uses the lme4 (default), brms, WeMix (design-weighted, via
+`sampling_weights`), or ordinal
 ([`ordinal::clmm`](https://rdrr.io/pkg/ordinal/man/clmm.html), selected
 automatically for ordered-factor outcomes) engine. Supports various
 families including gaussian, binomial, poisson, negbinomial
@@ -175,9 +187,10 @@ expected category scores).
 The *cross-classified* design crosses individuals’ intersectional strata
 with a higher-level **context** – hospitals (patient survival), schools
 (student achievement), neighbourhoods. Pass `context = "school"` to
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) (or to
 [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
-or [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) to
-fit `outcome ~ covars + (1 | stratum) + (1 | school)` in one model; the
+for a single model) to fit
+`outcome ~ covars + (1 | stratum) + (1 | school)` in one model; the
 summary then splits the unexplained variance into **between-stratum**
 (intersectional, net of the context), **between-context** (the general
 contextual effect), and **residual**, and `plot(type = "context_vpc")`
@@ -302,33 +315,34 @@ CIs per contribution (`bootstrap = TRUE`, lme4 only).
 ### Longitudinal (growth-curve) MAIHDA
 
 Supply `id` and `time` to
-[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)/[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
-for a 3-level growth-curve MAIHDA (occasions within individuals within
-strata, with random intercept *and* slope on time at both levels), the
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) for a
+3-level growth-curve MAIHDA (occasions within individuals within strata,
+with random intercept *and* slope on time at both levels), the
 life-course extension of Bell, Evans, Holman & Leckie (2024). The
 between-stratum VPC is then time-varying, and
-`maihda(decomposition = "longitudinal")` reports the PCV separately for
-the baseline (intercept) and the slope variance — the
-additive-vs-multiplicative split of the intersectional *trajectory*
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) reports
+the PCV separately for the baseline (intercept) and the slope variance —
+the additive-vs-multiplicative split of the intersectional *trajectory*
 inequality.
+[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+takes the same two arguments and fits a single growth model.
 
 ``` r
 
 data(maihda_long_data)   # 600 persons x 5 waves; gender x ethnicity x education strata
 
-# Time-varying VPC from a 3-level growth model
-m <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-                data = maihda_long_data, id = "id", time = "wave")
-summary(m)                         # baseline VPC + the VPC trajectory over waves
-plot(m, type = "vpc_trajectory")   # VPC(t) curve
-plot(m, type = "trajectories")     # predicted per-stratum mean trajectories
+# Null and adjusted 3-level growth models in one call
+analysis <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
+                   data = maihda_long_data, id = "id", time = "wave")
 
-# Additive-vs-multiplicative PCV (null vs adjusted growth model)
-a <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-            data = maihda_long_data, id = "id", time = "wave",
-            decomposition = "longitudinal")
-a$pcv                              # PCV_intercept (baseline) and PCV_slope (trajectory)
-plot(a, type = "pcv_trajectory")
+# Null model: the time-varying VPC
+summary(analysis)                         # baseline VPC + the VPC trajectory over waves
+plot(analysis, type = "vpc_trajectory")   # VPC(t) curve
+plot(analysis, type = "trajectories")     # predicted per-stratum mean trajectories
+
+# Null against adjusted model: the additive-vs-multiplicative PCV
+analysis$pcv                              # PCV_intercept (baseline) and PCV_slope (trajectory)
+plot(analysis, type = "pcv_trajectory")
 ```
 
 ### `run_maihda_app()`
@@ -342,15 +356,16 @@ visually.
 ``` r
 
 # Requires brms package
-model_brms <- fit_maihda(
-  BMI ~ Age + (1 | Gender:Race:Education),
+analysis_brms <- maihda(
+  BMI ~ Age + Gender + Race + Education + (1 | Gender:Race:Education),
   data = maihda_health_data,
   engine = "brms",
   chains = 4,
   iter = 2000
 )
 
-summary_brms <- summary(model_brms)
+analysis_brms            # VPC/ICC with its credible interval, and the PCV
+summary(analysis_brms)   # null model
 ```
 
 ## Design-Weighted MAIHDA (Survey Data)
@@ -382,8 +397,8 @@ stepwise_pcv(strata_data, "outcome", c("gender", "race", "education"),
 # Bayesian alternative: weights enter as likelihood weights (pseudo-posterior --
 # point estimates target the population-weighted estimand, not full design-based
 # inference; credible intervals are not design-based).
-fit_maihda(outcome ~ age + (1 | gender:race:education), data = survey_data,
-           engine = "brms", sampling_weights = "person_weight")
+maihda(outcome ~ age + (1 | gender:race:education), data = survey_data,
+       engine = "brms", sampling_weights = "person_weight")
 ```
 
 ## Stepwise Proportional Change in Variance (PCV)

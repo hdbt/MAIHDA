@@ -42,16 +42,18 @@ table(maihda_health_data$Obese)
 
 ## Fitting a logistic MAIHDA model
 
-[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
-detects a two-level outcome automatically. If you leave `family` at its
-default, the function switches to `family = "binomial"`, recodes the
-response to 0/1 for `glmer()`, and warns you so the change is never
-silent:
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) runs the
+whole analysis in one call. It fits the model above (the null model),
+fits the adjusted model that adds the main effects of gender, race and
+education, and compares the two. It also detects a two-level outcome: if
+you leave `family` at its default, the function switches to
+`family = "binomial"`, recodes the response to 0/1 for `glmer()`, and
+warns you so the change is never silent:
 
 ``` r
 
-model_null <- fit_maihda(
-  Obese ~ 1 + (1 | Gender:Race:Education),
+analysis <- maihda(
+  Obese ~ Gender + Race + Education + (1 | Gender:Race:Education),
   data = maihda_health_data
 )
 #> Warning: The outcome variable appears to be binary. Automatically switching to
@@ -66,8 +68,8 @@ recommended form for scripts:
 
 ``` r
 
-model_null <- fit_maihda(
-  Obese ~ 1 + (1 | Gender:Race:Education),
+analysis <- maihda(
+  Obese ~ Gender + Race + Education + (1 | Gender:Race:Education),
   data   = maihda_health_data,
   family = "binomial"
 )
@@ -76,6 +78,40 @@ model_null <- fit_maihda(
 > If you actually want a linear probability model on a 0/1 outcome, ask
 > for it explicitly with `family = "gaussian"`; the auto-switch only
 > fires for the default family.
+
+Printing the analysis gives the headline numbers, which the sections
+below take one at a time:
+
+``` r
+
+analysis
+#> MAIHDA Analysis
+#> ===============
+#> 
+#> Null formula:    Obese ~ (1 | stratum)
+#> Adjusted formula:Obese ~ Gender + Race + Education + (1 | stratum)
+#> Engine: lme4 | Family: binomial
+#> VPC/ICC (null): 0.0634
+#> PCV (null -> adjusted): 0.7760
+#> Between-stratum variance: 0.2227 (null) -> 0.0499 (adjusted)
+#>   ~77.6% of the between-stratum variance is additive (the dimensions' main
+#>   effects); the remainder is the between-stratum variance remaining after the
+#>   additive main effects -- a model-dependent quantity
+#> 
+#> Note: these are maximum-likelihood variances. With few or small strata they run
+#> low, and lower the more fixed effects a model has, so the PCV runs high;
+#> estimation = "REML" compares REML-type variances instead (see ?calculate_pcv).
+#> 
+#> Discriminatory accuracy (null model):
+#>   AUC: 0.626 | MOR: 1.569 | cases/controls: 1077/1923
+#>   Adjusted-model AUC: 0.613
+#> Strata: 50
+#> Intersectional interactions: 1 of 50 strata flagged (95% interval, BH-adjusted)
+#>   strongest: male × White × Some College (+0.371, above)
+#> 
+#> Use summary() for variance components and plot(type = ...) for figures.
+#> 
+```
 
 ## The VPC is on the latent scale
 
@@ -90,10 +126,11 @@ probability scale.
 
 ``` r
 
-summary_null <- summary(model_null)
-print(summary_null)
+summary(analysis)       # the null model
 #> MAIHDA Model Summary
 #> ====================
+#> 
+#> Null model. Use which = "adjusted" for the adjusted model.
 #> 
 #> Variance Partition Coefficient (VPC/ICC):
 #>   Estimate: 0.0634
@@ -147,7 +184,8 @@ share of latent variation in the odds of obesity. As in the Gaussian
 case, the stratum random effects capture the *combined* additive +
 interaction differences across strata; they isolate the *pure*
 intersectional (interaction) component only once the additive main
-effects of the strata variables are in the model.
+effects of the strata variables are in the model, as they are in the
+adjusted model.
 
 > For a binomial model
 > [`summary()`](https://rdrr.io/r/base/summary.html) reports the
@@ -162,11 +200,11 @@ For an interpretable **probability-scale** complement to the
 latent-scale VPC, the package provides
 [`maihda_vpc_response()`](https://hdbt.github.io/MAIHDA/reference/maihda_vpc_response.md),
 which estimates the response-scale VPC by simulation (Goldstein et al.
-2002):
+2002). It takes one fitted model; `analysis$model` is the null model:
 
 ``` r
 
-maihda_vpc_response(model_null, seed = 1)
+maihda_vpc_response(analysis$model, seed = 1)
 #> Response-scale VPC (simulation method)
 #>   VPC: 0.0478
 #>   10000 simulated stratum effects; between-stratum variance 0.2227 (latent scale).
@@ -176,39 +214,127 @@ maihda_vpc_response(model_null, seed = 1)
 Report it *alongside* – not instead of – the latent-scale VPC: it
 depends on the overall prevalence, and for adjusted models it is
 evaluated at the mean covariate profile, so it is best read from the
-null model.
+null model. `response_vpc = TRUE` in the
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) call
+(with a `seed`) puts it into the printed analysis.
 
 ## Adjusted model and PCV
 
-A “Model 2” adds individual-level covariates to ask how much of the
-between-stratum variation they account for. Here we adjust for age, fit
-on the **same analytic sample and strata** as the null model, and
-compare with
-[`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md).
-PCV compares variances across models, so both must use the same
-complete-case sample:
+The adjusted model adds the main effects of gender, race and education.
+The PCV is the share by which the between-stratum variance falls when
+they enter: the additive part of the inequality. The sum of the three
+main effects does not explain the rest.
 
 ``` r
 
-health_complete <- maihda_health_data[complete.cases(
-  maihda_health_data[, c("Obese", "Age", "Gender", "Race", "Education")]
-), ]
+analysis$pcv
+#> Proportional Change in Variance (PCV)
+#> =====================================
+#> 
+#> PCV: 0.7760
+#> 
+#> Variance basis: as fitted (maximum likelihood)
+#> 
+#> Between-stratum variance:
+#>   Model 1: 0.222680
+#>   Model 2: 0.049874
+#>   Change:  0.172806 (77.60%)
+#> 
+#> Interpretation (PCV is the proportional change in between-stratum
+#> variance between the models):
+#>   Between-stratum variance is 77.6% lower in Model 2 than in Model 1.
+#> 
+#> Note: these are maximum-likelihood variances. With few or small strata they run
+#> low, and lower the more fixed effects a model has, so the PCV runs high;
+#> estimation = "REML" compares REML-type variances instead (see ?calculate_pcv).
+#> 
+```
 
-model_null2 <- fit_maihda(
-  Obese ~ 1 + (1 | Gender:Race:Education),
-  data = health_complete, family = "binomial"
-)
-#> Binary outcome 'Obese' recoded to 0/1: 'No' = 0 (reference), 'Yes' = 1 (modeled event). Set the factor levels (or supply a 0/1 outcome) to control which level is the event.
+`summary(analysis, which = "adjusted")` shows the main effects
+themselves.
 
-# Model 2: adjust for an individual-level covariate (age)
-model_adj <- fit_maihda(
+The same caveats as in the continuous case apply, with one extra
+wrinkle: for non-Gaussian models the latent residual variance is fixed
+by the link, so a change in the between-stratum variance is partly a
+**rescaling** of the latent scale (Bauer 2009; Mood 2010), not only
+“variance explained”. Interpret the PCV as a model-dependent,
+descriptive change, not a causal decomposition.
+
+`glmer()` estimates these variances by maximum likelihood. With few or
+small strata they run low, and lower the more fixed effects a model has
+(Harville 1977), so the PCV runs high – most of all when the second
+model adds the strata’s own main effects, as the adjusted model does.
+`estimation = "REML"` compares REML-type variances instead, the
+counterpart of what the default does for a continuous outcome (Patterson
+and Thompson 1971). It needs strata large enough for their own estimates
+to be precise (see
+[`?calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)).
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) takes it
+as an argument;
+[`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)
+applies it to the two models the analysis already holds:
+
+``` r
+
+pcv_reml <- calculate_pcv(analysis$model, analysis$model_adjusted,
+                          estimation = "REML")
+pcv_reml
+#> Proportional Change in Variance (PCV)
+#> =====================================
+#> 
+#> PCV: 0.5530
+#> 
+#> Variance basis: REML-type (fixed effects integrated out; see ?calculate_pcv)
+#> 
+#> Between-stratum variance:
+#>   Model 1: 0.232744
+#>   Model 2: 0.104044
+#>   Change:  0.128700 (55.30%)
+#>   As fitted (maximum likelihood): 0.222680 -> 0.049874, PCV 0.7760
+#> 
+#> Interpretation (PCV is the proportional change in between-stratum
+#> variance between the models):
+#>   Between-stratum variance is 55.3% lower in Model 2 than in Model 1.
+```
+
+The additive share is 78% with the variances as fitted and 55% with the
+REML-type ones, so say which of the two you report.
+
+> **When lme4 reports a convergence problem.** lme4’s convergence checks
+> may find that an adjusted model “failed to converge” or “is nearly
+> unidentifiable”, most often when the model also has a covariate far
+> from zero or in large units, such as `Age` in years. lme4 takes its
+> checks in the units of the covariates and with a tight tolerance, so
+> they can fire at the maximum itself. The package fits such a model
+> once more from its estimates and returns that fit when lme4 accepts
+> it. Otherwise it measures the fit with the fixed effects centred and
+> scaled, counts it as converged within a tenth of a standard error of
+> the maximum, and does not pass lme4’s warning on:
+> [`print()`](https://rdrr.io/r/base/print.html) says what lme4 warned
+> of and how far the fit is from the maximum. Centring and scaling the
+> covariate, together with
+> `control = lme4::glmerControl(optimizer = "bobyqa")`, usually keeps
+> lme4’s checks from firing.
+
+### The PCV of another covariate
+
+A covariate in the
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) formula
+enters both models, so the PCV of the analysis never counts it. To ask
+how much of the between-stratum variance a covariate accounts for, here
+age, fit that one model with
+[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+and compare it with the null model:
+
+``` r
+
+model_age <- fit_maihda(
   Obese ~ Age + (1 | Gender:Race:Education),
-  data = health_complete, family = "binomial"
+  data = maihda_health_data, family = "binomial"
 )
 #> Binary outcome 'Obese' recoded to 0/1: 'No' = 0 (reference), 'Yes' = 1 (modeled event). Set the factor levels (or supply a 0/1 outcome) to control which level is the event.
 
-pcv <- calculate_pcv(model_null2, model_adj)
-print(pcv)
+calculate_pcv(analysis$model, model_age)
 #> Proportional Change in Variance (PCV)
 #> =====================================
 #> 
@@ -231,83 +357,25 @@ print(pcv)
 #> 
 ```
 
-The same caveats as in the continuous case apply, with one extra
-wrinkle: for non-Gaussian models the latent residual variance is fixed
-by the link, so a change in the between-stratum variance is partly a
-**rescaling** of the latent scale (Bauer 2009; Mood 2010), not only
-“variance explained”. Interpret the PCV as a model-dependent,
-descriptive change, not a causal decomposition.
-
-`glmer()` estimates these variances by maximum likelihood. With few or
-small strata they run low, and lower the more fixed effects a model has
-(Harville 1977), so the PCV runs high – most of all when the second
-model adds the strata’s own main effects. `estimation = "REML"` compares
-REML-type variances instead, the counterpart of what the default does
-for a continuous outcome (Patterson and Thompson 1971). It needs strata
-large enough for their own estimates to be precise (see
-[`?calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)):
-
-``` r
-
-calculate_pcv(model_null2, model_adj, estimation = "REML")
-#> Proportional Change in Variance (PCV)
-#> =====================================
-#> 
-#> PCV: 0.0145
-#> 
-#> Variance basis: REML-type (fixed effects integrated out; see ?calculate_pcv)
-#> 
-#> Between-stratum variance:
-#>   Model 1: 0.232744
-#>   Model 2: 0.229367
-#>   Change:  0.003377 (1.45%)
-#>   As fitted (maximum likelihood): 0.222680 -> 0.218955, PCV 0.0167
-#> 
-#> Interpretation (PCV is the proportional change in between-stratum
-#> variance between the models):
-#>   Between-stratum variance is 1.5% lower in Model 2 than in Model 1.
-```
-
-> **A note on adjusting for the strata’s own categories.** If instead
-> you add the *categorical* main effects that define the strata (e.g.
-> `Obese ~ Gender + Race + Education + ...`) to recover the
-> additive-vs-interaction split shown in the
-> [introduction](https://hdbt.github.io/MAIHDA/articles/introduction.md),
-> lme4’s convergence checks may find that the model “failed to converge”
-> or “is nearly unidentifiable”, most often when the model also has a
-> covariate far from zero or in large units, such as `Age` in years.
-> lme4 takes its checks in the units of the covariates and with a tight
-> tolerance, so they can fire at the maximum itself.
-> [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
-> fits such a model once more from its estimates and returns that fit
-> when lme4 accepts it. Otherwise it measures the fit with the fixed
-> effects centred and scaled, counts it as converged within a tenth of a
-> standard error of the maximum, and does not pass lme4’s warning on:
-> [`print()`](https://rdrr.io/r/base/print.html) says what lme4 warned
-> of and how far the fit is from the maximum. Centring and scaling the
-> covariate, together with
-> `control = lme4::glmerControl(optimizer = "bobyqa")`, usually keeps
-> lme4’s checks from firing.
+Age accounts for hardly any of it. The two models must have the same
+rows and strata, as they do here, where no age is missing. With a
+covariate that has missing values, drop those rows before you fit either
+model.
 
 ## What “interaction” means on the logit scale
 
-Once those main effects *are* in the model, the stratum random effect is
-the pure intersectional component, and
+In the adjusted model the stratum random effect is the pure
+intersectional component.
 [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)
-flags the strata whose component is credibly non-zero:
+reads it from the analysis and flags the strata whose component is
+credibly non-zero:
 
 ``` r
 
-model_int <- fit_maihda(
-  Obese ~ Gender + Race + Education + (1 | Gender:Race:Education),
-  data = health_complete, family = "binomial"
-)
-#> Binary outcome 'Obese' recoded to 0/1: 'No' = 0 (reference), 'Yes' = 1 (modeled event). Set the factor levels (or supply a 0/1 outcome) to control which level is the event.
-
-maihda_interactions(model_int)
+maihda_interactions(analysis)
 #> ── Intersectional interactions ─────────────────────────────────────────────────
 #> 1 of 50 strata flagged (95% interval; BH-adjusted conservative p-values).
-#> Model: adjusted; interaction on the link (latent) scale.
+#> Model: adjusted (two-model); interaction on the link (latent) scale.
 #> A log-odds departure (logit link): the flags test additivity on the link
 #>   scale, not in risks.
 #>   prob_diff is that same departure in probability points (pi_j - pi^A_j);
@@ -409,10 +477,10 @@ for it with `scale = "response"`:
 
 ``` r
 
-maihda_interactions(model_int, scale = "response")
+maihda_interactions(analysis, scale = "response")
 #> ── Intersectional interactions ─────────────────────────────────────────────────
 #> 1 of 50 strata flagged (95% interval; BH-adjusted conservative p-values).
-#> Model: adjusted; interaction on the response (outcome) scale.
+#> Model: adjusted (two-model); interaction on the response (outcome) scale.
 #> A probability difference (pi_j - pi^A_j, Evans et al. 2024): the
 #>   interaction carried onto the outcome scale; flags match the
 #>   log-odds scale.
@@ -451,7 +519,7 @@ can actually answer:
 
 ``` r
 
-table(maihda_interactions(model_int, scale = "response", rope = 0.02)$decision)
+table(maihda_interactions(analysis, scale = "response", rope = 0.02)$decision)
 #> 
 #> inconclusive     relevant 
 #>           49            1
@@ -461,37 +529,34 @@ table(maihda_interactions(model_int, scale = "response", rope = 0.02)$decision)
 `scale = "response"` re-expresses the multiplicative interaction, it
 does not replace it with the risk-difference one. Fit a linear
 probability model instead (as in Rodriguez-Lopez et al. 2023):
-`family = "gaussian"` on the 0/1 outcome, the option
-[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
-points at when it auto-detects a binary outcome. There the BLUP *is* the
-risk-difference interaction by construction, at the usual costs
-(predictions outside $`[0, 1]`$, heteroskedastic residuals).
+`family = "gaussian"` on the 0/1 outcome, the option that the warning at
+the top of this page names. There the BLUP *is* the risk-difference
+interaction by construction, at the usual costs (predictions outside
+$`[0, 1]`$, heteroskedastic residuals).
 
 ## Discriminatory accuracy (AUC and Median Odds Ratio)
 
 The VPC summarises *variation*; discriminatory accuracy summarises
-*prediction*. For a binomial model this is reported **automatically**:
-[`summary()`](https://rdrr.io/r/base/summary.html) of a binomial
-`maihda_model` carries a `discriminatory_accuracy` slot, and
-`maihda(..., family = "binomial")` surfaces it on its summaries and
-headline [`print()`](https://rdrr.io/r/base/print.html). The explicit
+*prediction*. For a binomial model
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) reports
+it **automatically**, in its headline
+[`print()`](https://rdrr.io/r/base/print.html) and in the
+`discriminatory_accuracy` slot of its summaries.
 [`maihda_discriminatory_accuracy()`](https://hdbt.github.io/MAIHDA/reference/maihda_discriminatory_accuracy.md)
-below is the same quantity on its own – it bundles the two
-individual-level summaries for a logistic MAIHDA model: the **AUC /
-C-statistic** (how well the predicted probabilities separate cases from
-non-cases) and the **Median Odds Ratio (MOR)** of Larsen and Merlo
-(2005), the between-stratum heterogeneity expressed on the odds-ratio
-scale. The strata-only model’s AUC is the discriminatory accuracy of the
-intersectional strata *themselves* – the central quantity of Merlo
-(2018). Comparing it with the adjusted model shows whether individual
-information beyond stratum membership sharpens classification:
+returns the same quantity on its own, for one fitted model. It bundles
+the two individual-level summaries for a logistic MAIHDA model: the
+**AUC / C-statistic** (how well the predicted probabilities separate
+cases from non-cases) and the **Median Odds Ratio (MOR)** of Larsen and
+Merlo (2005), the between-stratum heterogeneity expressed on the
+odds-ratio scale. The strata-only model’s AUC is the discriminatory
+accuracy of the intersectional strata *themselves* – the central
+quantity of Merlo (2018). Comparing it with the model that has age as
+well shows whether individual information beyond stratum membership
+sharpens classification:
 
 ``` r
 
-da_null <- maihda_discriminatory_accuracy(model_null2)
-da_adj  <- maihda_discriminatory_accuracy(model_adj)
-
-da_null
+maihda_discriminatory_accuracy(analysis$model)  # null model: the strata alone
 #> Discriminatory accuracy (binomial MAIHDA)
 #>   AUC (C-statistic): 0.626
 #>   Median Odds Ratio: 1.569
@@ -500,7 +565,7 @@ da_null
 #>   model, so it is optimistically biased -- more so with sparse strata. It
 #>   is a descriptive measure, not cross-validated out-of-sample discrimination.)
 #> 
-da_adj
+maihda_discriminatory_accuracy(model_age)       # the strata and age
 #> Discriminatory accuracy (binomial MAIHDA)
 #>   AUC (C-statistic): 0.628
 #>   Median Odds Ratio: 1.563
@@ -518,8 +583,8 @@ Mann-Whitney U statistic, so it needs no extra package), and
 
 ``` r
 
-prob_null <- predict_maihda(model_null2, type = "individual", scale = "response")
-y_obs     <- as.numeric(lme4::getME(model_null2$model, "y"))
+prob_null <- predict_maihda(analysis$model, type = "individual", scale = "response")
+y_obs     <- as.numeric(lme4::getME(analysis$model$model, "y"))
 
 maihda_auc(prob_null, y_obs)
 #> [1] 0.6261898
@@ -528,11 +593,13 @@ maihda_auc(prob_null, y_obs)
 An AUC of 0.5 is chance. Here both models sit around 0.6: even a
 non-trivial between-stratum VPC translates into only **modest** accuracy
 at the *individual* level – exactly the cautionary message that
-motivates discriminatory-accuracy reporting in MAIHDA. Note the adjusted
-model barely moves the AUC: the categorical covariates that *define* the
-strata are already captured by stratum membership, so only the
-continuous covariate (`Age`) adds genuinely new individual-level
-information.
+motivates discriminatory-accuracy reporting in MAIHDA. Age is new
+information about the individual, and it barely moves the AUC. The
+adjusted model of the analysis has no information beyond the strata at
+all: its main effects are those of the categories that *define* them. It
+still predicts one probability per stratum and only orders the strata a
+little differently, hence the similar AUC that the printed analysis
+gives for it.
 
 > **The MOR needs the logit link.** The Median Odds Ratio is an
 > odds-ratio-scale quantity, so it is defined only for
@@ -547,20 +614,22 @@ information.
 ## Plots adapt to the binomial family
 
 The standard plots recognise the binomial family and switch to the
-probability scale and to deviance-based diagnostics automatically:
+probability scale and to deviance-based diagnostics automatically.
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html) on the analysis
+draws each one from the model it is meant for:
 
 ``` r
 
-# Predicted probabilities per stratum with intervals
-plot(model_adj, type = "predicted")
+# Predicted probabilities per stratum with intervals -- adjusted model
+plot(analysis, type = "predicted")
 ```
 
 ![](binary_outcomes_files/figure-html/plot-predicted-1.png)
 
 ``` r
 
-# Latent-scale variance partition
-plot(model_adj, type = "vpc")
+# Latent-scale variance partition -- null model
+plot(analysis, type = "vpc")
 ```
 
 ![](binary_outcomes_files/figure-html/plot-vpc-1.png)
@@ -568,8 +637,8 @@ plot(model_adj, type = "vpc")
 ``` r
 
 # For binomial fits the dashboard highlights the largest absolute
-# deviance residuals rather than raw deviations from the mean.
-plot(model_adj, type = "prediction_deviation")
+# deviance residuals rather than raw deviations from the mean -- adjusted model
+plot(analysis, type = "prediction_deviation")
 ```
 
 ![](binary_outcomes_files/figure-html/plot-prediction-deviation-1.png)
@@ -582,14 +651,14 @@ for how to read each of these.
 
 A Poisson (count) outcome follows the identical pattern – pass
 `family = "poisson"` to
-[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md).
-The VPC then uses the log-link latent-scale residual variance, and the
-summary, PCV, and plotting helpers all behave as above.
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md). The VPC
+then uses the log-link latent-scale residual variance, and the summary,
+PCV, and plotting helpers all behave as above.
 
 One thing to watch with counts: that latent-scale residual variance is
 an *approximation*, and which one you use matters when the outcome is
-rare. `fit_maihda(count_approximation = )` offers the three of Nakagawa
-et al. (2017) – `"lognormal"` (the default), `"delta"` and `"trigamma"`.
+rare. `maihda(count_approximation = )` offers the three of Nakagawa et
+al. (2017) – `"lognormal"` (the default), `"delta"` and `"trigamma"`.
 They agree above a mean count of about 2 and diverge sharply below it:
 at a mean count of 0.34 they give level-1 variances of 1.37, 2.94 and
 9.76, so the same model reports a VPC six times larger under one than
@@ -602,9 +671,9 @@ negative-binomial model
 [`maihda_vpc_response()`](https://hdbt.github.io/MAIHDA/reference/maihda_vpc_response.md)
 evaluates the exact expressions of Leckie et al. (2020): the share of
 the variance of the observed counts that lies between strata, with no
-level-1 approximation to choose. `summary(response_vpc = TRUE)` prints
-it below the latent-scale VPC. The two answer different questions, so
-say which one you report.
+level-1 approximation to choose. `maihda(response_vpc = TRUE)` adds it
+to the summary, below the latent-scale VPC. The two answer different
+questions, so say which one you report.
 
 ## References
 

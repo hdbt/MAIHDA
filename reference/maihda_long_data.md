@@ -2,14 +2,14 @@
 
 A simulated long-format (one row per person-occasion) panel for
 demonstrating **longitudinal / growth-curve MAIHDA**
-(`fit_maihda(id =, time =)` and
-`maihda(decomposition = "longitudinal")`). 600 individuals are each
-measured over five waves on a continuous wellbeing score, within 12
-intersectional strata defined by gender x ethnicity x education. The
-between-stratum *trajectory* differences are constructed to be mostly
-additive (each dimension's main effect on the baseline level and on the
-rate of change) with one genuine multiplicative interaction, so the
-longitudinal PCV – a high but sub-1 `PCV_slope` – is demonstrable.
+(`maihda(id =, time =)` and, for a single model,
+`fit_maihda(id =, time =)`). 600 individuals are each measured over five
+waves on a continuous wellbeing score, within 12 intersectional strata
+defined by gender x ethnicity x education. The between-stratum
+*trajectory* differences are constructed to be mostly additive (each
+dimension's main effect on the baseline level and on the rate of change)
+with one genuine multiplicative interaction, so the longitudinal PCV – a
+high but sub-1 `PCV_slope` – is demonstrable.
 
 ## Usage
 
@@ -66,12 +66,14 @@ follows the longitudinal MAIHDA of Bell, Evans, Holman & Leckie (2024)
 ``` r
 data(maihda_long_data)
 # \donttest{
-# Time-varying VPC from a 3-level growth model:
-m <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-                data = maihda_long_data, id = "id", time = "wave")
-summary(m)
+# Null and adjusted 3-level growth models:
+analysis <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
+                   data = maihda_long_data, id = "id", time = "wave")
+summary(analysis)   # null model: the time-varying VPC
 #> MAIHDA Model Summary
 #> ====================
+#> 
+#> Null model. Use which = "adjusted" for the adjusted model.
 #> 
 #> Variance Partition Coefficient (VPC/ICC) at baseline (wave = 0):
 #>   Estimate: 0.3985
@@ -119,12 +121,7 @@ summary(m)
 #>       10         10    Men × EthC × Low      -0.82706 0.13287 -1.08747  -0.5666
 #>   ... and 2 more strata
 #>   (random slope not shown; use predict(type = "strata") for the per-stratum intercept and slope, or plot(type = "trajectories")).
-
-# Additive-vs-multiplicative PCV (null vs adjusted growth model):
-a <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-            data = maihda_long_data, id = "id", time = "wave",
-            decomposition = "longitudinal")
-a$pcv
+analysis$pcv        # additive-vs-multiplicative PCV of baseline and slope
 #> Longitudinal PCV (additive vs. multiplicative intersectionality)
 #> ================================================================
 #> 

@@ -58,17 +58,19 @@ and a numeric time (`wave`).
 ## Fitting and the time-varying VPC
 
 Supply `id` and `time` to
-[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md).
-You only need to write the strata shorthand `(1 | var1:var2)`; the
-growth slopes on time are added for you.
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md). You
+only need to write the strata shorthand `(1 | var1:var2)`; the growth
+slopes on time are added for you.
 
 ``` r
 
-m <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-                data = maihda_long_data, id = "id", time = "wave")
-summary(m)
+analysis <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
+                   data = maihda_long_data, id = "id", time = "wave")
+summary(analysis)       # the null model
 #> MAIHDA Model Summary
 #> ====================
+#> 
+#> Null model. Use which = "adjusted" for the adjusted model.
 #> 
 #> Variance Partition Coefficient (VPC/ICC) at baseline (wave = 0):
 #>   Estimate: 0.3985
@@ -118,20 +120,24 @@ summary(m)
 #>   (random slope not shown; use predict(type = "strata") for the per-stratum intercept and slope, or plot(type = "trajectories")).
 ```
 
+The call fits two growth models: the null model shown above, and an
+adjusted model, which the decomposition section below compares with it.
+
 [`summary()`](https://rdrr.io/r/base/summary.html) reports the VPC at
 the baseline (reference time, the earliest wave) and the full trajectory
 of the VPC across the observed times. Plot it:
 
 ``` r
 
-plot(m, type = "vpc_trajectory")   # VPC(t), with the reference time marked
+# Both from the null model
+plot(analysis, type = "vpc_trajectory")   # VPC(t), with the reference time marked
 ```
 
 ![](longitudinal_files/figure-html/vpc-traj-1.png)
 
 ``` r
 
-plot(m, type = "trajectories")     # predicted per-stratum mean trajectories
+plot(analysis, type = "trajectories")     # predicted per-stratum mean trajectories
 ```
 
 ![](longitudinal_files/figure-html/vpc-traj-2.png)
@@ -173,7 +179,7 @@ equation (5):
 
 ``` r
 
-s <- summary(m)
+s <- summary(analysis)
 c(intercept = s$longitudinal$vpc_intercept, slope = s$longitudinal$vpc_slope)
 #> intercept     slope 
 #> 0.6146509 0.6887527
@@ -189,15 +195,17 @@ instruments where the headline VPC is not.
 Both are shares of a *between-stratum* variance, which a MAIHDA
 estimates from few strata by construction, so report them with their
 interval – `vpc_intercept_ci` and `vpc_slope_ci`, filled in by
-`summary(bootstrap = TRUE)` here (not run in the vignette, because it
-refits the model many times) and by the posterior for a `brms` fit,
+`maihda(bootstrap = TRUE)` here (not run in the vignette, because it
+refits the models many times) and by the posterior for a `brms` fit,
 which needs no refitting:
 
 ``` r
 
-s_ci <- summary(m, bootstrap = TRUE, n_boot = 500)
-s_ci$longitudinal$vpc_intercept_ci
-s_ci$longitudinal$vpc_slope_ci
+analysis_ci <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
+                      data = maihda_long_data, id = "id", time = "wave",
+                      bootstrap = TRUE, n_boot = 500)
+summary(analysis_ci)$longitudinal$vpc_intercept_ci
+summary(analysis_ci)$longitudinal$vpc_slope_ci
 ```
 
 The point estimates differ in kind between the two engines, and the
@@ -235,18 +243,17 @@ reported here unless the reference points are aligned.
 
 ## Decomposing the trajectory: additive vs. multiplicative
 
-`maihda(decomposition = "longitudinal")` (selected automatically when
-`id`/`time` are supplied) fits a null growth model and an adjusted
-growth model. The adjusted model adds the dimensions’ main effects and
-their interactions with time (`dim:time`), so the stratum-level variance
-it leaves behind is the interaction beyond additive.
+With `id` and `time`,
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) selects
+`decomposition = "longitudinal"` by itself and fits a null growth model
+and an adjusted growth model. The adjusted model adds the dimensions’
+main effects and their interactions with time (`dim:time`), so the
+stratum-level variance it leaves behind is the interaction beyond
+additive. The analysis above holds the comparison of the two:
 
 ``` r
 
-a <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-            data = maihda_long_data, id = "id", time = "wave",
-            decomposition = "longitudinal")
-a$pcv
+analysis$pcv
 #> Longitudinal PCV (additive vs. multiplicative intersectionality)
 #> ================================================================
 #> 
@@ -274,7 +281,8 @@ The PCV is reported separately for the two pieces of the trajectory:
 
 ``` r
 
-plot(a, type = "pcv_trajectory")   # the additive share over time
+# Null against adjusted model: the additive share over time
+plot(analysis, type = "pcv_trajectory")
 ```
 
 ![](longitudinal_files/figure-html/pcv-traj-1.png)
@@ -368,17 +376,18 @@ strata; the understatement shrinks as strata are added.
   rank-deficient block is therefore weak evidence that the strata do not
   diverge over time.
 
-  Both structures share the same fixed effects, so their fits can be
-  compared with `AIC`:
+  A null model without the stratum slope has the same fixed effects as
+  the one with it, so the two fits can be compared with `AIC`.
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  fits that one model on its own; `analysis$model` is the null model
+  with the slope:
 
   ``` r
 
-  m_slope <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-                        data = maihda_long_data, id = "id", time = "wave")
   m_level <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
                         data = maihda_long_data, id = "id", time = "wave",
                         stratum_slope = FALSE)
-  AIC(m_slope$model) - AIC(m_level$model)   # negative favours keeping the slope
+  AIC(analysis$model$model) - AIC(m_level$model)   # negative favours keeping the slope
   ```
 
   With few strata this comparison has little power: it often favours

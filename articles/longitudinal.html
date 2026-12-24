@@ -144,17 +144,19 @@ interpretable.</p>
 <h2 id="fitting-and-the-time-varying-vpc">Fitting and the time-varying VPC<a class="anchor" aria-label="anchor" href="#fitting-and-the-time-varying-vpc"></a>
 </h2>
 <p>Supply <code>id</code> and <code>time</code> to
-<code><a href="../reference/fit_maihda.html">fit_maihda()</a></code>. You only need to write the strata shorthand
+<code><a href="../reference/maihda.html">maihda()</a></code>. You only need to write the strata shorthand
 <code>(1 | var1:var2)</code>; the growth slopes on time are added for
 you.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">m</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
-<span>                data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">m</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">analysis</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
+<span>                   data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis</span><span class="op">)</span>       <span class="co"># the null model</span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">MAIHDA Model Summary</span></span></span>
 <span><span class="co">#&gt; ====================</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Variance Partition Coefficient (VPC/ICC) at baseline (wave = 0):</span></span>
+<span><span class="co">#&gt; <span style="color: #555555;">Null model. Use which = "adjusted" for the adjusted model.</span></span></span>
+<span><span class="co"><span style="color: #555555;">#&gt; </span></span></span>
+<span><span class="co"><span style="color: #555555;">#&gt; </span>Variance Partition Coefficient (VPC/ICC) at baseline (wave = 0):</span></span>
 <span><span class="co">#&gt;   Estimate: <span style="color: #D78700;">0.3985</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">Variance Components:</span></span></span>
@@ -200,14 +202,18 @@ you.</p>
 <span><span class="co">#&gt;       10         10    Men × EthC × Low      -0.82706 0.13287 -1.08747  -0.5666</span></span>
 <span><span class="co">#&gt;   ... and 2 more strata</span></span>
 <span><span class="co">#&gt;   (random slope not shown; use predict(type = "strata") for the per-stratum intercept and slope, or plot(type = "trajectories")).</span></span></code></pre></div>
+<p>The call fits two growth models: the null model shown above, and an
+adjusted model, which the decomposition section below compares with
+it.</p>
 <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> reports the VPC at the baseline (reference
 time, the earliest wave) and the full trajectory of the VPC across the
 observed times. Plot it:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">m</span>, type <span class="op">=</span> <span class="st">"vpc_trajectory"</span><span class="op">)</span>   <span class="co"># VPC(t), with the reference time marked</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="co"># Both from the null model</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"vpc_trajectory"</span><span class="op">)</span>   <span class="co"># VPC(t), with the reference time marked</span></span></code></pre></div>
 <p><img src="longitudinal_files/figure-html/vpc-traj-1.png" class="r-plt" alt="" width="672"></p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">m</span>, type <span class="op">=</span> <span class="st">"trajectories"</span><span class="op">)</span>     <span class="co"># predicted per-stratum mean trajectories</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"trajectories"</span><span class="op">)</span>     <span class="co"># predicted per-stratum mean trajectories</span></span></code></pre></div>
 <p><img src="longitudinal_files/figure-html/vpc-traj-2.png" class="r-plt" alt="" width="672"></p>
 <p>A rising VPC trajectory means the strata fan out over time
 (intersectional inequality grows).</p>
@@ -237,7 +243,7 @@ measurement</em> a stratum accounts for:</p>
 \operatorname{VPC}_{\text{slope}} = \frac{\operatorname{SlopeVar}_S(t_0)}
   {\operatorname{SlopeVar}_S(t_0) + \operatorname{SlopeVar}_I(t_0)}.</annotation></semantics></math></p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">m</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>intercept <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_intercept</span>, slope <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_slope</span><span class="op">)</span></span>
 <span><span class="co">#&gt; intercept     slope </span></span>
 <span><span class="co">#&gt; 0.6146509 0.6887527</span></span></code></pre></div>
@@ -253,13 +259,15 @@ the headline VPC is not.</p>
 MAIHDA estimates from few strata by construction, so report them with
 their interval – <code>vpc_intercept_ci</code> and
 <code>vpc_slope_ci</code>, filled in by
-<code>summary(bootstrap = TRUE)</code> here (not run in the vignette,
-because it refits the model many times) and by the posterior for a
+<code>maihda(bootstrap = TRUE)</code> here (not run in the vignette,
+because it refits the models many times) and by the posterior for a
 <code>brms</code> fit, which needs no refitting:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">s_ci</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">m</span>, bootstrap <span class="op">=</span> <span class="cn">TRUE</span>, n_boot <span class="op">=</span> <span class="fl">500</span><span class="op">)</span></span>
-<span><span class="va">s_ci</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_intercept_ci</span></span>
-<span><span class="va">s_ci</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_slope_ci</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">analysis_ci</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
+<span>                      data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span>,</span>
+<span>                      bootstrap <span class="op">=</span> <span class="cn">TRUE</span>, n_boot <span class="op">=</span> <span class="fl">500</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis_ci</span><span class="op">)</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_intercept_ci</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis_ci</span><span class="op">)</span><span class="op">$</span><span class="va">longitudinal</span><span class="op">$</span><span class="va">vpc_slope_ci</span></span></code></pre></div>
 <p>The point estimates differ in kind between the two engines, and the
 difference is not cosmetic. For <code>lme4</code> they are the plug-in
 from the fitted covariance blocks – the two numbers printed above. For
@@ -304,17 +312,15 @@ unless the reference points are aligned.</p>
 <div class="section level2">
 <h2 id="decomposing-the-trajectory-additive-vs--multiplicative">Decomposing the trajectory: additive vs. multiplicative<a class="anchor" aria-label="anchor" href="#decomposing-the-trajectory-additive-vs--multiplicative"></a>
 </h2>
-<p><code>maihda(decomposition = "longitudinal")</code> (selected
-automatically when <code>id</code>/<code>time</code> are supplied) fits
-a null growth model and an adjusted growth model. The adjusted model
-adds the dimensions’ main effects and their interactions with time
+<p>With <code>id</code> and <code>time</code>, <code><a href="../reference/maihda.html">maihda()</a></code>
+selects <code>decomposition = "longitudinal"</code> by itself and fits a
+null growth model and an adjusted growth model. The adjusted model adds
+the dimensions’ main effects and their interactions with time
 (<code>dim:time</code>), so the stratum-level variance it leaves behind
-is the interaction beyond additive.</p>
+is the interaction beyond additive. The analysis above holds the
+comparison of the two:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
-<span>            data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span>,</span>
-<span>            decomposition <span class="op">=</span> <span class="st">"longitudinal"</span><span class="op">)</span></span>
-<span><span class="va">a</span><span class="op">$</span><span class="va">pcv</span></span>
+<code class="sourceCode R"><span><span class="va">analysis</span><span class="op">$</span><span class="va">pcv</span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">Longitudinal PCV (additive vs. multiplicative intersectionality)</span></span></span>
 <span><span class="co">#&gt; ================================================================</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -344,7 +350,8 @@ mostly additive” finding; the remainder is the
 multiplicative/interaction part.</li>
 </ul>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">a</span>, type <span class="op">=</span> <span class="st">"pcv_trajectory"</span><span class="op">)</span>   <span class="co"># the additive share over time</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="co"># Null against adjusted model: the additive share over time</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"pcv_trajectory"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="longitudinal_files/figure-html/pcv-traj-1.png" class="r-plt" alt="" width="672"></p>
 <p>Both PCVs compare REML variance estimates, and such an estimate
 cannot fall below zero: the stratum block must remain a covariance
@@ -439,15 +446,15 @@ above the yardstick, and the slope variance of such a fit tends to be
 too small; more strata, more people per stratum and more measurement
 occasions make it rarer. With few strata, a rank-deficient block is
 therefore weak evidence that the strata do not diverge over time.</p>
-<p>Both structures share the same fixed effects, so their fits can be
-compared with <code>AIC</code>:</p>
+<p>A null model without the stratum slope has the same fixed effects as
+the one with it, so the two fits can be compared with <code>AIC</code>.
+<code><a href="../reference/fit_maihda.html">fit_maihda()</a></code> fits that one model on its own;
+<code>analysis$model</code> is the null model with the slope:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">m_slope</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
-<span>                      data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span><span class="op">)</span></span>
-<span><span class="va">m_level</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
+<code class="sourceCode R"><span><span class="va">m_level</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
 <span>                      data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span>,</span>
 <span>                      stratum_slope <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">m_slope</span><span class="op">$</span><span class="va">model</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">m_level</span><span class="op">$</span><span class="va">model</span><span class="op">)</span>   <span class="co"># negative favours keeping the slope</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">analysis</span><span class="op">$</span><span class="va">model</span><span class="op">$</span><span class="va">model</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">m_level</span><span class="op">$</span><span class="va">model</span><span class="op">)</span>   <span class="co"># negative favours keeping the slope</span></span></code></pre></div>
 <p>With few strata this comparison has little power: it often favours
 dropping a slope variance that is there.</p>
 <p><code>stratum_slope = FALSE</code> fits

@@ -159,8 +159,9 @@ race, education) to automatically generate intersectional strata.</li>
 </h3>
 <ul>
 <li>Fit models with the <strong>lme4</strong> engine used by the
-interactive dashboard. Bayesian <strong>brms</strong> models remain
-available from R code via <code>fit_maihda(engine = "brms")</code>.</li>
+interactive dashboard. In R code, <code><a href="../reference/maihda.html">maihda()</a></code> runs the same
+analysis, and <code>maihda(engine = "brms")</code> fits it with
+<strong>brms</strong> as a Bayesian model.</li>
 <li>Select covariates to control for within your models.</li>
 <li>Choose whether to calculate <strong>parametric bootstrap confidence
 intervals</strong> to quantify uncertainty. When enabled, the dashboard

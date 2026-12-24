@@ -65,8 +65,29 @@ data, the package supports design-weighted MAIHDA via the
 
 ``` r
 data(maihda_health_data)
-
-# Example usage:
-# strata_result <- make_strata(maihda_health_data, vars = c("Gender", "Race", "Education"))
-# model <- fit_maihda(BMI ~ Age + (1 | stratum), data = strata_result$data)
+# \donttest{
+# Null and adjusted model, VPC/ICC and PCV:
+analysis <- maihda(BMI ~ Age + Gender + Race + Education + (1 | Gender:Race:Education),
+                   data = maihda_health_data)
+analysis
+#> MAIHDA Analysis
+#> ===============
+#> 
+#> Null formula:    BMI ~ Age + (1 | stratum)
+#> Adjusted formula:BMI ~ Age + Gender + Race + Education + (1 | stratum)
+#> Engine: lme4 | Family: gaussian
+#> VPC/ICC (null): 0.0627
+#> PCV (null -> adjusted): 0.5957
+#> Between-stratum variance: 2.9001 (null) -> 1.1724 (adjusted)
+#>   Variance basis: as fitted (REML for Gaussian lmer, matching summary())
+#>   ~59.6% of the between-stratum variance is additive (the dimensions' main
+#>   effects); the remainder is the between-stratum variance remaining after the
+#>   additive main effects -- a model-dependent quantity
+#> Strata: 50
+#> Intersectional interactions: 1 of 50 strata flagged (95% interval, BH-adjusted)
+#>   strongest: male × White × Some College (+1.359, above)
+#> 
+#> Use summary() for variance components and plot(type = ...) for figures.
+#> 
+# }
 ```

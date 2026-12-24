@@ -141,6 +141,7 @@
 <div class="section level2">
 <h2 id="main-functions">Main Functions<a class="anchor" aria-label="anchor" href="#main-functions"></a>
 </h2>
+<p>Start with <code><a href="reference/maihda.html">maihda()</a></code>. The table <a href="https://hdbt.github.io/MAIHDA/articles/introduction.html#which-function-should-i-use">Which function should I use?</a> in the introduction says when to use the others.</p>
 <div class="section level3">
 <h3 id="maihda">
 <code>maihda()</code><a class="anchor" aria-label="anchor" href="#maihda"></a>
@@ -169,12 +170,13 @@
 <h3 id="fit_maihda">
 <code>fit_maihda()</code><a class="anchor" aria-label="anchor" href="#fit_maihda"></a>
 </h3>
-<p>Fits multilevel models using the lme4 (default), brms, WeMix (design-weighted, via <code>sampling_weights</code>), or ordinal (<code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm</a></code>, selected automatically for ordered-factor outcomes) engine. Supports various families including gaussian, binomial, poisson, negbinomial (overdispersed counts; theta estimated via <code><a href="https://rdrr.io/pkg/lme4/man/glmer.nb.html" class="external-link">lme4::glmer.nb()</a></code> or brms’s <code>shape</code> parameter, with the VPC using the latent-scale level-1 variance of Nakagawa, Johnson &amp; Schielzeth 2017), and ordinal/cumulative (proportional-odds models for ordered outcomes; latent-scale VPC with pi^2/3 logit / 1 probit level-1 variance, response-scale predictions as expected category scores).</p>
+<p>Fits <strong>one</strong> multilevel model, the building block of <code><a href="reference/maihda.html">maihda()</a></code>. Use it when you need a single model; for the full analysis (null model, adjusted model and PCV) call <code><a href="reference/maihda.html">maihda()</a></code>.</p>
+<p>It uses the lme4 (default), brms, WeMix (design-weighted, via <code>sampling_weights</code>), or ordinal (<code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm</a></code>, selected automatically for ordered-factor outcomes) engine. Supports various families including gaussian, binomial, poisson, negbinomial (overdispersed counts; theta estimated via <code><a href="https://rdrr.io/pkg/lme4/man/glmer.nb.html" class="external-link">lme4::glmer.nb()</a></code> or brms’s <code>shape</code> parameter, with the VPC using the latent-scale level-1 variance of Nakagawa, Johnson &amp; Schielzeth 2017), and ordinal/cumulative (proportional-odds models for ordered outcomes; latent-scale VPC with pi^2/3 logit / 1 probit level-1 variance, response-scale predictions as expected category scores).</p>
 </div>
 <div class="section level3">
 <h3 id="contextual-cross-classified-maihda-context-">Contextual cross-classified MAIHDA (<code>context =</code>)<a class="anchor" aria-label="anchor" href="#contextual-cross-classified-maihda-context-"></a>
 </h3>
-<p>The <em>cross-classified</em> design crosses individuals’ intersectional strata with a higher-level <strong>context</strong> – hospitals (patient survival), schools (student achievement), neighbourhoods. Pass <code>context = "school"</code> to <code><a href="reference/fit_maihda.html">fit_maihda()</a></code> or <code><a href="reference/maihda.html">maihda()</a></code> to fit <code>outcome ~ covars + (1 | stratum) + (1 | school)</code> in one model; the summary then splits the unexplained variance into <strong>between-stratum</strong> (intersectional, net of the context), <strong>between-context</strong> (the general contextual effect), and <strong>residual</strong>, and <code>plot(type = "context_vpc")</code> visualises the partition.</p>
+<p>The <em>cross-classified</em> design crosses individuals’ intersectional strata with a higher-level <strong>context</strong> – hospitals (patient survival), schools (student achievement), neighbourhoods. Pass <code>context = "school"</code> to <code><a href="reference/maihda.html">maihda()</a></code> (or to <code><a href="reference/fit_maihda.html">fit_maihda()</a></code> for a single model) to fit <code>outcome ~ covars + (1 | stratum) + (1 | school)</code> in one model; the summary then splits the unexplained variance into <strong>between-stratum</strong> (intersectional, net of the context), <strong>between-context</strong> (the general contextual effect), and <strong>residual</strong>, and <code>plot(type = "context_vpc")</code> visualises the partition.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">maihda_country_data</span><span class="op">)</span></span>
 <span><span class="co"># Strata (gender x SES) crossed with country in ONE model -- contrast with</span></span>
@@ -275,23 +277,22 @@
 <div class="section level3">
 <h3 id="longitudinal-growth-curve-maihda">Longitudinal (growth-curve) MAIHDA<a class="anchor" aria-label="anchor" href="#longitudinal-growth-curve-maihda"></a>
 </h3>
-<p>Supply <code>id</code> and <code>time</code> to <code><a href="reference/fit_maihda.html">fit_maihda()</a></code>/<code><a href="reference/maihda.html">maihda()</a></code> for a 3-level growth-curve MAIHDA (occasions within individuals within strata, with random intercept <em>and</em> slope on time at both levels), the life-course extension of Bell, Evans, Holman &amp; Leckie (2024). The between-stratum VPC is then time-varying, and <code>maihda(decomposition = "longitudinal")</code> reports the PCV separately for the baseline (intercept) and the slope variance — the additive-vs-multiplicative split of the intersectional <em>trajectory</em> inequality.</p>
+<p>Supply <code>id</code> and <code>time</code> to <code><a href="reference/maihda.html">maihda()</a></code> for a 3-level growth-curve MAIHDA (occasions within individuals within strata, with random intercept <em>and</em> slope on time at both levels), the life-course extension of Bell, Evans, Holman &amp; Leckie (2024). The between-stratum VPC is then time-varying, and <code><a href="reference/maihda.html">maihda()</a></code> reports the PCV separately for the baseline (intercept) and the slope variance — the additive-vs-multiplicative split of the intersectional <em>trajectory</em> inequality. <code><a href="reference/fit_maihda.html">fit_maihda()</a></code> takes the same two arguments and fits a single growth model.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">maihda_long_data</span><span class="op">)</span>   <span class="co"># 600 persons x 5 waves; gender x ethnicity x education strata</span></span>
 <span></span>
-<span><span class="co"># Time-varying VPC from a 3-level growth model</span></span>
-<span><span class="va">m</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
-<span>                data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">m</span><span class="op">)</span>                         <span class="co"># baseline VPC + the VPC trajectory over waves</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">m</span>, type <span class="op">=</span> <span class="st">"vpc_trajectory"</span><span class="op">)</span>   <span class="co"># VPC(t) curve</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">m</span>, type <span class="op">=</span> <span class="st">"trajectories"</span><span class="op">)</span>     <span class="co"># predicted per-stratum mean trajectories</span></span>
+<span><span class="co"># Null and adjusted 3-level growth models in one call</span></span>
+<span><span class="va">analysis</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
+<span>                   data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># Additive-vs-multiplicative PCV (null vs adjusted growth model)</span></span>
-<span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">wellbeing</span> <span class="op">~</span> <span class="va">wave</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">ethnicity</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>,</span>
-<span>            data <span class="op">=</span> <span class="va">maihda_long_data</span>, id <span class="op">=</span> <span class="st">"id"</span>, time <span class="op">=</span> <span class="st">"wave"</span>,</span>
-<span>            decomposition <span class="op">=</span> <span class="st">"longitudinal"</span><span class="op">)</span></span>
-<span><span class="va">a</span><span class="op">$</span><span class="va">pcv</span>                              <span class="co"># PCV_intercept (baseline) and PCV_slope (trajectory)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">a</span>, type <span class="op">=</span> <span class="st">"pcv_trajectory"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="co"># Null model: the time-varying VPC</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis</span><span class="op">)</span>                         <span class="co"># baseline VPC + the VPC trajectory over waves</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"vpc_trajectory"</span><span class="op">)</span>   <span class="co"># VPC(t) curve</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"trajectories"</span><span class="op">)</span>     <span class="co"># predicted per-stratum mean trajectories</span></span>
+<span></span>
+<span><span class="co"># Null against adjusted model: the additive-vs-multiplicative PCV</span></span>
+<span><span class="va">analysis</span><span class="op">$</span><span class="va">pcv</span>                              <span class="co"># PCV_intercept (baseline) and PCV_slope (trajectory)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">analysis</span>, type <span class="op">=</span> <span class="st">"pcv_trajectory"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="run_maihda_app">
@@ -305,15 +306,16 @@
 </h2>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Requires brms package</span></span>
-<span><span class="va">model_brms</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span></span>
-<span>  <span class="va">BMI</span> <span class="op">~</span> <span class="va">Age</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">:</span><span class="va">Education</span><span class="op">)</span>,</span>
+<span><span class="va">analysis_brms</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/maihda.html">maihda</a></span><span class="op">(</span></span>
+<span>  <span class="va">BMI</span> <span class="op">~</span> <span class="va">Age</span> <span class="op">+</span> <span class="va">Gender</span> <span class="op">+</span> <span class="va">Race</span> <span class="op">+</span> <span class="va">Education</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">:</span><span class="va">Education</span><span class="op">)</span>,</span>
 <span>  data <span class="op">=</span> <span class="va">maihda_health_data</span>,</span>
 <span>  engine <span class="op">=</span> <span class="st">"brms"</span>,</span>
 <span>  chains <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  iter <span class="op">=</span> <span class="fl">2000</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">summary_brms</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">model_brms</span><span class="op">)</span></span></code></pre></div>
+<span><span class="va">analysis_brms</span>            <span class="co"># VPC/ICC with its credible interval, and the PCV</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">analysis_brms</span><span class="op">)</span>   <span class="co"># null model</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="design-weighted-maihda-survey-data">Design-Weighted MAIHDA (Survey Data)<a class="anchor" aria-label="anchor" href="#design-weighted-maihda-survey-data"></a>
@@ -337,8 +339,8 @@
 <span><span class="co"># Bayesian alternative: weights enter as likelihood weights (pseudo-posterior --</span></span>
 <span><span class="co"># point estimates target the population-weighted estimand, not full design-based</span></span>
 <span><span class="co"># inference; credible intervals are not design-based).</span></span>
-<span><span class="fu"><a href="reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span><span class="va">outcome</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">race</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">survey_data</span>,</span>
-<span>           engine <span class="op">=</span> <span class="st">"brms"</span>, sampling_weights <span class="op">=</span> <span class="st">"person_weight"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">outcome</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">gender</span><span class="op">:</span><span class="va">race</span><span class="op">:</span><span class="va">education</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">survey_data</span>,</span>
+<span>       engine <span class="op">=</span> <span class="st">"brms"</span>, sampling_weights <span class="op">=</span> <span class="st">"person_weight"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="stepwise-proportional-change-in-variance-pcv">Stepwise Proportional Change in Variance (PCV)<a class="anchor" aria-label="anchor" href="#stepwise-proportional-change-in-variance-pcv"></a>

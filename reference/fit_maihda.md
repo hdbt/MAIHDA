@@ -1,10 +1,13 @@
-# Fit MAIHDA Model
+# Fit a Single MAIHDA Model
 
-Fits a multilevel model for MAIHDA (Multilevel Analysis of Individual
+Fits one multilevel model for MAIHDA (Multilevel Analysis of Individual
 Heterogeneity and Discriminatory Accuracy) using lme4, brms, WeMix (for
 design-weighted (survey) data), or – for an ordered-factor outcome – a
 cumulative link mixed model via
-[`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html).
+[`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html). For the
+full analysis, with the null model, the adjusted model and the PCV, use
+[`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md), which
+fits its models with this function.
 
 ## Usage
 
@@ -672,6 +675,17 @@ A maihda_model object containing:
   separated from stratum heterogeneity; use
   [`maihda_proportional_odds_test`](https://hdbt.github.io/MAIHDA/reference/maihda_proportional_odds_test.md)
   to test that assumption
+
+## See also
+
+[`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) for the
+full analysis;
+[`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md),
+[`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
+[`compare_maihda`](https://hdbt.github.io/MAIHDA/reference/compare_maihda.md)
+and
+[`predict_maihda`](https://hdbt.github.io/MAIHDA/reference/predict_maihda.md)
+for what to do with a single fitted model.
 
 ## Examples
 

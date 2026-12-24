@@ -171,7 +171,12 @@ When cells get very small the maximum-likelihood (`lme4`) estimate of
 the between-stratum variance can collapse to the boundary ( a singular
 fit) and report a VPC of (near) zero with no uncertainty. The package
 records this and surfaces it in a “Fit diagnostics” note rather than
-letting it pass silently:
+letting it pass silently. The fit below is a diagnostic one: a single
+null model from
+[`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+made only to show the note, which
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) prints
+for the null model of a full analysis as well:
 
 ``` r
 

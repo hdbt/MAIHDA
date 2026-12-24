@@ -1,5 +1,24 @@
 # Package index
 
+## Start here
+
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) runs the
+full analysis. Use
+[`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+before it to check the sample and the strata, and the other functions to
+read, plot and report its result.
+
+- [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) : Run
+  a Complete MAIHDA Analysis
+- [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  : Describe the MAIHDA sample before fitting
+- [`summary(`*`<maihda_analysis>`*`)`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_analysis.md)
+  : Summarize a MAIHDA Analysis
+- [`plot(`*`<maihda_analysis>`*`)`](https://hdbt.github.io/MAIHDA/reference/plot.maihda_analysis.md)
+  : Plot a MAIHDA Analysis
+- [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  : Canonical MAIHDA results table and ranked-strata table
+
 ## All functions
 
 - [`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)
@@ -9,7 +28,7 @@
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   : Compare MAIHDA Metrics Across Levels of a Grouping Variable
 - [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
-  : Fit MAIHDA Model
+  : Fit a Single MAIHDA Model
 - [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) : Run
   a Complete MAIHDA Analysis
 - [`maihda_auc()`](https://hdbt.github.io/MAIHDA/reference/maihda_auc.md)

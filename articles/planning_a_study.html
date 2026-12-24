@@ -235,7 +235,10 @@ sample post hoc.</p>
 estimate of the between-stratum variance can collapse to the boundary (
 a singular fit) and report a VPC of (near) zero with no uncertainty. The
 package records this and surfaces it in a “Fit diagnostics” note rather
-than letting it pass silently:</p>
+than letting it pass silently. The fit below is a diagnostic one: a
+single null model from <code><a href="../reference/fit_maihda.html">fit_maihda()</a></code>, made only to show the
+note, which <code><a href="../reference/maihda.html">maihda()</a></code> prints for the null model of a full
+analysis as well:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">over</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_maihda.html">fit_maihda</a></span><span class="op">(</span></span>
 <span>  <span class="va">BMI</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">:</span><span class="va">Education</span><span class="op">)</span>,</span>

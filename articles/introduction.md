@@ -10,14 +10,17 @@ understanding how joint social categories (e.g., Race x Gender x
 Education) influence individual outcomes.
 
 By utilizing multilevel mixed-effects models (via `lme4` or `brms`),
-MAIHDA allows researchers to: 1. Automatically construct intersectional
-strata. 2. Estimate between-stratum variance and Variance Partition
-Coefficients (VPC). 3. Evaluate the Proportional Change in Variance
-(PCV): a descriptive, model-dependent measure of how much the
-between-stratum variance changes when additive main effects are added
-(it is not a causal decomposition, and a negative PCV does not by itself
-establish hidden structural inequality). 4. Launch an interactive Shiny
-Dashboard for code-free analysis.
+MAIHDA allows researchers to:
+
+1.  Automatically construct intersectional strata.
+2.  Estimate between-stratum variance and Variance Partition
+    Coefficients (VPC).
+3.  Evaluate the Proportional Change in Variance (PCV): a descriptive,
+    model-dependent measure of how much the between-stratum variance
+    changes when additive main effects are added (it is not a causal
+    decomposition, and a negative PCV does not by itself establish
+    hidden structural inequality).
+4.  Launch an interactive Shiny Dashboard for code-free analysis.
 
 The fastest way in is the
 [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
@@ -29,6 +32,42 @@ leads with that workflow, then opens it up to show the lower-level
 building blocks
 ([`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
 and friends) for when you need finer control.
+
+## Which function should I use?
+
+Start with
+[`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md). The
+other functions prepare an analysis, report it, or do one part of it.
+
+| You want to | Use |
+|:---|:---|
+| Check the sample and the strata [before fitting](https://hdbt.github.io/MAIHDA/articles/planning_a_study.md) | [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md) |
+| Run the standard analysis: null model, adjusted model, PCV, plots | [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) |
+| Run it on repeated measures, [over time](https://hdbt.github.io/MAIHDA/articles/longitudinal.md) | `maihda(..., id = , time = )` |
+| Compare the inequality [across groups](https://hdbt.github.io/MAIHDA/articles/group_comparison.md), such as countries | `maihda(..., group = )` or [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md) |
+| Make the [tables of a report](https://hdbt.github.io/MAIHDA/articles/reporting_results.md) | [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md) |
+| Estimate differences between chosen strata | [`maihda_contrasts()`](https://hdbt.github.io/MAIHDA/reference/maihda_contrasts.md) |
+| Fit one model on its own | [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md) |
+| Build the strata yourself, or reuse them in several models | [`make_strata()`](https://hdbt.github.io/MAIHDA/reference/make_strata.md) |
+| Work with models you have fitted: PCV, comparison, prediction | [`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md), [`compare_maihda()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda.md), [`predict_maihda()`](https://hdbt.github.io/MAIHDA/reference/predict_maihda.md) |
+
+A standard analysis holds both of its models: `analysis$model` is the
+null model and `analysis$model_adjusted` the adjusted one.
+[`summary()`](https://rdrr.io/r/base/summary.html),
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html),
+[`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md),
+[`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)
+and
+[`maihda_contrasts()`](https://hdbt.github.io/MAIHDA/reference/maihda_contrasts.md)
+take the analysis itself.
+[`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
+[`compare_maihda()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda.md),
+[`predict_maihda()`](https://hdbt.github.io/MAIHDA/reference/predict_maihda.md),
+[`maihda_discriminatory_accuracy()`](https://hdbt.github.io/MAIHDA/reference/maihda_discriminatory_accuracy.md),
+[`maihda_vpc_response()`](https://hdbt.github.io/MAIHDA/reference/maihda_vpc_response.md)
+and
+[`maihda_mor()`](https://hdbt.github.io/MAIHDA/reference/maihda_mor.md)
+take a fitted model, so give them one of the two.
 
 ## Installation
 
@@ -112,10 +151,10 @@ analysis                # VPC/ICC (null) and PCV (null -> adjusted)
 #> 
 analysis$formula        # null:     BMI ~ (1 | stratum)
 #> BMI ~ (1 | stratum)
-#> <environment: 0x55c9514cccd0>
+#> <environment: 0x5596b841c1e0>
 analysis$adjusted_formula  # adjusted: BMI ~ Gender + Race + Education + (1 | stratum)
 #> BMI ~ Gender + Race + Education + (1 | stratum)
-#> <environment: 0x55c94f5f2f80>
+#> <environment: 0x5596b6543ff0>
 ```
 
 The returned object carries everything: the full variance components,
