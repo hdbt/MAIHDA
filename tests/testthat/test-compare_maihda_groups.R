@@ -755,3 +755,450 @@ test_that("subsetting a maihda_group_comparison keeps its print metadata", {
   # A single-column drop returns a bare vector, not a classed object.
   expect_false(is.data.frame(cmp[, "group"]))
 })
+
+# ---- the interval of var_between ------------------------------------------------------
+#
+# var_between_lower / var_between_upper hold each group's interval of var_between at
+# conf_level:
+#   lme4, bootstrap = TRUE: the alpha / 2 and 1 - alpha / 2 quantiles (type 7) of the
+#     between-stratum variance over the group's parametric-bootstrap refits, the refits
+#     whose shares give ci_lower / ci_upper;
+#   brms: the same quantiles of the posterior draws, without a bootstrap.
+# With a context it is the stratum variance alone; a crossed-dimensions comparison sums
+# the dimensions and the interaction within each refit or draw first. The references are
+# made with lme4 and stats alone. No block moves the random stream of the later files.
+
+gvi_with_seed <- function(seed, expr) {
+  had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  old <- if (had) get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit({
+    if (had) {
+      assign(".Random.seed", old, envir = globalenv())
+    } else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+      rm(".Random.seed", envir = globalenv())
+    }
+  }, add = TRUE)
+  set.seed(seed)
+  force(expr)
+}
+
+# `expr` without its messages and without the two warnings these small runs are bound to
+# raise, on a low n_boot and on the group that is skipped. Any other warning gets through.
+gvi_run <- function(expr) {
+  withCallingHandlers(suppressMessages(expr), warning = function(cnd) {
+    if (grepl("^n_boot = [0-9]+ is low |^Group 'tiny' has 12 analytic rows ",
+              conditionMessage(cnd))) {
+      invokeRestart("muffleWarning")
+    }
+  })
+}
+
+gvi_q <- function(v, level) {
+  stats::quantile(v, c((1 - level) / 2, 1 - (1 - level) / 2), names = FALSE)
+}
+
+gvi_cols <- c("ci_lower", "ci_upper", "var_between_lower", "var_between_upper")
+
+gvi_matrix <- function(cmp, cols) unname(as.matrix(as.data.frame(cmp)[cols]))
+
+# Twelve strata (gender x race x edu) in two groups, with effects of every dimension, of
+# their combination and of ten sites large enough that no variance is near zero, and a
+# third group too small to be modelled.
+gvi_data <- function() {
+  gvi_with_seed(20261223, {
+    g <- expand.grid(gender = c("f", "m"), race = c("a", "b", "c"), edu = c("lo", "hi"),
+                     KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
+    g$shift <- c(-1, 1)[match(g$gender, c("f", "m"))] +
+      c(-1.2, 0.1, 1.1)[match(g$race, c("a", "b", "c"))] +
+      c(-0.8, 0.8)[match(g$edu, c("lo", "hi"))] +
+      c(0.9, -0.7, 0.6, -1.0, 0.4, -0.3, -0.8, 1.0, -0.5, 0.7, -0.9, 0.6)
+    d <- g[rep(seq_len(nrow(g)), each = 32), ]
+    d$grp <- rep(c("north", "south"), length.out = nrow(d))
+    d$site <- paste0("s", sample(10, nrow(d), replace = TRUE))
+    d$x <- stats::rnorm(nrow(d))
+    d$y <- ifelse(d$grp == "north", 0.5, 1) * d$shift + 0.3 * d$x +
+      c(-0.9, -0.5, -0.2, 0.1, 0.3, 0.5, 0.8, -0.1, 0.6, -0.7)[
+        match(d$site, paste0("s", 1:10))] +
+      stats::rnorm(nrow(d))
+    tiny <- d[1:12, ]
+    tiny$grp <- "tiny"
+    d <- rbind(d, tiny)
+    rownames(d) <- NULL
+    d
+  })
+}
+
+gvi_variances <- function(fit) {
+  vc <- as.data.frame(lme4::VarCorr(fit))
+  stats::setNames(vc$vcov, vc$grp)
+}
+
+# Keeps the engine's fit of every model a comparison fits, in its order, apart from the
+# adjusted models, the ones with the dimension gender as a fixed effect.
+gvi_record_fits <- function(env = parent.frame()) {
+  log <- new.env()
+  log$fits <- list()
+  real_fit <- fit_maihda
+  local_mocked_bindings(fit_maihda = function(formula, ...) {
+    m <- real_fit(formula, ...)
+    if (!"gender" %in% all.vars(reformulas::nobars(formula))) {
+      log$fits[[length(log$fits) + 1L]] <- m$model
+    }
+    m
+  }, .env = env)
+  log
+}
+
+# Per fit, the variances of its refits to `n_boot` draws from it, a row per refit. The
+# fits share one random stream, in their order.
+gvi_refits <- function(fits, n_boot, seed) {
+  gvi_with_seed(seed, lapply(fits, function(fit) {
+    sims <- stats::simulate(fit, nsim = n_boot)
+    t(vapply(sims, function(y) {
+      gvi_variances(suppressWarnings(suppressMessages(lme4::refit(fit, y))))
+    }, gvi_variances(fit)))
+  }))
+}
+
+# A row per fit: the interval of the share of `parts` in the total variance, then that of
+# their summed variance.
+gvi_reference <- function(refits, parts, level) {
+  t(vapply(refits, function(v) {
+    part <- rowSums(v[, parts, drop = FALSE])
+    c(gvi_q(part / rowSums(v), level), gvi_q(part, level))
+  }, numeric(4)))
+}
+
+test_that("a bootstrapped comparison returns each group's interval of var_between", {
+  skip_on_cran()
+  d <- gvi_data()
+  log <- gvi_record_fits()
+  compare <- function(...) {
+    compare_maihda_groups(y ~ x + (1 | gender:race), data = d, group = "grp", ...)
+  }
+  cmp <- gvi_with_seed(37, gvi_run(compare(bootstrap = TRUE, n_boot = 12,
+                                           conf_level = 0.9)))
+  expect_identical(as.character(cmp$group), c("north", "south", "tiny"))
+  expect_identical(utils::tail(names(cmp), 5), c(gvi_cols, "status"))
+
+  fits <- log$fits
+  expect_length(fits, 2L)
+  # No standard deviation is near zero, where the package starts a refit at zero.
+  for (f in fits) expect_gt(min(lme4::getME(f, "theta")), 0.05)
+  expect_equal(cmp$var_between[1:2],
+               vapply(fits, function(f) gvi_variances(f)[["stratum"]], 0), tolerance = 1e-8)
+  ref <- gvi_reference(gvi_refits(fits, n_boot = 12, seed = 37), "stratum", 0.9)
+  expect_equal(gvi_matrix(cmp, gvi_cols)[1:2, ], ref, tolerance = 1e-8)
+  # The groups' intervals differ from each other, and the variance's from the share's, by
+  # far more than that tolerance.
+  expect_gt(min(abs(ref[1, 3:4] - ref[2, 3:4])), 0.01)
+  expect_gt(min(abs(ref[, 3:4] - ref[, 1:2])), 0.01)
+
+  # A skipped group has none.
+  expect_match(cmp$status[3], "skipped", fixed = TRUE)
+  expect_true(all(is.na(gvi_matrix(cmp, gvi_cols)[3, ])))
+  expect_identical(attr(cmp, "conf_level"), 0.9)
+
+  # Without the bootstrap neither pair of columns is there, and nothing else moves.
+  plain <- gvi_run(compare())
+  expect_identical(names(plain), setdiff(names(cmp), gvi_cols))
+  expect_null(attr(plain, "conf_level"))
+  for (nm in names(plain)) expect_identical(cmp[[nm]], plain[[nm]], info = nm)
+})
+
+test_that("the interval leaves a context out and sums the crossed dimensions per refit", {
+  skip_on_cran()
+  skip_slow_test()
+  d <- gvi_data()
+  d <- d[d$grp != "tiny", ]
+  log <- gvi_record_fits()
+  compare <- function(seed, ...) {
+    log$fits <- list()
+    gvi_with_seed(seed, gvi_run(
+      compare_maihda_groups(y ~ x + (1 | gender:race:edu), data = d, group = "grp",
+                            bootstrap = TRUE, n_boot = 12, ...)))
+  }
+
+  ctx <- compare(38, context = "site")
+  expect_length(log$fits, 2L)
+  ref <- gvi_reference(gvi_refits(log$fits, 12, 38), "stratum", 0.95)
+  expect_equal(gvi_matrix(ctx, gvi_cols), ref, tolerance = 1e-8)
+  expect_gt(min(ctx$var_context), 0.05)
+
+  cc <- compare(39, decomposition = "crossed-dimensions")
+  expect_length(log$fits, 2L)
+  for (f in log$fits) expect_gt(min(lme4::getME(f, "theta")), 0.05)
+  parts <- c("gender", "race", "edu", "stratum")
+  refits <- gvi_refits(log$fits, 12, 39)
+  ref <- gvi_reference(refits, parts, 0.95)
+  expect_equal(gvi_matrix(cc, gvi_cols), ref, tolerance = 1e-8)
+  # Not the interval of one part, nor the sum of the parts' bounds.
+  each <- lapply(parts, function(p) gvi_reference(refits, p, 0.95)[, 3:4])
+  expect_gt(min(abs(Reduce(`+`, each) - ref[, 3:4])), 0.01)
+  for (e in each) expect_gt(min(abs(e[, 2] - ref[, 4])), 0.01)
+})
+
+# The draws of a brms comparison: SD draws built without random numbers and shuffled, so
+# that the components do not rise together. One set per group.
+gvi_draws <- function(k) {
+  up <- function(from, to, step) {
+    seq(from, to, length.out = 401)[order(sin(seq_len(401) * step))]^2
+  }
+  data.frame(b_Intercept = 0,
+             sd_stratum__Intercept = up(0.3 * k, 1.1 * k, 12.9898),
+             sd_gender__Intercept = up(0.1 * k, 1.5 * k, 78.233),
+             sd_race__Intercept = up(0.2 * k, 1.3 * k, 3.7),
+             sd_site__Intercept = up(0.2, 0.9, 5.1),
+             sigma = up(0.95, 1.05, 9.3))
+}
+
+# compare_maihda_groups(engine = "brms") on those draws: a stand-in for fit_maihda() whose
+# draws hold the random effects of the formula and of the context it is given, and for what
+# summary() reads off a brms fit.
+gvi_mock_brms <- function(env = parent.frame()) {
+  local_mocked_bindings(
+    fit_maihda = function(formula, data, ...) {
+      context <- list(...)$context
+      bars <- vapply(reformulas::findbars(formula), function(b) deparse(b[[3]]), "")
+      draws <- gvi_draws(if (data$grp[1] == "north") 1 else 1.6)
+      draws <- draws[c("b_Intercept", paste0("sd_", union(bars, context), "__Intercept"),
+                       "sigma")]
+      fam <- list(family = "gaussian", link = "identity")
+      structure(
+        list(model = structure(list(formula = formula, family = fam, draws = draws,
+                                    data = data), class = "brmsfit"),
+             engine = "brms", formula = formula, family = fam, data = data,
+             context_info = if (length(context)) list(context_vars = context)),
+        class = "maihda_model")
+    },
+    maihda_posterior_draws_brms = function(model) model$draws,
+    maihda_stratum_ranef_brms = function(model, group = "stratum", ...) {
+      data.frame(stratum = c("1", "2"), stratum_id = 1:2, random_effect = c(-0.1, 0.1),
+                 se = 0.1, lower_95 = c(-0.3, -0.1), upper_95 = c(0.1, 0.3))
+    },
+    maihda_discriminatory_accuracy = function(object, ...) NULL,
+    .env = env)
+  local_mocked_bindings(
+    VarCorr = function(x, ...) {
+      sd_cols <- grep("^sd_", names(x$draws), value = TRUE)
+      stats::setNames(lapply(sd_cols, function(cn) {
+        list(sd = matrix(c(stats::median(x$draws[[cn]]), 0, 0, 0), nrow = 1,
+                         dimnames = list("Intercept", c("Estimate", "Est.Error",
+                                                         "Q2.5", "Q97.5"))))
+      }), sub("__Intercept$", "", sub("^sd_", "", sd_cols)))
+    },
+    fixef = function(object, ...) {
+      matrix(c(0, 0.1, -0.2, 0.2), nrow = 1,
+             dimnames = list("Intercept", c("Estimate", "Est.Error", "Q2.5", "Q97.5")))
+    },
+    .package = "brms", .env = env)
+  local_mocked_s3_method("summary", "brmsfit", function(object, ...) NULL, frame = env)
+}
+
+test_that("a brms comparison takes the interval of var_between from its draws", {
+  skip_if_not_installed("brms")
+  skip_if_not(exists("local_mocked_s3_method", envir = asNamespace("testthat")))
+  gvi_mock_brms()
+  d <- gvi_data()
+  with_stratum <- transform(d, stratum = paste(gender, race))
+  parts <- c("sd_stratum__Intercept", "sd_gender__Intercept", "sd_race__Intercept")
+  want <- function(cols, level) {
+    t(vapply(c(1, 1.6), function(k) {
+      gvi_q(rowSums(gvi_draws(k)[cols]^2), level)
+    }, numeric(2)))
+  }
+  compare <- function(formula, data, ...) {
+    gvi_run(compare_maihda_groups(formula, data = data, group = "grp", engine = "brms",
+                                  ...))
+  }
+
+  one <- compare(y ~ 1 + (1 | stratum), with_stratum)
+  expect_identical(utils::tail(names(one), 5), c(gvi_cols, "status"))
+  expect_equal(gvi_matrix(one, gvi_cols[3:4])[1:2, ], want(parts[1], 0.95),
+               tolerance = 1e-12)
+  expect_true(all(is.na(gvi_matrix(one, gvi_cols)[3, ])))
+  expect_identical(attr(one, "conf_level"), 0.95)
+
+  # conf_level is the level of the credible interval, and the context stays out of it.
+  ctx <- compare(y ~ 1 + (1 | stratum), with_stratum, context = "site", conf_level = 0.8)
+  expect_gt(min(ctx$var_context[1:2]), 0.05)
+  expect_equal(gvi_matrix(ctx, gvi_cols[3:4])[1:2, ], want(parts[1], 0.8),
+               tolerance = 1e-12)
+  expect_identical(attr(ctx, "conf_level"), 0.8)
+
+  cc <- compare(y ~ 1 + (1 | gender:race), d, context = "site",
+                decomposition = "crossed-dimensions")
+  expect_gt(min(cc$var_context[1:2]), 0.05)
+  sums <- want(parts, 0.95)
+  expect_equal(gvi_matrix(cc, gvi_cols[3:4])[1:2, ], sums, tolerance = 1e-12)
+  # Neither the sum of the parts' bounds nor a sum with the context in it.
+  expect_gt(min(abs(Reduce(`+`, lapply(parts, want, level = 0.95)) - sums)), 0.01)
+  expect_gt(min(abs(want(c(parts, "sd_site__Intercept"), 0.95) - sums)), 0.01)
+
+  expect_identical(plot(cc, type = "between_variance")$labels$caption,
+                   paste0("Error bars: 95% credible intervals.\n",
+                          "1 group(s) omitted (no estimable VPC): tiny."))
+  out <- utils::capture.output(print(ctx))
+  expect_identical(grep("^Intervals: ", out, value = TRUE),
+                   paste("Intervals: 80% credible; ci_* for the VPC,",
+                         "var_between_lower/_upper for var_between"))
+})
+
+# A comparison written out by hand, for the print and the figure.
+gvi_comparison <- function(lower = c(0.5, 0.2, 1.1), upper = c(6, 4, 9), vpc = c(0.2, 0.1, 0.3),
+                           group = c("A", "B", "C"), between = c(2, 1, 3), engine = "lme4") {
+  structure(
+    data.frame(group = group, n = 100L, n_strata = 6L, vpc = vpc, var_between = between,
+               var_other = 0, var_residual = 8, ci_lower = 0.05, ci_upper = 0.6,
+               var_between_lower = lower, var_between_upper = upper, status = "ok",
+               stringsAsFactors = FALSE),
+    group_var = "grp", engine = engine, family = "gaussian", shared_strata = TRUE,
+    decomposition = "two-model", conf_level = 0.95,
+    class = c("maihda_group_comparison", "data.frame"))
+}
+
+# What the between-variance figure draws: its layers' data and its caption. No warning may
+# come from drawing it.
+gvi_figure <- function(x) {
+  p <- plot(x, type = "between_variance")
+  expect_no_warning(b <- ggplot2::ggplot_build(p))
+  list(layers = lapply(seq_along(p$layers), function(i) {
+         as.data.frame(ggplot2::layer_data(b, i))
+       }), caption = p$labels$caption)
+}
+
+test_that("the between-variance figure draws the intervals and says what they are", {
+  bars <- function(f) f$layers[[1]][order(f$layers[[1]]$x), "y"]
+  fig <- gvi_figure(gvi_comparison())
+  expect_length(fig$layers, 2L)
+  expect_equal(bars(fig), c(1, 2, 3))                 # B, A, C: ordered by var_between
+  e <- fig$layers[[2]][order(fig$layers[[2]]$x), ]
+  expect_equal(as.numeric(e$x), c(1, 2, 3))
+  expect_equal(e$ymin, c(0.2, 0.5, 1.1))
+  expect_equal(e$ymax, c(4, 6, 9))
+  expect_identical(fig$caption, "Error bars: 95% bootstrap intervals.")
+
+  # A group without an interval, or with one bound only, keeps its bar and is named.
+  for (b in list(c(NA, NA), c(NA, 4), c(0.2, NA))) {
+    fig <- gvi_figure(gvi_comparison(lower = c(0.5, b[1], 1.1), upper = c(6, b[2], 9)))
+    expect_equal(bars(fig), c(1, 2, 3))
+    e <- fig$layers[[2]][order(fig$layers[[2]]$x), ]
+    expect_equal(as.numeric(e$x), c(2, 3))
+    expect_equal(e$ymax, c(6, 9))
+    expect_identical(fig$caption, "Error bars: 95% bootstrap intervals.\nNo interval: B.")
+  }
+  many <- gvi_comparison(lower = c(0.5, rep(NA, 7)), upper = c(6, rep(NA, 7)), vpc = 0.2,
+                         group = LETTERS[1:8], between = 1:8)
+  expect_identical(gvi_figure(many)$caption,
+                   paste0("Error bars: 95% bootstrap intervals.\n",
+                          "No interval: B, C, D, E, F, (+2 more)."))
+
+  # No interval at all: point estimates, said so. Without the columns too.
+  none <- gvi_comparison(lower = NA_real_, upper = NA_real_)
+  for (x in list(none, none[, setdiff(names(none), gvi_cols)])) {
+    fig <- gvi_figure(x)
+    expect_length(fig$layers, 1L)
+    expect_equal(bars(fig), c(1, 2, 3))
+    expect_identical(fig$caption, "Point estimates only (no intervals).")
+  }
+
+  # The omitted groups are named below, as in the other views.
+  gone <- "1 group(s) omitted (no estimable VPC): A."
+  expect_identical(gvi_figure(gvi_comparison(vpc = c(NA, 0.1, 0.3)))$caption,
+                   paste0("Error bars: 95% bootstrap intervals.\n", gone))
+  expect_identical(plot(gvi_comparison(vpc = c(NA, 0.1, 0.3)), type = "vpc")$labels$caption,
+                   gone)
+
+  # The kind follows the engine; an object without the level leaves it out.
+  expect_identical(gvi_figure(gvi_comparison(engine = "brms"))$caption,
+                   "Error bars: 95% credible intervals.")
+  old <- gvi_comparison()
+  attr(old, "conf_level") <- NULL
+  expect_identical(gvi_figure(old)$caption, "Error bars: bootstrap intervals.")
+  attr(old, "conf_level") <- 0.999
+  expect_identical(gvi_figure(old)$caption, "Error bars: 99.9% bootstrap intervals.")
+})
+
+test_that("the printed comparison names its intervals above the table", {
+  line <- function(x) {
+    out <- utils::capture.output(print(x))
+    at <- grep("^Intervals: ", out)
+    # In the header, before the table.
+    if (length(at)) expect_lt(max(at), grep("^ *group", out)[1])
+    out[at]
+  }
+  cmp <- gvi_comparison()
+  expect_identical(line(cmp), paste("Intervals: 95% bootstrap; ci_* for the VPC,",
+                                    "var_between_lower/_upper for var_between"))
+  # A subset keeps the level and names the pairs it still has.
+  expect_identical(line(cmp[2:3, c("group", "vpc", "ci_lower", "ci_upper")]),
+                   "Intervals: 95% bootstrap; ci_* for the VPC")
+  expect_identical(line(cmp[c("group", "var_between", "var_between_lower",
+                              "var_between_upper")]),
+                   "Intervals: 95% bootstrap; var_between_lower/_upper for var_between")
+  expect_identical(line(cmp[c("group", "vpc", "var_between")]), character(0))
+  attr(cmp, "conf_level") <- NULL
+  expect_identical(line(cmp[c("group", "vpc", "ci_lower", "ci_upper")]),
+                   "Intervals: bootstrap; ci_* for the VPC")
+})
+
+test_that("compare_maihda_groups() refuses an impossible conf_level before any fit", {
+  fits <- 0L
+  real_fit <- fit_maihda
+  local_mocked_bindings(fit_maihda = function(...) {
+    fits <<- fits + 1L
+    real_fit(...)
+  })
+  d <- gvi_data()
+  for (bad in list(95, 0, 1, -0.5, NA_real_, "0.95", c(0.9, 0.95), NULL)) {
+    for (boot in c(FALSE, TRUE)) {
+      expect_error(
+        compare_maihda_groups(y ~ x + (1 | gender:race), data = d, group = "grp",
+                              conf_level = bad, bootstrap = boot, n_boot = 200),
+        "'conf_level' must be a single number between 0 and 1.", fixed = TRUE)
+    }
+  }
+  expect_identical(fits, 0L)
+})
+
+test_that("maihda(group =) carries the interval to its print and its figure", {
+  skip_on_cran()
+  skip_slow_test()
+  d <- gvi_data()
+  d <- d[d$grp != "tiny", ]
+  a <- gvi_with_seed(40, gvi_run(
+    maihda(y ~ x + (1 | gender:race), data = d, group = "grp", bootstrap = TRUE,
+           n_boot = 10, conf_level = 0.8)))
+  expect_true(all(is.finite(gvi_matrix(a$groups, gvi_cols))))
+  out <- utils::capture.output(print(a))
+  expect_length(grep("^Intervals: 80% bootstrap; ", out), 1L)
+  p <- plot(a, type = "group_between_variance")
+  expect_identical(p$labels$caption, "Error bars: 80% bootstrap intervals.")
+  e <- ggplot2::layer_data(p, 2L)
+  by_size <- a$groups[order(a$groups$var_between), ]
+  expect_equal(e$ymin, by_size$var_between_lower)
+  expect_equal(e$ymax, by_size$var_between_upper)
+})
+
+test_that("a real brms comparison's intervals are the quantiles of its fits' draws", {
+  skip_on_cran()
+  skip_if(Sys.getenv("MAIHDA_TEST_BRMS") != "true",
+          "brms Stan tests are opt-in; set MAIHDA_TEST_BRMS=true to run them")
+  skip_if_not_installed("brms")
+  d <- gvi_data()
+  d <- transform(d[d$grp != "tiny", ], stratum = paste(gender, race, edu))
+  log <- gvi_record_fits()
+  # The sampler also draws from R's random stream, which this file leaves as it found it.
+  # Its warnings on so few iterations are about the sampling, not about the comparison.
+  cmp <- gvi_with_seed(41, suppressWarnings(gvi_run(
+    compare_maihda_groups(y ~ 1 + (1 | stratum), data = d, group = "grp", engine = "brms",
+                          conf_level = 0.9, chains = 2, iter = 1000, warmup = 500,
+                          refresh = 0, seed = 41))))
+  expect_length(log$fits, 2L)
+  ref <- t(vapply(log$fits, function(f) {
+    gvi_q(as.data.frame(brms::as_draws_df(f))[["sd_stratum__Intercept"]]^2, 0.9)
+  }, numeric(2)))
+  expect_equal(gvi_matrix(cmp, gvi_cols[3:4]), ref, tolerance = 1e-10)
+  expect_identical(plot(cmp, type = "between_variance")$labels$caption,
+                   "Error bars: 90% credible intervals.")
+})

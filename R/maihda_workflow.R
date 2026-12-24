@@ -187,7 +187,8 @@
 #' @param bootstrap Logical; compute parametric-bootstrap VPC confidence intervals
 #'   (lme4 only) for both the overall summary and the per-group comparison, and
 #'   from the same refits the intervals of the variance components (see
-#'   \code{\link{summary.maihda_model}}). Default FALSE.
+#'   \code{\link{summary.maihda_model}}; for each group, of its between-stratum
+#'   variance). Default FALSE.
 #' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
 #' @param conf_level Confidence level for bootstrap intervals. Default 0.95.
 #' @param response_vpc Logical; for a binomial (lme4) outcome, also attach the

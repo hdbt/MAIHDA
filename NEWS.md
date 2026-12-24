@@ -5,6 +5,7 @@
 * `stepwise_pcv()` and `pcv_importance()` gain `covariates`: columns held as fixed effects in the null model and in every step, subset and bootstrap refit, so the attribution splits the PCV left after them and, with the covariates of a `maihda()` formula, adds up to the PCV `maihda()` reports (#80).
 * `maihda_contrasts()` estimates differences, differences-in-differences and other linear combinations of the predicted stratum means `maihda_table()` ranks, with intervals from the joint uncertainty of the predictions, on Gaussian lme4 fits (#77). The intervals of two or more contrasts hold together at `conf_level`; `interval = "pointwise"` gives each its own, and `bootstrap = TRUE` allows for the uncertainty of the variance estimates (#82).
 * `maihda_describe()$dimensions` gains `n_analytic`, `n_missing_outcome`, `pct_missing_outcome` and the family-aware outcome summaries of each dimension level, pooled from the rows of the analytic sample (#76).
+* `compare_maihda_groups()` returns the interval of each group's between-stratum variance (`var_between_lower`, `var_between_upper`) beside the VPC's, `print()` names the level and kind of both, and `plot(type = "between_variance")` draws it as error bars or says that there is none (#37).
 
 ## API changes
 
@@ -45,6 +46,7 @@
 * `plot_prediction_deviation_panels(data = )` codes a `brms::bernoulli()` outcome held as text or as two whole numbers other than 0/1 as brms codes it, not from the supplied rows' own values: rows holding one value were left unscored, rows giving the outcome as a factor with its levels in another order were scored against the inverted outcome, and a code the fit lacks was scored, which could invert the code beside it.
 * `maihda_describe()` says in `$warnings` why rows are outside every stratum (a missing stratum dimension, a value outside an auto-binned dimension's cut-points, or no stratum for their combination, as when `make_strata(min_n = )` drops it), and `print()` counts them as "Outside every stratum"; it called them all rows with a missing stratum dimension.
 * `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
+* `compare_maihda_groups()` without `bootstrap = TRUE` refuses an impossible `conf_level` before any fit; it fitted every group and reported each as a failed fit.
 
 # MAIHDA 0.3.1
 
