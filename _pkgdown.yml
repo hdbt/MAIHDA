@@ -8,6 +8,24 @@ navbar:
   structure:
     left: [intro, reference, articles, news]
 
+reference:
+
+  - title: Start here
+    desc: >
+      `maihda()` runs the full analysis. Use `maihda_describe()` before it to check the
+      sample and the strata, and the other functions to read, plot and report its result.
+    contents:
+      - maihda
+      - maihda_describe
+      - summary.maihda_analysis
+      - plot.maihda_analysis
+      - maihda_table
+
+  # Lists every help page, a new one included.
+  - title: All functions
+    contents:
+      - matches(".")
+
 articles:
 
   - title: Introduction

@@ -1,8 +1,8 @@
 #' Simulated Longitudinal Data for MAIHDA
 #'
 #' A simulated long-format (one row per person-occasion) panel for demonstrating
-#' \strong{longitudinal / growth-curve MAIHDA} (\code{fit_maihda(id =, time =)} and
-#' \code{maihda(decomposition = "longitudinal")}). 600 individuals are each
+#' \strong{longitudinal / growth-curve MAIHDA} (\code{maihda(id =, time =)} and, for a
+#' single model, \code{fit_maihda(id =, time =)}). 600 individuals are each
 #' measured over five waves on a continuous wellbeing score, within 12
 #' intersectional strata defined by gender x ethnicity x education. The
 #' between-stratum \emph{trajectory} differences are constructed to be mostly
@@ -30,15 +30,10 @@
 #' @examples
 #' data(maihda_long_data)
 #' \donttest{
-#' # Time-varying VPC from a 3-level growth model:
-#' m <- fit_maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-#'                 data = maihda_long_data, id = "id", time = "wave")
-#' summary(m)
-#'
-#' # Additive-vs-multiplicative PCV (null vs adjusted growth model):
-#' a <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
-#'             data = maihda_long_data, id = "id", time = "wave",
-#'             decomposition = "longitudinal")
-#' a$pcv
+#' # Null and adjusted 3-level growth models:
+#' analysis <- maihda(wellbeing ~ wave + (1 | gender:ethnicity:education),
+#'                    data = maihda_long_data, id = "id", time = "wave")
+#' summary(analysis)   # null model: the time-varying VPC
+#' analysis$pcv        # additive-vs-multiplicative PCV of baseline and slope
 #' }
 "maihda_long_data"

@@ -31,8 +31,10 @@
 #'
 #' @examples
 #' data(maihda_health_data)
-#'
-#' # Example usage:
-#' # strata_result <- make_strata(maihda_health_data, vars = c("Gender", "Race", "Education"))
-#' # model <- fit_maihda(BMI ~ Age + (1 | stratum), data = strata_result$data)
+#' \donttest{
+#' # Null and adjusted model, VPC/ICC and PCV:
+#' analysis <- maihda(BMI ~ Age + Gender + Race + Education + (1 | Gender:Race:Education),
+#'                    data = maihda_health_data)
+#' analysis
+#' }
 "maihda_health_data"
