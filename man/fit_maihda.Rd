@@ -2,7 +2,7 @@
 % Please edit documentation in R/fit_maihda.R
 \name{fit_maihda}
 \alias{fit_maihda}
-\title{Fit MAIHDA Model}
+\title{Fit a Single MAIHDA Model}
 \usage{
 fit_maihda(
   formula,
@@ -539,10 +539,12 @@ A maihda_model object containing:
     \code{\link{maihda_proportional_odds_test}} to test that assumption}
 }
 \description{
-Fits a multilevel model for MAIHDA (Multilevel Analysis of Individual
+Fits one multilevel model for MAIHDA (Multilevel Analysis of Individual
 Heterogeneity and Discriminatory Accuracy) using lme4, brms, WeMix (for
 design-weighted (survey) data), or -- for an ordered-factor outcome -- a
-cumulative link mixed model via \code{ordinal::clmm()}.
+cumulative link mixed model via \code{ordinal::clmm()}. For the full analysis,
+with the null model, the adjusted model and the PCV, use \code{\link{maihda}},
+which fits its models with this function.
 }
 \examples{
 \donttest{
@@ -567,4 +569,10 @@ model3 <- fit_maihda(math ~ 1 + (1 | gender:ses),
 summary(model3)  # between-stratum vs. between-country vs. residual
 }
 
+}
+\seealso{
+\code{\link{maihda}} for the full analysis;
+  \code{\link{summary.maihda_model}}, \code{\link{calculate_pcv}},
+  \code{\link{compare_maihda}} and \code{\link{predict_maihda}} for what to do
+  with a single fitted model.
 }

@@ -48,6 +48,10 @@
 * `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
 * `compare_maihda_groups()` without `bootstrap = TRUE` refuses an impossible `conf_level` before any fit; it fitted every group and reported each as a failed fit.
 
+## Documentation
+
+* The binary-outcome and longitudinal vignettes, the README and `inst/examples/example_workflow.R` lead with `maihda()`; `vignette("introduction")` has a table of which function to use for what (#62).
+
 # MAIHDA 0.3.1
 
 ## New features
