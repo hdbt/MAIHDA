@@ -35,6 +35,7 @@
 * With `engine = "ordinal"` or `"wemix"`, a formula that base R cannot evaluate on every row, such as `poly(x, 2)` with a missing `x`, is fitted on the rows where each of its variables has a value, and `maihda_describe()` given the same family counts those rows: the ordinal fit kept the rows that `log(z)` of a negative `z` leaves out in its data, strata and cut-points and left out a row with a missing value under `is.na(pid)`, and the WeMix fit stopped with an error from `WeMix::mix()`.
 * Where base R cannot evaluate the formula on every row, such as `poly(x, 2)` with a missing `x`, the default family and the 0/1 recoding read the outcome on the rows where each variable has a value, the rows the ordinal and WeMix engines fit: `fit_maihda()` and `maihda()` took an ordered outcome as gaussian and stopped on `poly()`'s error, or refused it under `engine = "ordinal"`, and `compare_maihda_groups()` failed every group's fit; with `engine = "wemix"`, a 0/1 outcome beside `poly(log(z), 2)` of a negative `z` was fitted as gaussian and `family = "binomial"` was refused as an aggregated response.
 * A variable taken out of the formula with `-`, as `pid` in `y ~ x - pid`, drops no row: a row with a missing `pid` was left out of the auto-bin cut-points and, with a ready-made `stratum` column, out of the fit, so that `maihda()` gave no PCV, and out of a growth model's time centring. Fits other than brms store the formula without it.
+* `maihda_table()` on a `maihda()` analysis stops on the options of `summary()` that it cannot apply there (`conf_level`, `df_method`, `bootstrap`, `n_boot`, `response_vpc`, `seed`) and on any other argument it does not have, such as `n_stratum = 3`; it ignored them all. `summary()` on an analysis refuses these options under a shortened name too.
 
 ## Bug fixes
 
@@ -48,6 +49,7 @@
 * `maihda_describe()` says in `$warnings` why rows are outside every stratum (a missing stratum dimension, a value outside an auto-binned dimension's cut-points, or no stratum for their combination, as when `make_strata(min_n = )` drops it), and `print()` counts them as "Outside every stratum"; it called them all rows with a missing stratum dimension.
 * `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
 * `compare_maihda_groups()` without `bootstrap = TRUE` refuses an impossible `conf_level` before any fit; it fitted every group and reported each as a failed fit.
+* `maihda_table()` and `maihda_interactions()` warn, as `summary()` does, about a saved binomial analysis fitted with WeMix's internal centring, and `maihda_table()` says in `$strata_note` and in print why no strata are ranked when their predictions cannot be computed.
 
 ## Documentation
 

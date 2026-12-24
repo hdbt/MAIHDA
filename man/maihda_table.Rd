@@ -34,8 +34,10 @@ crossed-dimensions analysis or a single model.}
 \item{digits}{Number of decimal places for the \code{print()} method. Default 3.}
 
 \item{...}{For a \code{maihda_model} input, additional arguments passed to
-\code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}); ignored for a
-\code{maihda_analysis} input, whose summaries are already computed.}
+\code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}). For a
+\code{maihda_analysis} input any further argument is an error, since the table
+shows the summaries \code{\link{maihda}} computed: set \code{bootstrap},
+\code{n_boot} and \code{conf_level} there.}
 
 \item{include_fixed}{If \code{TRUE}, return the coefficients of the null and the
 adjusted model, or of the one model there is, in \code{$fixed_effects} and print

@@ -834,6 +834,7 @@ maihda_resolve_interaction_model <- function(object) {
   }
 
   if (inherits(object, "maihda_analysis")) {
+    maihda_warn_centred_analysis(object)
     if (identical(object$mode, "two-model")) {
       if (is.null(object$model_adjusted)) {
         stop("This analysis has no adjusted model, so the pure-interaction BLUPs ",
