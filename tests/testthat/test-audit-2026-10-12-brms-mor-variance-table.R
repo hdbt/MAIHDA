@@ -470,6 +470,22 @@ test_that("real brms fits: one between-stratum variance in the table, the MOR an
   expect_equal(rw("VPC/ICC")$null, bv$null / (bv$null + pi^2 / 3), tolerance = 1e-5)
   expect_null(tab$models_note)
 
+  # include_fixed = TRUE: each model's coefficients are the posterior means of its own
+  # draws, with their 95% quantiles.
+  fe <- suppressWarnings(suppressMessages(maihda_table(a, include_fixed = TRUE)))$fixed_effects
+  expect_identical(fe$conf.method, rep("posterior credible", nrow(fe)))
+  for (k in c("null", "adjusted")) {
+    b <- fe[fe$model == k, ]
+    dr <- as.data.frame((if (k == "null") a$model else a$model_adjusted)$model)
+    dr <- dr[grepl("^b_", names(dr))]
+    expect_identical(paste0("b_", b$term), names(dr))
+    expect_equal(b$estimate, unname(colMeans(dr)), tolerance = 1e-10)
+    expect_equal(b$conf.low, unname(vapply(dr, stats::quantile, numeric(1), 0.025)),
+                 tolerance = 1e-10)
+    expect_equal(b$conf.high, unname(vapply(dr, stats::quantile, numeric(1), 0.975)),
+                 tolerance = 1e-10)
+  }
+
   # print() of the analysis shows the same pair of variances as the table.
   out <- capture.output(print(a))
   expect_true(any(grepl(

@@ -151,11 +151,42 @@ behind the printed top/bottom rows):
 head(tab$strata)
 ```
 
-If you use **`gt`** or **`flextable`** for formatted tables, the same numeric frame
-feeds them directly (shown only if `gt` is installed):
+`include_fixed = TRUE` adds the coefficients. `print()` sets the two models side by
+side, with a blank where a model does not have a coefficient:
+
+```{r table-fixed-print}
+tab <- maihda_table(a, n_strata = 1, include_fixed = TRUE)
+tab
+```
+
+The `$fixed_effects` element holds one row per model and coefficient: the columns of
+`tidy(component = "fixed")`, not rounded, and the level and the kind of each interval.
+For a logistic model the estimates are log-odds; `exp()` of `estimate`, `conf.low` and
+`conf.high` gives odds ratios.
+
+```{r table-fixed}
+head(tab$fixed_effects, 4)
+```
+
+If you use **`gt`** or **`flextable`** for formatted tables, these numeric frames
+feed them directly (shown only if `gt` is installed):
 
 ```{r table-gt, eval = requireNamespace("gt", quietly = TRUE)}
 gt::gt(tab$models)
+```
+
+With one row group per model and the limits of each interval in one column, the
+coefficients become a table for a paper:
+
+```{r table-gt-fixed, eval = requireNamespace("gt", quietly = TRUE)}
+fixed <- tab$fixed_effects[c("model", "term", "estimate", "conf.low", "conf.high")]
+fixed$model <- tab$fixed_models[fixed$model]
+
+g <- gt::gt(fixed, groupname_col = "model")
+g <- gt::fmt_number(g, columns = c("estimate", "conf.low", "conf.high"), decimals = 3)
+g <- gt::cols_merge(g, columns = c("conf.low", "conf.high"), pattern = "[{1}, {2}]")
+g <- gt::cols_label(g, term = "Coefficient", estimate = "Estimate", conf.low = "95% CI")
+gt::tab_source_note(g, tab$fixed_note)
 ```
 
 ## Choosing a model structure with `maihda_ic()`

@@ -6,7 +6,8 @@
 # PCV, and (for a binary outcome) the AUC; and (b) a ranked table of the strata
 # with the highest and lowest predicted outcomes (their Table 4). The package
 # already computes every piece -- this file assembles them into one object so a
-# single maihda_table() call produces both, ready to export or print.
+# single maihda_table() call produces both, ready to export or print. On request it
+# adds the fixed-effect estimates of the models, which their Table 3 lists too.
 
 #' Canonical MAIHDA results table and ranked-strata table
 #'
@@ -21,7 +22,8 @@
 #' \code{summary()} itself for a bare \code{\link{fit_maihda}} model), and the
 #' ranked-strata table reuses the same stratum predictions as
 #' \code{plot(type = "predicted")}, so the table agrees exactly with \code{summary()}
-#' and \code{plot()}.
+#' and \code{plot()}. \code{include_fixed = TRUE} adds the fixed-effect estimates of
+#' the models, as \code{\link[=tidy.maihda_analysis]{tidy}} returns them.
 #'
 #' @details
 #' The model-results table is mostly numeric and export-ready (e.g.
@@ -43,6 +45,20 @@
 #' cross-classified analysis (\code{maihda(context = )}) it gains a
 #' \dQuote{Context share (VPC)} row. A bare \code{\link{fit_maihda}} model is also
 #' accepted and yields a single-model table (no PCV).
+#'
+#' With \code{include_fixed = TRUE}, \code{$fixed_effects} holds the rows of
+#' \code{tidy(component = "fixed")} for the null and the adjusted model, one below the
+#' other, with the level and the kind of each interval, and \code{print()} shows the
+#' models side by side. \code{which} does not select among them. A longitudinal
+#' analysis has both of its models there, while its model-results table shows the null
+#' model; where \code{time} does not start at 0, its term is \code{.maihda_ctime}, the
+#' time since the first one in the units of \code{time}. The estimates are on the scale
+#' of the model's link: for a logit link they are log-odds, and \code{exp()} of
+#' \code{estimate}, \code{conf.low} and \code{conf.high} gives odds ratios. An
+#' \code{engine = "ordinal"} fit has cut points in place of an intercept; they are in
+#' \code{summary()$thresholds}. The level is the one \code{\link{maihda}(conf_level = )}
+#' was given. For bootstrap p-values and intervals, pass one fitted model:
+#' \code{maihda_table(a$model_adjusted, df_method = "bootstrap", include_fixed = TRUE)}.
 #'
 #' The ranked-strata table ranks every stratum by its model-predicted outcome (on the
 #' \code{scale} requested), using the same stratum predictions as
@@ -77,6 +93,9 @@
 #' @param ... For a \code{maihda_model} input, additional arguments passed to
 #'   \code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}); ignored for a
 #'   \code{maihda_analysis} input, whose summaries are already computed.
+#' @param include_fixed If \code{TRUE}, return the coefficients of the null and the
+#'   adjusted model, or of the one model there is, in \code{$fixed_effects} and print
+#'   them. Has to be named in full. Default \code{FALSE}.
 #'
 #' @return An object of class \code{maihda_table}: a list with
 #'   \item{models}{a data frame of the model-results table (statistics in rows; one
@@ -107,6 +126,17 @@
 #'     variances (\code{estimation = "REML"}) while those rows are maximum-likelihood
 #'     estimates -- so the PCV need not equal the reduction implied by the displayed
 #'     variance rows; see \code{\link{calculate_pcv}}}
+#'   \item{fixed_effects}{only with \code{include_fixed = TRUE}: a data frame with one
+#'     row per model and coefficient, not rounded. \code{model} is \code{"null"} or
+#'     \code{"adjusted"}, or \code{"crossed-dimensions"} or \code{"single"} where there
+#'     is one model. \code{term}, \code{estimate}, \code{std.error}, \code{statistic},
+#'     \code{df}, \code{p.value}, \code{conf.low} and \code{conf.high} are those of
+#'     \code{tidy(component = "fixed")}. \code{conf.level} is the level of the interval
+#'     and \code{conf.method} its kind: \code{"Wald"}, \code{"parametric bootstrap"} or
+#'     \code{"posterior credible"}, \code{NA} for a row without an interval}
+#'   \item{fixed_models, fixed_note}{only with \code{include_fixed = TRUE}: the
+#'     \code{model} values with their display labels, and the note \code{print()} puts
+#'     under the fixed effects (the intervals' level and kind, the link scale)}
 #'   \item{model_keys, model_labels}{the estimate-column keys and their display labels}
 #'   \item{family, engine, mode, scale, ranked_by, n_obs, n_strata_total, context_vars}{
 #'     metadata used by \code{print()}}
@@ -125,12 +155,24 @@
 #' tab$strata          # all strata ranked by predicted BMI
 #'
 #' # write.csv(tab$models, "results.csv", row.names = FALSE)
+#'
+#' # With the coefficients of both models
+#' tab <- maihda_table(a, n_strata = 3, include_fixed = TRUE)
+#' tab
+#' tab$fixed_effects   # one row per model and coefficient, not rounded
+#'
+#' # Odds ratios for a binary outcome
+#' b <- maihda(Obese ~ Age + Gender + Race + (1 | Gender:Race),
+#'             data = maihda_health_data, family = "binomial")
+#' fixed <- maihda_table(b, include_fixed = TRUE)$fixed_effects
+#' cbind(fixed[c("model", "term")], exp(fixed[c("estimate", "conf.low", "conf.high")]))
 #' }
 #'
 #' @export
 #' @importFrom utils head tail
 maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
-                         which = c("adjusted", "null"), digits = 3, ...) {
+                         which = c("adjusted", "null"), digits = 3, ...,
+                         include_fixed = FALSE) {
   scale <- match.arg(scale)
   # Both choices together, in either order (such as a wrapper forwarding its own
   # default), leave the choice to this function, as match.arg() reads its own default.
@@ -144,6 +186,9 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
   if (!is.numeric(n_strata) || length(n_strata) != 1L ||
       !is.finite(n_strata) || n_strata < 1) {
     stop("'n_strata' must be a single positive number.", call. = FALSE)
+  }
+  if (!isTRUE(include_fixed) && !isFALSE(include_fixed)) {
+    stop("'include_fixed' must be TRUE or FALSE.", call. = FALSE)
   }
 
   # Resolve the inputs to: the per-model summaries to tabulate, the PCV (if any),
@@ -234,7 +279,7 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
     if (!is.null(se)) nrow(se) else NA_integer_
   }
 
-  structure(
+  out <- structure(
     list(
       models = models_df,
       strata = strata_df,
@@ -258,6 +303,23 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
     ),
     class = "maihda_table"
   )
+  if (include_fixed) {
+    # Every fitted model, whatever columns the results table has: a longitudinal
+    # analysis is a null / adjusted pair too.
+    summaries <- if (!is.null(adj_summary)) {
+      list(null = null_summary, adjusted = adj_summary)
+    } else {
+      one <- if (mode %in% c("single", "crossed-dimensions")) mode else "null"
+      stats::setNames(list(primary_summary), one)
+    }
+    out$fixed_effects <- maihda_table_fixed_effects(summaries)
+    out$fixed_models <- c(null = "Null (Model 1)", adjusted = "Adjusted (Model 2)",
+                          "crossed-dimensions" = "Crossed-dimensions",
+                          single = "Estimate")[names(summaries)]
+    out$fixed_note <- maihda_table_fixed_note(out$fixed_effects, summaries,
+                                              maihda_model_link_name(primary_model))
+  }
+  out
 }
 
 # Canonical order of the statistics in the model-results table. A statistic only
@@ -526,6 +588,86 @@ maihda_table_pcv_note <- function(model_stats, pcv, model_keys, engine) {
          "by the displayed variance rows.")
 }
 
+# The fixed effects of the models in `summaries` (a named list of maihda_summary
+# objects): the rows of tidy(component = "fixed") for each, stacked under a `model`
+# column that holds the list's names, with the level and the kind of the interval in
+# conf.low / conf.high. A row without an interval has no kind.
+maihda_table_fixed_effects <- function(summaries) {
+  rows <- lapply(names(summaries), function(k) {
+    s <- summaries[[k]]
+    fe <- as.data.frame(tidy(s, component = "fixed"))
+    kind <- if (identical(s$engine, "brms")) {
+      "posterior credible"
+    } else if (identical(s$df_method, "bootstrap")) {
+      "parametric bootstrap"
+    } else {
+      "Wald"
+    }
+    method <- rep(kind, nrow(fe))
+    method[is.na(fe$conf.low) | is.na(fe$conf.high)] <- NA_character_
+    level <- if (is.null(s$conf_level)) 0.95 else s$conf_level
+    data.frame(model = rep(k, nrow(fe)), fe, conf.level = rep(level, nrow(fe)),
+               conf.method = method, stringsAsFactors = FALSE)
+  })
+  do.call(rbind, rows)
+}
+
+# The note under the printed fixed effects: the level and kind of their intervals, the
+# scale of a link other than the identity, where an ordinal fit has its cut points, and
+# whether summary() flagged the bootstrap behind the intervals.
+maihda_table_fixed_note <- function(fe, summaries, link) {
+  scale <- if (length(link) != 1L || is.na(link) || identical(link, "identity")) {
+    NULL
+  } else {
+    paste("on the", switch(link, logit = "log-odds", cloglog = "complementary log-log", link),
+          "scale")
+  }
+  kinds <- unique(fe$conf.method[!is.na(fe$conf.method)])
+  txt <- if (nrow(fe) == 0L) {
+    "The model has no coefficients."
+  } else {
+    intervals <- if (length(kinds) > 0L) {
+      sprintf("%s%% %s intervals", format(100 * fe$conf.level[1]), kinds)
+    } else {
+      "No intervals"
+    }
+    paste0(paste(c(intervals, scale), collapse = ", "), ".")
+  }
+  if (identical(kinds, "parametric bootstrap") &&
+      any(is.na(fe$conf.method) & fe$term == "(Intercept)")) {
+    txt <- c(txt, "The intercept has none.")
+  }
+  if (any(vapply(summaries, function(s) !is.null(s$thresholds), logical(1)))) {
+    txt <- c(txt, "The cut points, in place of an intercept, are in summary()$thresholds.")
+  }
+  if (any(vapply(summaries, function(s) {
+    isFALSE(attr(s$fixed_effects, "interval_reliable"))
+  }, logical(1)))) {
+    txt <- c(txt, paste0("More than half of the refits did not converge: treat the ",
+                         "intervals as indicative only."))
+  }
+  paste(txt, collapse = " ")
+}
+
+# The fixed effects as print() shows them: one row per coefficient, one column per
+# model, blank where a model does not have the coefficient. A name that one model holds
+# twice, such as q12 for level 2 of a factor q1 and for a covariate q12, does not say
+# which coefficient of the other model it belongs to, so each of its coefficients has a
+# row of its own.
+maihda_table_fixed_display <- function(fe, models, digits = 3) {
+  twice <- fe$term %in% fe$term[duplicated(fe[c("model", "term")])]
+  key <- ifelse(twice, paste(fe$term, seq_along(fe$term), sep = "\r"), fe$term)
+  first <- !duplicated(key)
+  disp <- data.frame(Term = fe$term[first], stringsAsFactors = FALSE)
+  for (k in names(models)) {
+    rows <- match(key[first], ifelse(fe$model == k, key, NA))
+    disp[[models[[k]]]] <- vapply(rows, function(i) {
+      maihda_table_fmt(fe$estimate[i], fe$conf.low[i], fe$conf.high[i], digits = digits)
+    }, character(1))
+  }
+  disp
+}
+
 # Rank every stratum by its model-predicted outcome, reusing the same per-stratum
 # predictions as plot(type = "predicted") so the table matches the figure. Returns
 # a data frame ordered from highest to lowest predicted value, with the predicted
@@ -667,6 +809,16 @@ print.maihda_table <- function(x, digits = x$digits, ...) {
   print(disp, row.names = FALSE)
   if (!is.null(x$models_note)) {
     cat("\n", pal$muted(paste0("Note: ", x$models_note)), "\n", sep = "")
+  }
+
+  # --- Fixed effects (include_fixed = TRUE) ----------------------------------
+  if (!is.null(x$fixed_effects)) {
+    cat("\n", pal$bold("Fixed effects:"), "\n", sep = "")
+    if (nrow(x$fixed_effects) > 0) {
+      print(maihda_table_fixed_display(x$fixed_effects, x$fixed_models, digits),
+            row.names = FALSE)
+    }
+    cat(paste0("  ", strwrap(x$fixed_note, width = 74)), sep = "\n")
   }
 
   # --- Ranked-strata table ---------------------------------------------------

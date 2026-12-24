@@ -10,7 +10,8 @@ maihda_table(
   scale = c("response", "link"),
   which = c("adjusted", "null"),
   digits = 3,
-  ...
+  ...,
+  include_fixed = FALSE
 )
 }
 \arguments{
@@ -35,6 +36,10 @@ crossed-dimensions analysis or a single model.}
 \item{...}{For a \code{maihda_model} input, additional arguments passed to
 \code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}); ignored for a
 \code{maihda_analysis} input, whose summaries are already computed.}
+
+\item{include_fixed}{If \code{TRUE}, return the coefficients of the null and the
+adjusted model, or of the one model there is, in \code{$fixed_effects} and print
+them. Has to be named in full. Default \code{FALSE}.}
 }
 \value{
 An object of class \code{maihda_table}: a list with
@@ -66,6 +71,17 @@ An object of class \code{maihda_table}: a list with
     variances (\code{estimation = "REML"}) while those rows are maximum-likelihood
     estimates -- so the PCV need not equal the reduction implied by the displayed
     variance rows; see \code{\link{calculate_pcv}}}
+  \item{fixed_effects}{only with \code{include_fixed = TRUE}: a data frame with one
+    row per model and coefficient, not rounded. \code{model} is \code{"null"} or
+    \code{"adjusted"}, or \code{"crossed-dimensions"} or \code{"single"} where there
+    is one model. \code{term}, \code{estimate}, \code{std.error}, \code{statistic},
+    \code{df}, \code{p.value}, \code{conf.low} and \code{conf.high} are those of
+    \code{tidy(component = "fixed")}. \code{conf.level} is the level of the interval
+    and \code{conf.method} its kind: \code{"Wald"}, \code{"parametric bootstrap"} or
+    \code{"posterior credible"}, \code{NA} for a row without an interval}
+  \item{fixed_models, fixed_note}{only with \code{include_fixed = TRUE}: the
+    \code{model} values with their display labels, and the note \code{print()} puts
+    under the fixed effects (the intervals' level and kind, the link scale)}
   \item{model_keys, model_labels}{the estimate-column keys and their display labels}
   \item{family, engine, mode, scale, ranked_by, n_obs, n_strata_total, context_vars}{
     metadata used by \code{print()}}
@@ -81,7 +97,8 @@ the model-results table reuses the quantities from \code{summary()} (calling
 \code{summary()} itself for a bare \code{\link{fit_maihda}} model), and the
 ranked-strata table reuses the same stratum predictions as
 \code{plot(type = "predicted")}, so the table agrees exactly with \code{summary()}
-and \code{plot()}.
+and \code{plot()}. \code{include_fixed = TRUE} adds the fixed-effect estimates of
+the models, as \code{\link[=tidy.maihda_analysis]{tidy}} returns them.
 }
 \details{
 The model-results table is mostly numeric and export-ready (e.g.
@@ -103,6 +120,20 @@ results table has a single estimate column and gains \dQuote{Additive share} /
 cross-classified analysis (\code{maihda(context = )}) it gains a
 \dQuote{Context share (VPC)} row. A bare \code{\link{fit_maihda}} model is also
 accepted and yields a single-model table (no PCV).
+
+With \code{include_fixed = TRUE}, \code{$fixed_effects} holds the rows of
+\code{tidy(component = "fixed")} for the null and the adjusted model, one below the
+other, with the level and the kind of each interval, and \code{print()} shows the
+models side by side. \code{which} does not select among them. A longitudinal
+analysis has both of its models there, while its model-results table shows the null
+model; where \code{time} does not start at 0, its term is \code{.maihda_ctime}, the
+time since the first one in the units of \code{time}. The estimates are on the scale
+of the model's link: for a logit link they are log-odds, and \code{exp()} of
+\code{estimate}, \code{conf.low} and \code{conf.high} gives odds ratios. An
+\code{engine = "ordinal"} fit has cut points in place of an intercept; they are in
+\code{summary()$thresholds}. The level is the one \code{\link{maihda}(conf_level = )}
+was given. For bootstrap p-values and intervals, pass one fitted model:
+\code{maihda_table(a$model_adjusted, df_method = "bootstrap", include_fixed = TRUE)}.
 
 The ranked-strata table ranks every stratum by its model-predicted outcome (on the
 \code{scale} requested), using the same stratum predictions as
@@ -132,6 +163,17 @@ tab$models          # the numeric, export-ready results table
 tab$strata          # all strata ranked by predicted BMI
 
 # write.csv(tab$models, "results.csv", row.names = FALSE)
+
+# With the coefficients of both models
+tab <- maihda_table(a, n_strata = 3, include_fixed = TRUE)
+tab
+tab$fixed_effects   # one row per model and coefficient, not rounded
+
+# Odds ratios for a binary outcome
+b <- maihda(Obese ~ Age + Gender + Race + (1 | Gender:Race),
+            data = maihda_health_data, family = "binomial")
+fixed <- maihda_table(b, include_fixed = TRUE)$fixed_effects
+cbind(fixed[c("model", "term")], exp(fixed[c("estimate", "conf.low", "conf.high")]))
 }
 
 }
