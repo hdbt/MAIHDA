@@ -376,15 +376,21 @@ plot.maihda_comparison <- function(x, ...) {
 #' differs, because the within-stratum (residual) variance differs, or both -- two
 #' groups with the same between-stratum variance can have very different VPCs. To
 #' compare the absolute amount of between-stratum (intersectional) variation across
-#' groups, read the returned \code{var_between} column alongside the VPC rather than
-#' treating a higher VPC as "more inequality".
+#' groups, read the returned \code{var_between} column, with its interval when there is
+#' one, alongside the VPC rather than treating a higher VPC as "more inequality".
 #'
-#' It is \strong{descriptive}: it reports each group's VPC (with an interval when
-#' available -- an lme4 bootstrap CI or a brms credible interval) for side-by-side
-#' comparison, but does not test whether the VPCs differ between groups. The
+#' It is \strong{descriptive}: it reports each group's VPC and between-stratum variance
+#' (with intervals when available -- lme4 bootstrap or brms credible intervals) for
+#' side-by-side comparison, but does not test whether they differ between groups. The
 #' per-group intervals describe each group's own uncertainty; whether two intervals
-#' overlap is \emph{not} a valid test of the difference between their VPCs, which
-#' would require modelling that difference directly.
+#' overlap is \emph{not} a valid test of the difference between two groups' VPCs or
+#' variances, which would require modelling that difference directly.
+#'
+#' With few strata in a group, or few levels in a dimension of a crossed-dimensions
+#' comparison, the bootstrap interval of a between-stratum variance clearly above zero is
+#' too narrow, as is the VPC's: it covers the true value less often than
+#' \code{conf_level} says, and mostly lies below it when it misses (see the section
+#' Intervals for the variance components of \code{\link{summary.maihda_model}}).
 #'
 #' @param formula A model formula. Either the shorthand intersectional form
 #'   \code{outcome ~ covars + (1 | var1:var2)} (strata are built automatically)
@@ -427,11 +433,14 @@ plot.maihda_comparison <- function(x, ...) {
 #'   of the formula drops the row, also under a term that gives the row a value, such as
 #'   \code{is.na(x)}. Groups with a smaller usable sample are skipped with a warning,
 #'   even if they have more raw rows. Default 30.
-#' @param bootstrap Logical; compute per-group parametric-bootstrap VPC
-#'   confidence intervals. lme4 engine only. Default FALSE.
+#' @param bootstrap Logical; compute per-group parametric-bootstrap intervals of the
+#'   VPC and, from the same refits, of the between-stratum variance. lme4 engine only.
+#'   Default FALSE.
 #' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
 #'   Default 1000.
-#' @param conf_level Confidence level for bootstrap intervals. Default 0.95.
+#' @param conf_level Confidence level for the intervals: the lme4 bootstrap intervals,
+#'   or the credible intervals a brms comparison always has. Default 0.95. Recorded as
+#'   a \code{"conf_level"} attribute on a comparison with intervals.
 #' @param autobin Logical passed to \code{\link{make_strata}} controlling tertile
 #'   binning of numeric grouping variables. Default TRUE.
 #' @param decomposition Per-group additive-vs-interaction decomposition: the two-model
@@ -490,15 +499,17 @@ plot.maihda_comparison <- function(x, ...) {
 #'
 #' @return A \code{data.frame} of class \code{maihda_group_comparison} with one
 #'   row per group and columns \code{group}, \code{n}, \code{n_strata},
-#'   \code{vpc}, \code{var_between}, \code{var_other}, \code{var_residual},
-#'   \code{status} (and \code{ci_lower}/\code{ci_upper} whenever a group's
-#'   summary supplies an interval: an lme4 bootstrap CI with
-#'   \code{bootstrap = TRUE}, or a brms posterior credible interval, which is
-#'   returned without bootstrapping). When the strata are defined by at least two
-#'   dimensions, two further columns report the per-group null -> adjusted
-#'   decomposition: \code{pcv} (proportional change in between-stratum variance when
-#'   the dimensions' additive main effects are added; computed on the variance basis
-#'   set by \code{estimation} -- see \code{\link{calculate_pcv}}),
+#'   \code{vpc}, \code{var_between}, \code{var_other}, \code{var_residual} and
+#'   \code{status}. When a group's summary supplies intervals -- lme4 percentile
+#'   bootstrap intervals with \code{bootstrap = TRUE}, or brms posterior credible
+#'   intervals, which need no bootstrapping -- \code{ci_lower}/\code{ci_upper} hold the
+#'   interval of the VPC and \code{var_between_lower}/\code{var_between_upper} that of
+#'   \code{var_between} (for a crossed-dimensions comparison, of the additive and
+#'   interaction variances summed within each refit or draw). When the strata are
+#'   defined by at least two dimensions, two further columns report the per-group
+#'   null -> adjusted decomposition: \code{pcv} (proportional change in between-stratum
+#'   variance when the dimensions' additive main effects are added; computed on the
+#'   variance basis set by \code{estimation} -- see \code{\link{calculate_pcv}}),
 #'   \code{var_between_adjusted} (a \emph{derived} coherence quantity, reported as
 #'   \code{var_between * (1 - pcv)} so it shares the scale of the REML
 #'   \code{var_between}/\code{vpc} and the table satisfies
@@ -877,6 +888,9 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     n_boot <- bootstrap_args$n_boot
     conf_level <- bootstrap_args$conf_level
   }
+  # Without a bootstrap too: each group's summary() refuses an impossible level, but
+  # only once the group's model is fitted, which would report every group as a failed fit.
+  conf_level <- maihda_validate_conf_level(conf_level)
 
   # `dot_vals`, `n_full`, `subset_value`, `weights_value` and `detect_weights`
   # were resolved above (before the engine handshake) so the ordinal pre-check and
@@ -1154,6 +1168,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       additive_share = NA_real_, interaction_share = NA_real_,
       var_context = NA_real_, vpc_context = NA_real_,
       ci_lower = NA_real_, ci_upper = NA_real_,
+      var_between_lower = NA_real_, var_between_upper = NA_real_,
       status = NA_character_, stringsAsFactors = FALSE
     )
 
@@ -1436,6 +1451,10 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       row$ci_lower <- fit_obj$summ$vpc$ci_lower
       row$ci_upper <- fit_obj$summ$vpc$ci_upper
     }
+    # The interval of var_between, from the refits or draws that gave the VPC's.
+    between_ci <- maihda_between_stratum_variance_ci(fit_obj$summ)
+    row$var_between_lower <- between_ci[1]
+    row$var_between_upper <- between_ci[2]
 
     rows[[gi]] <- row
   }
@@ -1511,11 +1530,11 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # rather than a caution that would fire on every additive comparison.
 
   out <- do.call(rbind, rows)
-  # Drop the interval columns only when no group supplied one (e.g. unbootstrapped
-  # lme4); brms groups carry a posterior credible interval without bootstrap.
-  if (all(is.na(out$ci_lower)) && all(is.na(out$ci_upper))) {
-    out$ci_lower <- NULL
-    out$ci_upper <- NULL
+  # Drop a pair of interval columns only when no group supplied one (e.g. unbootstrapped
+  # lme4); brms groups carry posterior credible intervals without bootstrap.
+  interval_level <- NULL
+  for (pair in list(c("ci_lower", "ci_upper"), c("var_between_lower", "var_between_upper"))) {
+    if (all(is.na(out[pair]))) out[pair] <- NULL else interval_level <- conf_level
   }
   # Keep only the decomposition columns for the mode that ran: the two-model PCV
   # columns (pcv, var_between_adjusted, var_between_adjusted_ml) in "two-model" mode,
@@ -1560,6 +1579,9 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # variances (a named list keyed by group). NULL when no context was supplied.
   attr(out, "context_var") <- context
   attr(out, "context_per") <- if (is.null(context)) NULL else context_per
+  # The level of the intervals, for the print and the between-variance plot, which name
+  # them. NULL (no attribute) for a comparison without an interval.
+  attr(out, "conf_level") <- interval_level
   class(out) <- c("maihda_group_comparison", "data.frame")
   out
 }
@@ -1897,6 +1919,16 @@ maihda_print_group_comparison <- function(x, ml_note = TRUE) {
           " (per-group crossed contextual random intercept; vpc/var_between are ",
           "net of context)\n", sep = "")
     }
+    # The intervals' level and kind, and which columns belong to which estimate.
+    pairs <- c(if ("ci_lower" %in% names(x)) "ci_* for the VPC",
+               if ("var_between_lower" %in% names(x)) {
+                 "var_between_lower/_upper for var_between"
+               })
+    if (length(pairs) > 0) {
+      cat("Intervals: ", paste(c(maihda_group_interval_label(x),
+                                 paste(pairs, collapse = ", ")), collapse = "; "),
+          "\n", sep = "")
+    }
     cat("\n")
   }
   print(as.data.frame(x), row.names = FALSE, digits = 4)
@@ -1907,6 +1939,19 @@ maihda_print_group_comparison <- function(x, ml_note = TRUE) {
     cat(maihda_palette()$muted(maihda_pcv_ml_note()))
   }
   invisible(x)
+}
+
+# The level and kind of a group comparison's intervals, "95% bootstrap" (lme4) or
+# "95% credible" (brms), for its print and its between-variance plot. An object without
+# one of the two attributes leaves that part out.
+maihda_group_interval_label <- function(x) {
+  level <- attr(x, "conf_level")
+  engine <- attr(x, "engine")
+  parts <- c(if (!is.null(level)) sprintf("%g%%", 100 * level),
+             if (!is.null(engine)) {
+               if (identical(engine, "brms")) "credible" else "bootstrap"
+             })
+  if (length(parts) > 0) paste(parts, collapse = " ")
 }
 
 #' Subset a MAIHDA group comparison
@@ -1931,7 +1976,7 @@ maihda_print_group_comparison <- function(x, ml_note = TRUE) {
   if (is.data.frame(out)) {
     for (a in c("group_var", "engine", "family", "shared_strata", "decomposition",
                 "context_var", "context_per", "estimation", "estimation_used",
-                "ml_variances")) {
+                "ml_variances", "conf_level")) {
       attr(out, a) <- attr(x, a)
     }
     class(out) <- class(x)
@@ -1972,7 +2017,9 @@ maihda_compose_caption <- function(...) {
 #'   interaction / residual for a crossed-dimensions comparison, between / other /
 #'   residual otherwise, with a separate context slice for a contextual comparison),
 #'   "between_variance" for the absolute between-stratum variance
-#'   by group, "pcv" for the two-model additive share (null -> adjusted proportional
+#'   by group, with error bars when the comparison has its intervals (the caption says
+#'   which intervals they are, or that there are none),
+#'   "pcv" for the two-model additive share (null -> adjusted proportional
 #'   change in between-stratum variance) by group, or "additive_share" for the
 #'   crossed-dimensions additive share by group. The VPC is a \emph{share} of the
 #'   unexplained variance;
@@ -2014,14 +2061,16 @@ plot.maihda_group_comparison <- function(x, type = c("vpc", "components", "betwe
   # with one value) or whose fit failed
   # carry an NA vpc and are dropped from every view. Note them on the plot rather than
   # letting them disappear silently (long lists are truncated past five names).
+  name_groups <- function(groups) {
+    if (length(groups) > 5) {
+      groups <- c(groups[seq_len(5)], sprintf("(+%d more)", length(groups) - 5))
+    }
+    paste(groups, collapse = ", ")
+  }
   omitted <- as.character(df_all$group[is.na(df_all$vpc)])
   omit_note <- if (length(omitted) > 0) {
-    shown <- omitted
-    if (length(shown) > 5) {
-      shown <- c(shown[seq_len(5)], sprintf("(+%d more)", length(omitted) - 5))
-    }
     sprintf("%d group(s) omitted (no estimable VPC): %s.",
-            length(omitted), paste(shown, collapse = ", "))
+            length(omitted), name_groups(omitted))
   } else {
     NULL
   }
@@ -2065,24 +2114,44 @@ plot.maihda_group_comparison <- function(x, type = c("vpc", "components", "betwe
     df <- df[order(df$var_between), , drop = FALSE]
     df$group <- factor(df$group, levels = df$group)
 
-    bv_caption <- maihda_compose_caption(omit_note)
+    # The caption says what the error bars are and which groups have none, so that a bar
+    # without one does not read as a variance known exactly.
+    has_ci <- if (all(c("var_between_lower", "var_between_upper") %in% names(df))) {
+      is.finite(df$var_between_lower) & is.finite(df$var_between_upper)
+    } else {
+      rep(FALSE, nrow(df))
+    }
+    ci_note <- if (any(has_ci)) {
+      c(sprintf("Error bars: %s.",
+                paste(c(maihda_group_interval_label(x), "intervals"), collapse = " ")),
+        if (!all(has_ci)) {
+          sprintf("No interval: %s.", name_groups(as.character(df$group[!has_ci])))
+        })
+    } else {
+      "Point estimates only (no intervals)."
+    }
 
-    return(
-      ggplot(df, aes(x = .data$group, y = .data$var_between)) +
-        geom_col(fill = "#E69F00") +
-        labs(
-          title = "Between-stratum (intersectional) variance by group",
-          x = group_var,
-          y = "Between-stratum variance",
-          caption = bv_caption
-        ) +
-        theme_maihda() +
-        theme(
-          plot.title = element_text(hjust = 0.5, face = "bold"),
-          plot.caption = element_text(hjust = 0.5, face = "italic", size = 9),
-          axis.text.x = element_text(angle = 45, hjust = 1)
-        )
-    )
+    p <- ggplot(df, aes(x = .data$group, y = .data$var_between)) +
+      geom_col(fill = "#E69F00") +
+      labs(
+        title = "Between-stratum (intersectional) variance by group",
+        x = group_var,
+        y = "Between-stratum variance",
+        caption = maihda_compose_caption(ci_note, omit_note)
+      ) +
+      theme_maihda() +
+      theme(
+        plot.title = element_text(hjust = 0.5, face = "bold"),
+        plot.caption = element_text(hjust = 0.5, face = "italic", size = 9),
+        axis.text.x = element_text(angle = 45, hjust = 1)
+      )
+    if (any(has_ci)) {
+      p <- p + geom_errorbar(aes(ymin = .data$var_between_lower,
+                                 ymax = .data$var_between_upper),
+                             data = df[has_ci, , drop = FALSE],
+                             width = 0.2, color = "gray25")
+    }
+    return(p)
   }
 
   if (type == "pcv") {

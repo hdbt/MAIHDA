@@ -166,7 +166,8 @@ to \code{\link{compare_maihda_groups}}. Default 30.}
 \item{bootstrap}{Logical; compute parametric-bootstrap VPC confidence intervals
 (lme4 only) for both the overall summary and the per-group comparison, and
 from the same refits the intervals of the variance components (see
-\code{\link{summary.maihda_model}}). Default FALSE.}
+\code{\link{summary.maihda_model}}; for each group, of its between-stratum
+variance). Default FALSE.}
 
 \item{n_boot}{Number of bootstrap samples when \code{bootstrap = TRUE}.}
 

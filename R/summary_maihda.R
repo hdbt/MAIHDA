@@ -393,7 +393,9 @@ maihda_tag_role <- function(s, role) {
 #' size), it covers the true variance less often than its level says, and when it
 #' misses, it lies below it. With a variance well below that sampling variance, its
 #' lower bound is often zero and it covers the true value more often than its level
-#' says. The interval of a Gaussian residual variance is accurate when the
+#' says. In a crossed-dimensions model, whose between-stratum variance includes the
+#' variances of the dimensions, few levels in a dimension make it too narrow also with
+#' many strata. The interval of a Gaussian residual variance is accurate when the
 #' observations far outnumber the strata.
 #'
 #' @section Two VPCs for a longitudinal fit:

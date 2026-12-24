@@ -73,13 +73,16 @@ of the formula drops the row, also under a term that gives the row a value, such
 \code{is.na(x)}. Groups with a smaller usable sample are skipped with a warning,
 even if they have more raw rows. Default 30.}
 
-\item{bootstrap}{Logical; compute per-group parametric-bootstrap VPC
-confidence intervals. lme4 engine only. Default FALSE.}
+\item{bootstrap}{Logical; compute per-group parametric-bootstrap intervals of the
+VPC and, from the same refits, of the between-stratum variance. lme4 engine only.
+Default FALSE.}
 
 \item{n_boot}{Number of bootstrap samples when \code{bootstrap = TRUE}.
 Default 1000.}
 
-\item{conf_level}{Confidence level for bootstrap intervals. Default 0.95.}
+\item{conf_level}{Confidence level for the intervals: the lme4 bootstrap intervals,
+or the credible intervals a brms comparison always has. Default 0.95. Recorded as
+a \code{"conf_level"} attribute on a comparison with intervals.}
 
 \item{autobin}{Logical passed to \code{\link{make_strata}} controlling tertile
 binning of numeric grouping variables. Default TRUE.}
@@ -146,15 +149,17 @@ an error on the \code{wemix}, \code{brms} and \code{ordinal} engines.}
 \value{
 A \code{data.frame} of class \code{maihda_group_comparison} with one
   row per group and columns \code{group}, \code{n}, \code{n_strata},
-  \code{vpc}, \code{var_between}, \code{var_other}, \code{var_residual},
-  \code{status} (and \code{ci_lower}/\code{ci_upper} whenever a group's
-  summary supplies an interval: an lme4 bootstrap CI with
-  \code{bootstrap = TRUE}, or a brms posterior credible interval, which is
-  returned without bootstrapping). When the strata are defined by at least two
-  dimensions, two further columns report the per-group null -> adjusted
-  decomposition: \code{pcv} (proportional change in between-stratum variance when
-  the dimensions' additive main effects are added; computed on the variance basis
-  set by \code{estimation} -- see \code{\link{calculate_pcv}}),
+  \code{vpc}, \code{var_between}, \code{var_other}, \code{var_residual} and
+  \code{status}. When a group's summary supplies intervals -- lme4 percentile
+  bootstrap intervals with \code{bootstrap = TRUE}, or brms posterior credible
+  intervals, which need no bootstrapping -- \code{ci_lower}/\code{ci_upper} hold the
+  interval of the VPC and \code{var_between_lower}/\code{var_between_upper} that of
+  \code{var_between} (for a crossed-dimensions comparison, of the additive and
+  interaction variances summed within each refit or draw). When the strata are
+  defined by at least two dimensions, two further columns report the per-group
+  null -> adjusted decomposition: \code{pcv} (proportional change in between-stratum
+  variance when the dimensions' additive main effects are added; computed on the
+  variance basis set by \code{estimation} -- see \code{\link{calculate_pcv}}),
   \code{var_between_adjusted} (a \emph{derived} coherence quantity, reported as
   \code{var_between * (1 - pcv)} so it shares the scale of the REML
   \code{var_between}/\code{vpc} and the table satisfies
@@ -218,15 +223,21 @@ a group's VPC can differ from another's because the between-stratum variance
 differs, because the within-stratum (residual) variance differs, or both -- two
 groups with the same between-stratum variance can have very different VPCs. To
 compare the absolute amount of between-stratum (intersectional) variation across
-groups, read the returned \code{var_between} column alongside the VPC rather than
-treating a higher VPC as "more inequality".
+groups, read the returned \code{var_between} column, with its interval when there is
+one, alongside the VPC rather than treating a higher VPC as "more inequality".
 
-It is \strong{descriptive}: it reports each group's VPC (with an interval when
-available -- an lme4 bootstrap CI or a brms credible interval) for side-by-side
-comparison, but does not test whether the VPCs differ between groups. The
+It is \strong{descriptive}: it reports each group's VPC and between-stratum variance
+(with intervals when available -- lme4 bootstrap or brms credible intervals) for
+side-by-side comparison, but does not test whether they differ between groups. The
 per-group intervals describe each group's own uncertainty; whether two intervals
-overlap is \emph{not} a valid test of the difference between their VPCs, which
-would require modelling that difference directly.
+overlap is \emph{not} a valid test of the difference between two groups' VPCs or
+variances, which would require modelling that difference directly.
+
+With few strata in a group, or few levels in a dimension of a crossed-dimensions
+comparison, the bootstrap interval of a between-stratum variance clearly above zero is
+too narrow, as is the VPC's: it covers the true value less often than
+\code{conf_level} says, and mostly lies below it when it misses (see the section
+Intervals for the variance components of \code{\link{summary.maihda_model}}).
 
 
 Robustness: a group whose \emph{analytic} sample has fewer than
