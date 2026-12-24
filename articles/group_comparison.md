@@ -207,6 +207,11 @@ plot(analysis, type = "group_between_variance")
 
 ![](group_comparison_files/figure-html/group-between-variance-plot-1.png)
 
+Each bar is a point estimate from one country’s few strata. A comparison
+run with `bootstrap = TRUE` draws the interval of each variance as an
+error bar; see [Adding bootstrap
+intervals](#adding-bootstrap-intervals).
+
 For non-Gaussian models this variance is on the model (link) scale, and
 unlike the VPC it is not normalised by the residual variance.
 
@@ -283,9 +288,10 @@ within-group structure rather than direct stratum-to-stratum comparison.
 ## Adding bootstrap intervals
 
 For publication-oriented summaries, you can request per-group parametric
-bootstrap confidence intervals with the `lme4` engine. This can take
-noticeably longer because each group requires repeated model refits, so
-the example is not run when the vignette is built.
+bootstrap confidence intervals of the VPC and of the between-stratum
+variance with the `lme4` engine. This can take noticeably longer because
+each group requires repeated model refits, so the example is not run
+when the vignette is built.
 
 ``` r
 
@@ -298,4 +304,5 @@ group_cmp_boot <- compare_maihda_groups(
 )
 
 plot(group_cmp_boot, type = "vpc")
+plot(group_cmp_boot, type = "between_variance")
 ```

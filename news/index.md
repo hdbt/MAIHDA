@@ -29,6 +29,13 @@
   `n_missing_outcome`, `pct_missing_outcome` and the family-aware
   outcome summaries of each dimension level, pooled from the rows of the
   analytic sample ([\#76](https://github.com/hdbt/MAIHDA/issues/76)).
+- [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  returns the interval of each group’s between-stratum variance
+  (`var_between_lower`, `var_between_upper`) beside the VPC’s,
+  [`print()`](https://rdrr.io/r/base/print.html) names the level and
+  kind of both, and `plot(type = "between_variance")` draws it as error
+  bars or says that there is none
+  ([\#37](https://github.com/hdbt/MAIHDA/issues/37)).
 
 ### API changes
 
@@ -312,6 +319,9 @@
 - [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
   no longer stops on a two-level factor with an unused third level, nor
   on a factor with an explicit `NA` level.
+- [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  without `bootstrap = TRUE` refuses an impossible `conf_level` before
+  any fit; it fitted every group and reported each as a failed fit.
 
 ## MAIHDA 0.3.1
 

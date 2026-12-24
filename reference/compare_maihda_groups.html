@@ -169,8 +169,9 @@ even if they have more raw rows. Default 30.</p></dd>
 
 
 <dt id="arg-bootstrap">bootstrap<a class="anchor" aria-label="anchor" href="#arg-bootstrap"></a></dt>
-<dd><p>Logical; compute per-group parametric-bootstrap VPC
-confidence intervals. lme4 engine only. Default FALSE.</p></dd>
+<dd><p>Logical; compute per-group parametric-bootstrap intervals of the
+VPC and, from the same refits, of the between-stratum variance. lme4 engine only.
+Default FALSE.</p></dd>
 
 
 <dt id="arg-n-boot">n_boot<a class="anchor" aria-label="anchor" href="#arg-n-boot"></a></dt>
@@ -179,7 +180,9 @@ Default 1000.</p></dd>
 
 
 <dt id="arg-conf-level">conf_level<a class="anchor" aria-label="anchor" href="#arg-conf-level"></a></dt>
-<dd><p>Confidence level for bootstrap intervals. Default 0.95.</p></dd>
+<dd><p>Confidence level for the intervals: the lme4 bootstrap intervals,
+or the credible intervals a brms comparison always has. Default 0.95. Recorded as
+a <code>"conf_level"</code> attribute on a comparison with intervals.</p></dd>
 
 
 <dt id="arg-autobin">autobin<a class="anchor" aria-label="anchor" href="#arg-autobin"></a></dt>
@@ -262,15 +265,17 @@ an error on the <code>wemix</code>, <code>brms</code> and <code>ordinal</code> e
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>data.frame</code> of class <code>maihda_group_comparison</code> with one
   row per group and columns <code>group</code>, <code>n</code>, <code>n_strata</code>,
-  <code>vpc</code>, <code>var_between</code>, <code>var_other</code>, <code>var_residual</code>,
-  <code>status</code> (and <code>ci_lower</code>/<code>ci_upper</code> whenever a group's
-  summary supplies an interval: an lme4 bootstrap CI with
-  <code>bootstrap = TRUE</code>, or a brms posterior credible interval, which is
-  returned without bootstrapping). When the strata are defined by at least two
-  dimensions, two further columns report the per-group null -&gt; adjusted
-  decomposition: <code>pcv</code> (proportional change in between-stratum variance when
-  the dimensions' additive main effects are added; computed on the variance basis
-  set by <code>estimation</code> – see <code><a href="calculate_pcv.html">calculate_pcv</a></code>),
+  <code>vpc</code>, <code>var_between</code>, <code>var_other</code>, <code>var_residual</code> and
+  <code>status</code>. When a group's summary supplies intervals – lme4 percentile
+  bootstrap intervals with <code>bootstrap = TRUE</code>, or brms posterior credible
+  intervals, which need no bootstrapping – <code>ci_lower</code>/<code>ci_upper</code> hold the
+  interval of the VPC and <code>var_between_lower</code>/<code>var_between_upper</code> that of
+  <code>var_between</code> (for a crossed-dimensions comparison, of the additive and
+  interaction variances summed within each refit or draw). When the strata are
+  defined by at least two dimensions, two further columns report the per-group
+  null -&gt; adjusted decomposition: <code>pcv</code> (proportional change in between-stratum
+  variance when the dimensions' additive main effects are added; computed on the
+  variance basis set by <code>estimation</code> – see <code><a href="calculate_pcv.html">calculate_pcv</a></code>),
   <code>var_between_adjusted</code> (a <em>derived</em> coherence quantity, reported as
   <code>var_between * (1 - pcv)</code> so it shares the scale of the REML
   <code>var_between</code>/<code>vpc</code> and the table satisfies
@@ -323,14 +328,19 @@ a group's VPC can differ from another's because the between-stratum variance
 differs, because the within-stratum (residual) variance differs, or both – two
 groups with the same between-stratum variance can have very different VPCs. To
 compare the absolute amount of between-stratum (intersectional) variation across
-groups, read the returned <code>var_between</code> column alongside the VPC rather than
-treating a higher VPC as "more inequality".</p>
-<p>It is <strong>descriptive</strong>: it reports each group's VPC (with an interval when
-available – an lme4 bootstrap CI or a brms credible interval) for side-by-side
-comparison, but does not test whether the VPCs differ between groups. The
+groups, read the returned <code>var_between</code> column, with its interval when there is
+one, alongside the VPC rather than treating a higher VPC as "more inequality".</p>
+<p>It is <strong>descriptive</strong>: it reports each group's VPC and between-stratum variance
+(with intervals when available – lme4 bootstrap or brms credible intervals) for
+side-by-side comparison, but does not test whether they differ between groups. The
 per-group intervals describe each group's own uncertainty; whether two intervals
-overlap is <em>not</em> a valid test of the difference between their VPCs, which
-would require modelling that difference directly.</p>
+overlap is <em>not</em> a valid test of the difference between two groups' VPCs or
+variances, which would require modelling that difference directly.</p>
+<p>With few strata in a group, or few levels in a dimension of a crossed-dimensions
+comparison, the bootstrap interval of a between-stratum variance clearly above zero is
+too narrow, as is the VPC's: it covers the true value less often than
+<code>conf_level</code> says, and mostly lies below it when it misses (see the section
+Intervals for the variance components of <code><a href="summary.maihda_model.html">summary.maihda_model</a></code>).</p>
 
 <p>Robustness: a group whose <em>analytic</em> sample has fewer than
 <code>min_group_n</code> observations is always skipped with a warning. A group whose

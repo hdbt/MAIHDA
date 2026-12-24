@@ -109,8 +109,9 @@ compare_maihda_groups(
 
 - bootstrap:
 
-  Logical; compute per-group parametric-bootstrap VPC confidence
-  intervals. lme4 engine only. Default FALSE.
+  Logical; compute per-group parametric-bootstrap intervals of the VPC
+  and, from the same refits, of the between-stratum variance. lme4
+  engine only. Default FALSE.
 
 - n_boot:
 
@@ -118,7 +119,9 @@ compare_maihda_groups(
 
 - conf_level:
 
-  Confidence level for bootstrap intervals. Default 0.95.
+  Confidence level for the intervals: the lme4 bootstrap intervals, or
+  the credible intervals a brms comparison always has. Default 0.95.
+  Recorded as a `"conf_level"` attribute on a comparison with intervals.
 
 - autobin:
 
@@ -211,11 +214,14 @@ compare_maihda_groups(
 
 A `data.frame` of class `maihda_group_comparison` with one row per group
 and columns `group`, `n`, `n_strata`, `vpc`, `var_between`, `var_other`,
-`var_residual`, `status` (and `ci_lower`/`ci_upper` whenever a group's
-summary supplies an interval: an lme4 bootstrap CI with
-`bootstrap = TRUE`, or a brms posterior credible interval, which is
-returned without bootstrapping). When the strata are defined by at least
-two dimensions, two further columns report the per-group null -\>
+`var_residual` and `status`. When a group's summary supplies intervals –
+lme4 percentile bootstrap intervals with `bootstrap = TRUE`, or brms
+posterior credible intervals, which need no bootstrapping –
+`ci_lower`/`ci_upper` hold the interval of the VPC and
+`var_between_lower`/`var_between_upper` that of `var_between` (for a
+crossed-dimensions comparison, of the additive and interaction variances
+summed within each refit or draw). When the strata are defined by at
+least two dimensions, two further columns report the per-group null -\>
 adjusted decomposition: `pcv` (proportional change in between-stratum
 variance when the dimensions' additive main effects are added; computed
 on the variance basis set by `estimation` – see
@@ -274,16 +280,25 @@ between-stratum variance differs, because the within-stratum (residual)
 variance differs, or both – two groups with the same between-stratum
 variance can have very different VPCs. To compare the absolute amount of
 between-stratum (intersectional) variation across groups, read the
-returned `var_between` column alongside the VPC rather than treating a
-higher VPC as "more inequality".
+returned `var_between` column, with its interval when there is one,
+alongside the VPC rather than treating a higher VPC as "more
+inequality".
 
-It is **descriptive**: it reports each group's VPC (with an interval
-when available – an lme4 bootstrap CI or a brms credible interval) for
-side-by-side comparison, but does not test whether the VPCs differ
-between groups. The per-group intervals describe each group's own
-uncertainty; whether two intervals overlap is *not* a valid test of the
-difference between their VPCs, which would require modelling that
-difference directly.
+It is **descriptive**: it reports each group's VPC and between-stratum
+variance (with intervals when available – lme4 bootstrap or brms
+credible intervals) for side-by-side comparison, but does not test
+whether they differ between groups. The per-group intervals describe
+each group's own uncertainty; whether two intervals overlap is *not* a
+valid test of the difference between two groups' VPCs or variances,
+which would require modelling that difference directly.
+
+With few strata in a group, or few levels in a dimension of a
+crossed-dimensions comparison, the bootstrap interval of a
+between-stratum variance clearly above zero is too narrow, as is the
+VPC's: it covers the true value less often than `conf_level` says, and
+mostly lies below it when it misses (see the section Intervals for the
+variance components of
+[`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)).
 
 Robustness: a group whose *analytic* sample has fewer than `min_group_n`
 observations is always skipped with a warning. A group whose analytic

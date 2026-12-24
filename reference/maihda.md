@@ -222,8 +222,8 @@ maihda(
   Logical; compute parametric-bootstrap VPC confidence intervals (lme4
   only) for both the overall summary and the per-group comparison, and
   from the same refits the intervals of the variance components (see
-  [`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)).
-  Default FALSE.
+  [`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md);
+  for each group, of its between-stratum variance). Default FALSE.
 
 - n_boot:
 
@@ -661,10 +661,10 @@ a$pcv                          # proportional change in between-stratum variance
 #>   Between-stratum variance is 49.6% lower in Model 2 than in Model 1.
 a$formula                      # null:     BMI ~ Age + (1 | stratum)
 #> BMI ~ Age + (1 | stratum)
-#> <environment: 0x555dc0f71cd8>
+#> <environment: 0x559b91b323f0>
 a$adjusted_formula             # adjusted: null + Gender + Race main effects
 #> BMI ~ Age + Gender + Race + (1 | stratum)
-#> <environment: 0x555dc021c450>
+#> <environment: 0x559b90ec3888>
 
 # Omitting them is equivalent -- maihda() adds them to the adjusted model and
 # emits a message; the null and PCV are identical to the explicit form above.
@@ -720,7 +720,7 @@ cc$decomposition$additive_share       # crossed-dimensions analogue of the PCV
 #> [1] 0.6136712
 cc$formula                            # BMI ~ Age + (1|Gender) + (1|Race) + (1|stratum)
 #> BMI ~ Age + (1 | Gender) + (1 | Race) + (1 | stratum)
-#> <environment: 0x555dbfb774c0>
+#> <environment: 0x559b904e44a8>
 
 # Add a higher-level grouping variable to also compare across its levels.
 # maihda_country_data has a real country grouping (PISA achievement data):
