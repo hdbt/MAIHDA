@@ -9,7 +9,8 @@ the model-results table reuses the quantities from summary() (calling
 summary() itself for a bare fit_maihda model), and the
 ranked-strata table reuses the same stratum predictions as
 plot(type = &quot;predicted&quot;), so the table agrees exactly with summary()
-and plot()."><meta property="og:description" content="Assembles the two standard MAIHDA write-up deliverables from a fitted analysis
+and plot(). include_fixed = TRUE adds the fixed-effect estimates of
+the models, as tidy returns them."><meta property="og:description" content="Assembles the two standard MAIHDA write-up deliverables from a fitted analysis
 in one call: (a) a model-results table contrasting the null and adjusted
 models (intercept, between-stratum variance and SD, VPC/ICC, the PCV, and – for a
 binary outcome – the AUC and Median Odds Ratio), and (b) a ranked-strata
@@ -19,7 +20,8 @@ the model-results table reuses the quantities from summary() (calling
 summary() itself for a bare fit_maihda model), and the
 ranked-strata table reuses the same stratum predictions as
 plot(type = &quot;predicted&quot;), so the table agrees exactly with summary()
-and plot()."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
+and plot(). include_fixed = TRUE adds the fixed-effect estimates of
+the models, as tidy returns them."><meta property="og:image" content="https://hdbt.github.io/MAIHDA/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -82,7 +84,8 @@ the model-results table reuses the quantities from <code><a href="https://rdrr.i
 <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> itself for a bare <code><a href="fit_maihda.html">fit_maihda</a></code> model), and the
 ranked-strata table reuses the same stratum predictions as
 <code>plot(type = "predicted")</code>, so the table agrees exactly with <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>
-and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>.</p>
+and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>. <code>include_fixed = TRUE</code> adds the fixed-effect estimates of
+the models, as <code><a href="maihda_tidiers.html">tidy</a></code> returns them.</p>
     </div>
 
     <div class="section level2">
@@ -93,7 +96,8 @@ and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external
 <span>  scale <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"response"</span>, <span class="st">"link"</span><span class="op">)</span>,</span>
 <span>  which <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"adjusted"</span>, <span class="st">"null"</span><span class="op">)</span>,</span>
 <span>  digits <span class="op">=</span> <span class="fl">3</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  include_fixed <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -133,6 +137,12 @@ crossed-dimensions analysis or a single model.</p></dd>
 <dd><p>For a <code>maihda_model</code> input, additional arguments passed to
 <code><a href="summary.maihda_model.html">summary.maihda_model</a></code> (e.g. <code>bootstrap = TRUE</code>); ignored for a
 <code>maihda_analysis</code> input, whose summaries are already computed.</p></dd>
+
+
+<dt id="arg-include-fixed">include_fixed<a class="anchor" aria-label="anchor" href="#arg-include-fixed"></a></dt>
+<dd><p>If <code>TRUE</code>, return the coefficients of the null and the
+adjusted model, or of the one model there is, in <code>$fixed_effects</code> and print
+them. Has to be named in full. Default <code>FALSE</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -178,6 +188,21 @@ crossed-dimensions analysis or a single model.</p></dd>
     estimates – so the PCV need not equal the reduction implied by the displayed
     variance rows; see <code><a href="calculate_pcv.html">calculate_pcv</a></code></p></dd>
 
+  <dt>fixed_effects</dt>
+<dd><p>only with <code>include_fixed = TRUE</code>: a data frame with one
+    row per model and coefficient, not rounded. <code>model</code> is <code>"null"</code> or
+    <code>"adjusted"</code>, or <code>"crossed-dimensions"</code> or <code>"single"</code> where there
+    is one model. <code>term</code>, <code>estimate</code>, <code>std.error</code>, <code>statistic</code>,
+    <code>df</code>, <code>p.value</code>, <code>conf.low</code> and <code>conf.high</code> are those of
+    <code>tidy(component = "fixed")</code>. <code>conf.level</code> is the level of the interval
+    and <code>conf.method</code> its kind: <code>"Wald"</code>, <code>"parametric bootstrap"</code> or
+    <code>"posterior credible"</code>, <code>NA</code> for a row without an interval</p></dd>
+
+  <dt>fixed_models, fixed_note</dt>
+<dd><p>only with <code>include_fixed = TRUE</code>: the
+    <code>model</code> values with their display labels, and the note <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> puts
+    under the fixed effects (the intervals' level and kind, the link scale)</p></dd>
+
   <dt>model_keys, model_labels</dt>
 <dd><p>the estimate-column keys and their display labels</p></dd>
 
@@ -205,6 +230,19 @@ results table has a single estimate column and gains “Additive share” /
 cross-classified analysis (<code>maihda(context = )</code>) it gains a
 “Context share (VPC)” row. A bare <code><a href="fit_maihda.html">fit_maihda</a></code> model is also
 accepted and yields a single-model table (no PCV).</p>
+<p>With <code>include_fixed = TRUE</code>, <code>$fixed_effects</code> holds the rows of
+<code>tidy(component = "fixed")</code> for the null and the adjusted model, one below the
+other, with the level and the kind of each interval, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows the
+models side by side. <code>which</code> does not select among them. A longitudinal
+analysis has both of its models there, while its model-results table shows the null
+model; where <code>time</code> does not start at 0, its term is <code>.maihda_ctime</code>, the
+time since the first one in the units of <code>time</code>. The estimates are on the scale
+of the model's link: for a logit link they are log-odds, and <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp()</a></code> of
+<code>estimate</code>, <code>conf.low</code> and <code>conf.high</code> gives odds ratios. An
+<code>engine = "ordinal"</code> fit has cut points in place of an intercept; they are in
+<code>summary()$thresholds</code>. The level is the one <code><a href="maihda.html">maihda</a>(conf_level = )</code>
+was given. For bootstrap p-values and intervals, pass one fitted model:
+<code>maihda_table(a$model_adjusted, df_method = "bootstrap", include_fixed = TRUE)</code>.</p>
 <p>The ranked-strata table ranks every stratum by its model-predicted outcome (on the
 <code>scale</code> requested), using the same stratum predictions as
 <code>plot(type = "predicted")</code>: the predicted value carries that view's 95%
@@ -306,6 +344,89 @@ table is returned in <code>$strata</code>; <code><a href="https://rdrr.io/r/base
 <span class="r-out co"><span class="r-pr">#&gt;</span> 10        27.28565   -0.36642220 -1.4550261  0.7221817</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># write.csv(tab$models, "results.csv", row.names = FALSE)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># With the coefficients of both models</span></span></span>
+<span class="r-in"><span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu">maihda_table</span><span class="op">(</span><span class="va">a</span>, n_strata <span class="op">=</span> <span class="fl">3</span>, include_fixed <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">tab</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">MAIHDA Results Table</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ====================</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Engine: lme4 | Family: gaussian | Mode: two-model</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Observations: 3000 | Strata: 10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Model results:</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 Statistic          Null (Model 1)      Adjusted (Model 2)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 Intercept 28.034 [26.590, 29.478] 30.103 [27.199, 33.006]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Between-stratum variance                   2.738                   1.379</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        Between-stratum SD                   1.655                   1.174</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                   VPC/ICC                   0.058                   0.030</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    PCV (null -&gt; adjusted)                                           0.496</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Fixed effects:</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          Term          Null (Model 1)      Adjusted (Model 2)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   (Intercept) 28.034 [26.590, 29.478] 30.103 [27.199, 33.006]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           Age    0.018 [0.004, 0.032]    0.018 [0.003, 0.032]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    Gendermale                          -0.453 [-2.734, 1.827]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  RaceHispanic                          -1.803 [-5.507, 1.901]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   RaceMexican                          -1.092 [-4.712, 2.528]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     RaceWhite                          -1.948 [-5.387, 1.490]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     RaceOther                         -4.386 [-8.017, -0.755]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   95% Wald intervals.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Strata ranked by predicted value (adjusted model):</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  Rank          Stratum    N               Predicted              Stratum RE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     1   female × Black  182 32.187 [31.251, 33.123]    1.290 [0.400, 2.180]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     2 female × Mexican   99 29.696 [28.457, 30.935]  -0.022 [-1.160, 1.115]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     3   male × Mexican  143 29.341 [28.291, 30.390]   0.022 [-0.962, 1.006]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ...              ...  ...                     ...                     ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     8   female × White 1044 28.435 [28.034, 28.835] -0.600 [-0.997, -0.204]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     9     male × Other  111 26.369 [25.191, 27.547]   0.366 [-0.722, 1.455]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    10   female × Other  111 26.107 [24.929, 27.286]  -0.366 [-1.455, 0.722]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   (4 strata between ranks 4 and 7 not shown; see $strata)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Predicted intervals cover the fixed effects and the stratum effect together, given the variance estimates; Stratum RE is the adjusted model's stratum BLUP, the departure from the dimensions' additive effects.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Estimates are point values unless a [low, high] interval is shown. In the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> model results, the intercept interval is the Wald one summary() reports.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> With bootstrap = TRUE the variance, SD and VPC rows get parametric</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> bootstrap percentile intervals.</span>
+<span class="r-in"><span><span class="va">tab</span><span class="op">$</span><span class="va">fixed_effects</span>   <span class="co"># one row per model and coefficient, not rounded</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      model         term    estimate   std.error  statistic   df      p.value</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     null  (Intercept) 28.03406530 0.638266906 43.9221665    9 8.211973e-12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     null          Age  0.01797569 0.007275780  2.4706205 2989 1.354329e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 adjusted  (Intercept) 30.10251452 1.045924596 28.7807693    4 8.674698e-06</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 adjusted          Age  0.01777119 0.007281786  2.4404993 2989 1.472467e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 adjusted   Gendermale -0.45345405 0.821229483 -0.5521648    4 6.102344e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 adjusted RaceHispanic -1.80292539 1.334183243 -1.3513327    4 2.479603e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 adjusted  RaceMexican -1.09172457 1.303770534 -0.8373594    4 4.495048e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8 adjusted    RaceWhite -1.94828386 1.238391554 -1.5732374    4 1.907726e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9 adjusted    RaceOther -4.38607075 1.307900169 -3.3535211    4 2.847556e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       conf.low   conf.high conf.level conf.method</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 26.590205243 29.47792535       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  0.003709647  0.03224173       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 27.198562292 33.00646674       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4  0.003493374  0.03204901       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 -2.733552628  1.82664453       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 -5.507211920  1.90136115       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 -4.711571885  2.52812275       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8 -5.386610023  1.49004231       0.95        Wald</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9 -8.017383772 -0.75475773       0.95        Wald</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Odds ratios for a binary outcome</span></span></span>
+<span class="r-in"><span><span class="va">b</span> <span class="op">&lt;-</span> <span class="fu"><a href="maihda.html">maihda</a></span><span class="op">(</span><span class="va">Obese</span> <span class="op">~</span> <span class="va">Age</span> <span class="op">+</span> <span class="va">Gender</span> <span class="op">+</span> <span class="va">Race</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>            data <span class="op">=</span> <span class="va">maihda_health_data</span>, family <span class="op">=</span> <span class="st">"binomial"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Binary outcome 'Obese' recoded to 0/1: 'No' = 0 (reference), 'Yes' = 1 (modeled event). Set the factor levels (or supply a 0/1 outcome) to control which level is the event.</span>
+<span class="r-in"><span><span class="va">fixed</span> <span class="op">&lt;-</span> <span class="fu">maihda_table</span><span class="op">(</span><span class="va">b</span>, include_fixed <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">fixed_effects</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">fixed</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"term"</span><span class="op">)</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">fixed</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimate"</span>, <span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      model         term  estimate  conf.low conf.high</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     null  (Intercept) 0.4502766 0.3195749 0.6344334</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     null          Age 1.0037311 0.9992129 1.0082698</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 adjusted  (Intercept) 0.7496810 0.5146108 1.0921293</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 adjusted          Age 1.0035635 0.9990397 1.0081078</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 adjusted   Gendermale 0.9089350 0.6904358 1.1965816</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 adjusted RaceHispanic 0.6629343 0.4132752 1.0634123</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 adjusted  RaceMexican 0.7981734 0.5164968 1.2334649</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8 adjusted    RaceWhite 0.6510034 0.4540785 0.9333308</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9 adjusted    RaceOther 0.2793763 0.1721458 0.4534013</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

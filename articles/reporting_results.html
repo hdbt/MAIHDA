@@ -401,12 +401,92 @@ predicted BMI (the data behind the printed top/bottom rows):</p>
 <span><span class="co">#&gt; 4        32.71544     0.0841855 -1.6257013 1.7940723</span></span>
 <span><span class="co">#&gt; 5        32.28626    -0.6448945 -2.0792762 0.7894871</span></span>
 <span><span class="co">#&gt; 6        32.33938     0.8862213 -0.6567481 2.4291906</span></span></code></pre></div>
-<p>If you use <strong><code>gt</code></strong> or
-<strong><code>flextable</code></strong> for formatted tables, the same
-numeric frame feeds them directly (shown only if <code>gt</code> is
-installed):</p>
+<p><code>include_fixed = TRUE</code> adds the coefficients.
+<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> sets the two models side by side, with a blank
+where a model does not have a coefficient:</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/maihda_table.html">maihda_table</a></span><span class="op">(</span><span class="va">a</span>, n_strata <span class="op">=</span> <span class="fl">1</span>, include_fixed <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">tab</span></span>
+<span><span class="co">#&gt; <span style="font-weight: bold;">MAIHDA Results Table</span></span></span>
+<span><span class="co">#&gt; ====================</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Engine: lme4 | Family: gaussian | Mode: two-model</span></span>
+<span><span class="co">#&gt; Observations: 3000 | Strata: 50</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; <span style="font-weight: bold;">Model results:</span></span></span>
+<span><span class="co">#&gt;                 Statistic          Null (Model 1)      Adjusted (Model 2)</span></span>
+<span><span class="co">#&gt;                 Intercept 28.208 [27.298, 29.118] 30.050 [28.075, 32.026]</span></span>
+<span><span class="co">#&gt;  Between-stratum variance                   2.900                   1.172</span></span>
+<span><span class="co">#&gt;        Between-stratum SD                   1.703                   1.083</span></span>
+<span><span class="co">#&gt;                   VPC/ICC                   0.063                   0.026</span></span>
+<span><span class="co">#&gt;    PCV (null -&gt; adjusted)                                           0.596</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; <span style="font-weight: bold;">Fixed effects:</span></span></span>
+<span><span class="co">#&gt;                     Term          Null (Model 1)      Adjusted (Model 2)</span></span>
+<span><span class="co">#&gt;              (Intercept) 28.208 [27.298, 29.118] 30.050 [28.075, 32.026]</span></span>
+<span><span class="co">#&gt;                      Age    0.015 [0.001, 0.029]    0.015 [0.000, 0.029]</span></span>
+<span><span class="co">#&gt;               Gendermale                          -0.431 [-1.366, 0.504]</span></span>
+<span><span class="co">#&gt;             RaceHispanic                          -1.620 [-3.278, 0.037]</span></span>
+<span><span class="co">#&gt;              RaceMexican                          -1.062 [-2.659, 0.535]</span></span>
+<span><span class="co">#&gt;                RaceWhite                         -1.667 [-2.996, -0.337]</span></span>
+<span><span class="co">#&gt;                RaceOther                         -3.920 [-5.531, -2.310]</span></span>
+<span><span class="co">#&gt;  Education9 - 11th Grade                           0.129 [-1.557, 1.814]</span></span>
+<span><span class="co">#&gt;     EducationHigh School                           1.077 [-0.567, 2.720]</span></span>
+<span><span class="co">#&gt;    EducationSome College                          -0.177 [-1.783, 1.430]</span></span>
+<span><span class="co">#&gt;    EducationCollege Grad                          -0.960 [-2.627, 0.708]</span></span>
+<span><span class="co">#&gt;   95% Wald intervals.</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; <span style="font-weight: bold;">Strata ranked by predicted value (adjusted model):</span></span></span>
+<span><span class="co">#&gt;  Rank                       Stratum   N               Predicted</span></span>
+<span><span class="co">#&gt;     1  female × Black × High School  46 33.410 [31.863, 34.958]</span></span>
+<span><span class="co">#&gt;   ...                           ... ...                     ...</span></span>
+<span><span class="co">#&gt;    50 female × Other × College Grad  46 25.316 [23.757, 26.875]</span></span>
+<span><span class="co">#&gt;              Stratum RE</span></span>
+<span><span class="co">#&gt;    1.595 [0.178, 3.012]</span></span>
+<span><span class="co">#&gt;                     ...</span></span>
+<span><span class="co">#&gt;  -0.416 [-1.833, 1.001]</span></span>
+<span><span class="co">#&gt;   (48 strata between ranks 2 and 49 not shown; see $strata)</span></span>
+<span><span class="co">#&gt;   Predicted intervals cover the fixed effects and the stratum effect together, given the variance estimates; Stratum RE is the adjusted model's stratum BLUP, the departure from the dimensions' additive effects.</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Estimates are point values unless a [low, high] interval is shown. In the</span></span>
+<span><span class="co">#&gt; model results, the intercept interval is the Wald one summary() reports.</span></span>
+<span><span class="co">#&gt; With bootstrap = TRUE the variance, SD and VPC rows get parametric</span></span>
+<span><span class="co">#&gt; bootstrap percentile intervals.</span></span></code></pre></div>
+<p>The <code>$fixed_effects</code> element holds one row per model and
+coefficient: the columns of <code>tidy(component = "fixed")</code>, not
+rounded, and the level and the kind of each interval. For a logistic
+model the estimates are log-odds; <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp()</a></code> of
+<code>estimate</code>, <code>conf.low</code> and <code>conf.high</code>
+gives odds ratios.</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">tab</span><span class="op">$</span><span class="va">fixed_effects</span>, <span class="fl">4</span><span class="op">)</span></span>
+<span><span class="co">#&gt;      model        term    estimate   std.error statistic   df      p.value</span></span>
+<span><span class="co">#&gt; 1     null (Intercept) 28.20790167 0.452880588 62.285517   49 2.561720e-48</span></span>
+<span><span class="co">#&gt; 2     null         Age  0.01503495 0.007356933  2.043643 2949 4.107748e-02</span></span>
+<span><span class="co">#&gt; 3 adjusted (Intercept) 30.05029676 0.977373433 30.745973   40 1.889984e-29</span></span>
+<span><span class="co">#&gt; 4 adjusted         Age  0.01480264 0.007445613  1.988102 2949 4.689269e-02</span></span>
+<span><span class="co">#&gt;       conf.low   conf.high conf.level conf.method</span></span>
+<span><span class="co">#&gt; 1 2.729780e+01 29.11799929       0.95        Wald</span></span>
+<span><span class="co">#&gt; 2 6.097022e-04  0.02946019       0.95        Wald</span></span>
+<span><span class="co">#&gt; 3 2.807495e+01 32.02564215       0.95        Wald</span></span>
+<span><span class="co">#&gt; 4 2.035149e-04  0.02940177       0.95        Wald</span></span></code></pre></div>
+<p>If you use <strong><code>gt</code></strong> or
+<strong><code>flextable</code></strong> for formatted tables, these
+numeric frames feed them directly (shown only if <code>gt</code> is
+installed):</p>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">gt</span><span class="fu">::</span><span class="fu">gt</span><span class="op">(</span><span class="va">tab</span><span class="op">$</span><span class="va">models</span><span class="op">)</span></span></code></pre></div>
+<p>With one row group per model and the limits of each interval in one
+column, the coefficients become a table for a paper:</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fixed</span> <span class="op">&lt;-</span> <span class="va">tab</span><span class="op">$</span><span class="va">fixed_effects</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"term"</span>, <span class="st">"estimate"</span>, <span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">fixed</span><span class="op">$</span><span class="va">model</span> <span class="op">&lt;-</span> <span class="va">tab</span><span class="op">$</span><span class="va">fixed_models</span><span class="op">[</span><span class="va">fixed</span><span class="op">$</span><span class="va">model</span><span class="op">]</span></span>
+<span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu">gt</span><span class="fu">::</span><span class="fu">gt</span><span class="op">(</span><span class="va">fixed</span>, groupname_col <span class="op">=</span> <span class="st">"model"</span><span class="op">)</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu">gt</span><span class="fu">::</span><span class="fu">fmt_number</span><span class="op">(</span><span class="va">g</span>, columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimate"</span>, <span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span>, decimals <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu">gt</span><span class="fu">::</span><span class="fu">cols_merge</span><span class="op">(</span><span class="va">g</span>, columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span>, pattern <span class="op">=</span> <span class="st">"[{1}, {2}]"</span><span class="op">)</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu">gt</span><span class="fu">::</span><span class="fu">cols_label</span><span class="op">(</span><span class="va">g</span>, term <span class="op">=</span> <span class="st">"Coefficient"</span>, estimate <span class="op">=</span> <span class="st">"Estimate"</span>, conf.low <span class="op">=</span> <span class="st">"95% CI"</span><span class="op">)</span></span>
+<span><span class="fu">gt</span><span class="fu">::</span><span class="fu">tab_source_note</span><span class="op">(</span><span class="va">g</span>, <span class="va">tab</span><span class="op">$</span><span class="va">fixed_note</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="choosing-a-model-structure-with-maihda_ic">Choosing a model structure with <code>maihda_ic()</code><a class="anchor" aria-label="anchor" href="#choosing-a-model-structure-with-maihda_ic"></a>
@@ -417,7 +497,7 @@ better. <code><a href="../reference/maihda_ic.html">maihda_ic()</a></code> answe
 – <code>AIC</code>/<code>BIC</code> for the likelihood engines,
 <code>WAIC</code>/<code>LOOIC</code> for brms – and a <code>delta</code>
 column (gap from the best model):</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/maihda_ic.html">maihda_ic</a></span><span class="op">(</span><span class="va">a</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="font-weight: bold;">MAIHDA Information Criteria</span></span></span>
 <span><span class="co">#&gt; ===========================</span></span>

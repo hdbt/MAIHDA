@@ -62,6 +62,8 @@
 <code>maihda_describe()$dimensions</code> gains <code>n_analytic</code>, <code>n_missing_outcome</code>, <code>pct_missing_outcome</code> and the family-aware outcome summaries of each dimension level, pooled from the rows of the analytic sample (<a href="https://github.com/hdbt/MAIHDA/issues/76" class="external-link">#76</a>).</li>
 <li>
 <code><a href="../reference/compare_maihda_groups.html">compare_maihda_groups()</a></code> returns the interval of each group’s between-stratum variance (<code>var_between_lower</code>, <code>var_between_upper</code>) beside the VPC’s, <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> names the level and kind of both, and <code>plot(type = "between_variance")</code> draws it as error bars or says that there is none (<a href="https://github.com/hdbt/MAIHDA/issues/37" class="external-link">#37</a>).</li>
+<li>
+<code>maihda_table(include_fixed = TRUE)</code> returns the coefficients of the null and the adjusted model in <code>$fixed_effects</code>, not rounded, with the level and the kind of each interval (<code>conf.level</code>, <code>conf.method</code>), and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows the models side by side (<a href="https://github.com/hdbt/MAIHDA/issues/78" class="external-link">#78</a>).</li>
 </ul></div>
 <div class="section level3">
 <h3 id="api-changes-development-version">API changes<a class="anchor" aria-label="anchor" href="#api-changes-development-version"></a></h3>

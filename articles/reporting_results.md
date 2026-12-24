@@ -292,12 +292,103 @@ head(tab$strata)
 #> 6        32.33938     0.8862213 -0.6567481 2.4291906
 ```
 
-If you use **`gt`** or **`flextable`** for formatted tables, the same
-numeric frame feeds them directly (shown only if `gt` is installed):
+`include_fixed = TRUE` adds the coefficients.
+[`print()`](https://rdrr.io/r/base/print.html) sets the two models side
+by side, with a blank where a model does not have a coefficient:
+
+``` r
+
+tab <- maihda_table(a, n_strata = 1, include_fixed = TRUE)
+tab
+#> MAIHDA Results Table
+#> ====================
+#> 
+#> Engine: lme4 | Family: gaussian | Mode: two-model
+#> Observations: 3000 | Strata: 50
+#> 
+#> Model results:
+#>                 Statistic          Null (Model 1)      Adjusted (Model 2)
+#>                 Intercept 28.208 [27.298, 29.118] 30.050 [28.075, 32.026]
+#>  Between-stratum variance                   2.900                   1.172
+#>        Between-stratum SD                   1.703                   1.083
+#>                   VPC/ICC                   0.063                   0.026
+#>    PCV (null -> adjusted)                                           0.596
+#> 
+#> Fixed effects:
+#>                     Term          Null (Model 1)      Adjusted (Model 2)
+#>              (Intercept) 28.208 [27.298, 29.118] 30.050 [28.075, 32.026]
+#>                      Age    0.015 [0.001, 0.029]    0.015 [0.000, 0.029]
+#>               Gendermale                          -0.431 [-1.366, 0.504]
+#>             RaceHispanic                          -1.620 [-3.278, 0.037]
+#>              RaceMexican                          -1.062 [-2.659, 0.535]
+#>                RaceWhite                         -1.667 [-2.996, -0.337]
+#>                RaceOther                         -3.920 [-5.531, -2.310]
+#>  Education9 - 11th Grade                           0.129 [-1.557, 1.814]
+#>     EducationHigh School                           1.077 [-0.567, 2.720]
+#>    EducationSome College                          -0.177 [-1.783, 1.430]
+#>    EducationCollege Grad                          -0.960 [-2.627, 0.708]
+#>   95% Wald intervals.
+#> 
+#> Strata ranked by predicted value (adjusted model):
+#>  Rank                       Stratum   N               Predicted
+#>     1  female × Black × High School  46 33.410 [31.863, 34.958]
+#>   ...                           ... ...                     ...
+#>    50 female × Other × College Grad  46 25.316 [23.757, 26.875]
+#>              Stratum RE
+#>    1.595 [0.178, 3.012]
+#>                     ...
+#>  -0.416 [-1.833, 1.001]
+#>   (48 strata between ranks 2 and 49 not shown; see $strata)
+#>   Predicted intervals cover the fixed effects and the stratum effect together, given the variance estimates; Stratum RE is the adjusted model's stratum BLUP, the departure from the dimensions' additive effects.
+#> 
+#> Estimates are point values unless a [low, high] interval is shown. In the
+#> model results, the intercept interval is the Wald one summary() reports.
+#> With bootstrap = TRUE the variance, SD and VPC rows get parametric
+#> bootstrap percentile intervals.
+```
+
+The `$fixed_effects` element holds one row per model and coefficient:
+the columns of `tidy(component = "fixed")`, not rounded, and the level
+and the kind of each interval. For a logistic model the estimates are
+log-odds; [`exp()`](https://rdrr.io/r/base/Log.html) of `estimate`,
+`conf.low` and `conf.high` gives odds ratios.
+
+``` r
+
+head(tab$fixed_effects, 4)
+#>      model        term    estimate   std.error statistic   df      p.value
+#> 1     null (Intercept) 28.20790167 0.452880588 62.285517   49 2.561720e-48
+#> 2     null         Age  0.01503495 0.007356933  2.043643 2949 4.107748e-02
+#> 3 adjusted (Intercept) 30.05029676 0.977373433 30.745973   40 1.889984e-29
+#> 4 adjusted         Age  0.01480264 0.007445613  1.988102 2949 4.689269e-02
+#>       conf.low   conf.high conf.level conf.method
+#> 1 2.729780e+01 29.11799929       0.95        Wald
+#> 2 6.097022e-04  0.02946019       0.95        Wald
+#> 3 2.807495e+01 32.02564215       0.95        Wald
+#> 4 2.035149e-04  0.02940177       0.95        Wald
+```
+
+If you use **`gt`** or **`flextable`** for formatted tables, these
+numeric frames feed them directly (shown only if `gt` is installed):
 
 ``` r
 
 gt::gt(tab$models)
+```
+
+With one row group per model and the limits of each interval in one
+column, the coefficients become a table for a paper:
+
+``` r
+
+fixed <- tab$fixed_effects[c("model", "term", "estimate", "conf.low", "conf.high")]
+fixed$model <- tab$fixed_models[fixed$model]
+
+g <- gt::gt(fixed, groupname_col = "model")
+g <- gt::fmt_number(g, columns = c("estimate", "conf.low", "conf.high"), decimals = 3)
+g <- gt::cols_merge(g, columns = c("conf.low", "conf.high"), pattern = "[{1}, {2}]")
+g <- gt::cols_label(g, term = "Coefficient", estimate = "Estimate", conf.low = "95% CI")
+gt::tab_source_note(g, tab$fixed_note)
 ```
 
 ## Choosing a model structure with `maihda_ic()`

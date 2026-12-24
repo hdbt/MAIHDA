@@ -36,6 +36,11 @@
   kind of both, and `plot(type = "between_variance")` draws it as error
   bars or says that there is none
   ([\#37](https://github.com/hdbt/MAIHDA/issues/37)).
+- `maihda_table(include_fixed = TRUE)` returns the coefficients of the
+  null and the adjusted model in `$fixed_effects`, not rounded, with the
+  level and the kind of each interval (`conf.level`, `conf.method`), and
+  [`print()`](https://rdrr.io/r/base/print.html) shows the models side
+  by side ([\#78](https://github.com/hdbt/MAIHDA/issues/78)).
 
 ### API changes
 
