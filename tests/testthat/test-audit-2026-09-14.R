@@ -195,6 +195,8 @@ test_that("a saved binomial analysis whose WeMix fits used centring warns when s
                            sampling_weights = "w", family = "binomial")
   expect_no_warning(utils::capture.output(print(binomial)))
   expect_no_warning(glance(binomial))
+  expect_no_warning(maihda_table(binomial))
+  expect_no_warning(maihda_interactions(binomial))
 
   # Its stored stratum SEs, intervals and interaction tests came from the uncentred
   # predictions; the methods that show them say so.
@@ -205,6 +207,9 @@ test_that("a saved binomial analysis whose WeMix fits used centring warns when s
   expect_warning(tidy(grand), msg, fixed = TRUE)
   expect_warning(glance(grand), "intervals and interaction tests were", fixed = TRUE)
   expect_warning(plot(grand, type = "vpc"), msg, fixed = TRUE)
+  expect_warning(tab <- maihda_table(grand), msg, fixed = TRUE)
+  expect_match(tab$strata_note, msg, fixed = TRUE)
+  expect_warning(maihda_interactions(grand), msg, fixed = TRUE)
   # Group centring moved the AUC too; a grand constant leaves its ranks alone.
   group <- saved_analysis(binomial, stats::binomial(), center_group = list(stratum = ~ x))
   expect_warning(glance(group), "interaction tests and AUC were", fixed = TRUE)

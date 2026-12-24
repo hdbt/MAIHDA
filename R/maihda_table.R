@@ -91,8 +91,10 @@
 #'   crossed-dimensions analysis or a single model.
 #' @param digits Number of decimal places for the \code{print()} method. Default 3.
 #' @param ... For a \code{maihda_model} input, additional arguments passed to
-#'   \code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}); ignored for a
-#'   \code{maihda_analysis} input, whose summaries are already computed.
+#'   \code{\link{summary.maihda_model}} (e.g. \code{bootstrap = TRUE}). For a
+#'   \code{maihda_analysis} input any further argument is an error, since the table
+#'   shows the summaries \code{\link{maihda}} computed: set \code{bootstrap},
+#'   \code{n_boot} and \code{conf_level} there.
 #' @param include_fixed If \code{TRUE}, return the coefficients of the null and the
 #'   adjusted model, or of the one model there is, in \code{$fixed_effects} and print
 #'   them. Has to be named in full. Default \code{FALSE}.
@@ -195,6 +197,8 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
   # the model/summary the strata are ranked from, and a little metadata. Two shapes
   # are accepted -- the usual maihda_analysis bundle, and a bare fitted model.
   if (inherits(x, "maihda_analysis")) {
+    maihda_table_refuse_extra(as.list(substitute(list(...)))[-1L], x)
+    maihda_warn_centred_analysis(x)
     mode <- x$mode
     null_summary <- x$summary
     adj_summary <- x$summary_adjusted
@@ -252,9 +256,9 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
                                        primary_model$engine)
 
   # Ranked-strata table -- a bonus deliverable; never let it break the results
-  # table (e.g. a brms predict failure on an exotic family). A longitudinal fit
-  # has no single ranked value per stratum (each stratum is a trajectory), so the
-  # ranking is intentionally omitted with a note pointing to the trajectory tools.
+  # table (e.g. a brms predict failure on an exotic family): the note then gives the
+  # reason. A longitudinal fit has no single ranked value per stratum (each stratum is
+  # a trajectory), so its note points to the trajectory tools instead.
   strata_note <- if (!is.null(rank_model$longitudinal_info)) {
     paste0("Strata are trajectories (growth-curve model): a single ranked ",
            "value per stratum is not defined. Use predict(type = \"strata\") ",
@@ -264,7 +268,12 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
   }
   strata_df <- tryCatch(
     maihda_strata_ranking(rank_model, rank_summary, scale = scale),
-    error = function(e) NULL)
+    error = function(e) {
+      if (is.null(strata_note)) {
+        strata_note <<- paste("The strata could not be ranked:", conditionMessage(e))
+      }
+      NULL
+    })
   strata_interval <- attr(strata_df, "predicted_interval")
   attr(strata_df, "predicted_interval") <- NULL
   # A crossed-dimensions model's stratum prediction carries the dimension random
@@ -320,6 +329,45 @@ maihda_table <- function(x, n_strata = 10L, scale = c("response", "link"),
                                               maihda_model_link_name(primary_model))
   }
   out
+}
+
+# maihda_table() on an analysis lays out summaries that maihda() has computed, so no
+# further argument can have an effect: refuse the options of summary(), any name the
+# function does not have, and unnamed extras. `extra` is the unevaluated `...` of the
+# call, where a trailing comma, a wrapper's too, leaves an empty argument, which is none.
+maihda_table_refuse_extra <- function(extra, x) {
+  empty <- vapply(seq_along(extra), function(i) identical(extra[[i]], quote(expr = )),
+                  logical(1))
+  extra <- extra[!empty]
+  if (length(extra) == 0L) {
+    return(invisible(NULL))
+  }
+  given <- names(extra)
+  if (is.null(given)) {
+    given <- rep("", length(extra))
+  }
+  refused <- maihda_summary_options(given)
+  if (length(refused) > 0L) {
+    # Unlike the summaries, the table shows nothing that response_vpc or seed sets.
+    response_vpc <- any(c("response_vpc", "seed") %in% refused)
+    stop("maihda_table() on a maihda_analysis shows the summaries maihda() already ",
+         "computed, so it cannot apply ", paste0("'", refused, "'", collapse = ", "),
+         ". Set conf_level (with lme4 also bootstrap / n_boot) on maihda() itself, and ",
+         "for a different fixed-effect reference (lme4 only) pass one fitted model, ",
+         "e.g. maihda_table(", maihda_reference_example(x), ", include_fixed = TRUE).",
+         if (response_vpc) {
+           " The table has no response-scale VPC: see maihda_vpc_response()."
+         }, call. = FALSE)
+  }
+  unknown <- unique(given[nzchar(given)])
+  if (length(unknown) > 0L) {
+    stop("maihda_table() on a maihda_analysis has no argument ",
+         paste0("'", unknown, "'", collapse = " or "), ". It takes 'n_strata', ",
+         "'scale', 'which', 'digits' and 'include_fixed' (named in full).",
+         call. = FALSE)
+  }
+  stop("maihda_table() on a maihda_analysis takes no unnamed argument after 'digits'.",
+       call. = FALSE)
 }
 
 # Canonical order of the statistics in the model-results table. A statistic only

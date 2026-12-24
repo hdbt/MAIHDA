@@ -1330,17 +1330,15 @@ summary.maihda_analysis <- function(object, which = c("null", "adjusted"), ...) 
   # change them cannot be honoured here, and silently dropping df_method would
   # hand back an uncorrected Wald reference while looking as though the requested
   # one had been applied.
-  ignored <- intersect(names(list(...)),
-                       c("df_method", "bootstrap", "n_boot", "conf_level",
-                         "response_vpc", "seed"))
+  ignored <- maihda_summary_options(names(list(...)))
   if (length(ignored) > 0) {
     stop("summary() on a maihda_analysis returns the summary maihda() already ",
          "computed, so it cannot apply ",
          paste(sprintf("'%s'", ignored), collapse = ", "),
-         ". Set bootstrap / n_boot / conf_level / response_vpc / seed on maihda() ",
-         "itself, and for a different fixed-effect reference summarise the fitted ",
-         "model directly, e.g. summary(x$model_adjusted, df_method = \"bootstrap\").",
-         call. = FALSE)
+         ". Set conf_level (with lme4 also bootstrap / n_boot / response_vpc / seed) ",
+         "on maihda() itself, and for a different fixed-effect reference (lme4 only) ",
+         "summarise the fitted model directly, e.g. summary(",
+         maihda_reference_example(object), ").", call. = FALSE)
   }
   out <- if (which == "adjusted") object$summary_adjusted else object$summary
   if (is.null(out)) {
@@ -1353,6 +1351,27 @@ summary.maihda_analysis <- function(object, which = c("null", "adjusted"), ...) 
   attr(out, "adjusted") <- object$summary_adjusted
   attr(out, "interactions") <- object$interactions
   out
+}
+
+# The options of summary.maihda_model() that `given`, the names of a call's extra
+# arguments, asks for. They are read off that method, and a shortened name counts where R
+# would bind it there. summary() and maihda_table() on a maihda_analysis show stored
+# summaries, which no option can change, so they refuse what this returns.
+maihda_summary_options <- function(given) {
+  options <- setdiff(names(formals(summary.maihda_model)), c("object", "..."))
+  unique(options[pmatch(given, options, nomatch = 0L, duplicates.ok = TRUE)])
+}
+
+# The arguments a message about an analysis called x gives as an example of another
+# fixed-effect reference: a fitted model and a df_method that works for it. The adjusted
+# model has the dimensions' effects to bootstrap. An analysis without one has a single
+# model, which can hold the intercept alone, and that the bootstrap does not test.
+maihda_reference_example <- function(analysis) {
+  if (is.null(analysis$model_adjusted)) {
+    "x$model, df_method = \"normal\""
+  } else {
+    "x$model_adjusted, df_method = \"bootstrap\""
+  }
 }
 
 #' Plot a MAIHDA Analysis
