@@ -150,8 +150,8 @@ summary(analysis)       # the null model
 #>   is a descriptive measure, not cross-validated out-of-sample discrimination.)
 #> 
 #> Fixed Effects (Wald z, 95% intervals):
-#>         term estimate      se statistic p_value  lower   upper
-#>  (Intercept)   -0.616 0.09028    -6.823 8.9e-12 -0.793 -0.4391
+#>         term estimate      se statistic  p_value  lower   upper
+#>  (Intercept)   -0.616 0.09028    -6.823 8.91e-12 -0.793 -0.4391
 #> 
 #> Stratum Estimates (first 10):
 #>  stratum stratum_id                           label random_effect     se
@@ -288,7 +288,7 @@ pcv_reml
 #> 
 #> Between-stratum variance:
 #>   Model 1: 0.232744
-#>   Model 2: 0.104044
+#>   Model 2: 0.104045
 #>   Change:  0.128700 (55.30%)
 #>   As fitted (maximum likelihood): 0.222680 -> 0.049874, PCV 0.7760
 #> 

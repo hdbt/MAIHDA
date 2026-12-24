@@ -272,6 +272,15 @@
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) gave
   no PCV, and out of a growth model’s time centring. Fits other than
   brms store the formula without it.
+- [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  on a [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  analysis stops on the options of
+  [`summary()`](https://rdrr.io/r/base/summary.html) that it cannot
+  apply there (`conf_level`, `df_method`, `bootstrap`, `n_boot`,
+  `response_vpc`, `seed`) and on any other argument it does not have,
+  such as `n_stratum = 3`; it ignored them all.
+  [`summary()`](https://rdrr.io/r/base/summary.html) on an analysis
+  refuses these options under a shortened name too.
 
 ### Bug fixes
 
@@ -327,6 +336,15 @@
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   without `bootstrap = TRUE` refuses an impossible `conf_level` before
   any fit; it fitted every group and reported each as a failed fit.
+- [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  and
+  [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)
+  warn, as [`summary()`](https://rdrr.io/r/base/summary.html) does,
+  about a saved binomial analysis fitted with WeMix’s internal centring,
+  and
+  [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  says in `$strata_note` and in print why no strata are ranked when
+  their predictions cannot be computed.
 
 ### Documentation
 
