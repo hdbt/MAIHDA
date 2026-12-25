@@ -1018,7 +1018,8 @@ maihda_lmer_at_optimum <- function(model, tol = 1e-4) {
   if (!inherits(model, "lmerMod") || maihda_lme4_optimizer_failed(model)) {
     return(FALSE)
   }
-  distance <- tryCatch(maihda_lmer_stationary_distance(model), error = function(e) NA_real_)
+  distance <- tryCatch(maihda_lmer_stationary_distance(model),
+                       error = function(e) maihda_no_refit(e, NA_real_))
   !is.na(distance) && distance < sqrt(tol)
 }
 
@@ -1154,7 +1155,7 @@ maihda_fit_lmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, time = NUL
   refit <- function(start) {
     restart_call <- fit_call
     restart_call$start <- start
-    tryCatch(maihda_eval_holding_conditions(restart_call, fit_env), error = function(e) NULL)
+    tryCatch(maihda_eval_holding_conditions(restart_call, fit_env), error = maihda_no_refit)
   }
   criterion <- function(f) {
     if (is.null(f)) NA_real_ else tryCatch(maihda_lmer_criterion(f$value),
@@ -1164,7 +1165,7 @@ maihda_fit_lmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, time = NUL
   cnms <- tryCatch(lme4::getME(first$value, "cnms"), error = function(e) NULL)
   if (isTRUE(time_degree >= 2)) {
     centred <- tryCatch(maihda_growth_centred_start(fit_call, fit_env, time, time_degree),
-                        error = function(e) list())
+                        error = maihda_no_refit)
     for (start in centred) {
       fits[[length(fits) + 1L]] <- refit(start)
     }
@@ -1198,7 +1199,7 @@ maihda_fit_lmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, time = NUL
   kept <- pick(fits)
   if (isTRUE(time_degree >= 2) && !maihda_lmer_at_optimum(kept$value, tol)) {
     standardised <- tryCatch(maihda_lmer_standardised_start(kept$value, minqa::bobyqa),
-                             error = function(e) list())
+                             error = maihda_no_refit)
     for (start in standardised) {
       further <- refit(start)
       if (isTRUE(criterion(further) < criterion(kept) - tol)) {
@@ -1397,7 +1398,7 @@ maihda_fit_glmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, first = N
     restart_call <- fit_call
     restart_call$start <- list(theta = start)
     fits[[length(fits) + 1L]] <- tryCatch(
-      maihda_eval_holding_conditions(restart_call, fit_env), error = function(e) NULL)
+      maihda_eval_holding_conditions(restart_call, fit_env), error = maihda_no_refit)
   }
   crit <- vapply(fits, function(f) {
     if (is.null(f)) NA_real_ else tryCatch(maihda_glmer_criterion(f$value),
@@ -1407,23 +1408,23 @@ maihda_fit_glmer_growth <- function(fit_call, fit_env, id, tol = 1e-4, first = N
   refitted <- FALSE
   mirrored <- tryCatch(maihda_glmer_mirror_refit(kept, fit_call, fit_env, tol,
                                                  optimizer = "bobyqa"),
-                       error = function(e) NULL)
+                       error = maihda_no_refit)
   if (!is.null(mirrored)) {
     passed <- tryCatch(maihda_glmer_refit_pass(mirrored, fit_call, fit_env, tol),
-                       error = function(e) NULL)
+                       error = maihda_no_refit)
     kept <- if (is.null(passed)) mirrored else passed
     refitted <- TRUE
   }
   searched <- tryCatch(maihda_glmer_search_refit(kept, fit_call, fit_env, tol,
                                                  tolerance = 1e-10, gain = 1e-3),
-                       error = function(e) NULL)
+                       error = maihda_no_refit)
   if (!is.null(searched)) {
     kept <- searched
     refitted <- TRUE
   }
   if (refitted) {
     finished <- tryCatch(maihda_glmer_finish(kept, fit_call, fit_env, tol),
-                         error = function(e) NULL)
+                         error = maihda_no_refit)
     if (!is.null(finished)) {
       kept <- finished
     }
@@ -1788,13 +1789,13 @@ maihda_glmer_search <- function(model, from = c("standardised", "estimates"),
   # A point where the deviance cannot be evaluated (PIRLS fails far from the fit) counts as
   # far above every other, so the search turns back from it.
   objective <- function(p) {
-    v <- tryCatch(re$deviance(p), error = function(e) NA_real_)
-    if (is.finite(v)) v else 1e100
+    v <- tryCatch(re$deviance(p), error = maihda_no_refit)
+    if (isTRUE(is.finite(v))) v else 1e100
   }
   upper <- rep(Inf, length(re$lower))
   run <- function(p, best = NULL) {
     found <- tryCatch(optimiser(p, objective, lower = re$lower, upper = upper),
-                      error = function(e) NULL)
+                      error = maihda_no_refit)
     if (!is.null(found) && (is.null(best) || isTRUE(found$fval < best$fval))) found else best
   }
   best <- run(start)
@@ -1841,7 +1842,7 @@ maihda_glmer_search_refit <- function(kept, fit_call, fit_env, tol = 1e-4, toler
     return(NULL)
   }
   found <- Filter(Negate(is.null), lapply(c("standardised", "estimates"), function(from) {
-    tryCatch(maihda_glmer_search(model, from, tolerance = tolerance), error = function(e) NULL)
+    tryCatch(maihda_glmer_search(model, from, tolerance = tolerance), error = maihda_no_refit)
   }))
   if (!length(found)) {
     return(NULL)
@@ -1896,7 +1897,7 @@ maihda_glmer_rise <- function(to, from) {
       }
       own(to) - own(from)
     }
-  }, error = function(e) NA_real_)
+  }, error = function(e) maihda_no_refit(e, NA_real_))
   if (is.finite(rise)) rise else maihda_glmer_criterion(to) - maihda_glmer_criterion(from)
 }
 
@@ -1929,7 +1930,7 @@ maihda_glmer_finish <- function(kept, fit_call, fit_env, tol = 1e-4, again = FAL
   finish_call$control <- as.name(".maihda_arg_finish_control")
   run <- function(ctrl) {
     assign(".maihda_arg_finish_control", ctrl, envir = fit_env)
-    tryCatch(maihda_eval_holding_conditions(finish_call, fit_env), error = function(e) NULL)
+    tryCatch(maihda_eval_holding_conditions(finish_call, fit_env), error = maihda_no_refit)
   }
   # A pass counts only when its optimiser reports success: one stopped by an evaluation limit of
   # the user's own would replace a refit that converged with one that did not.
@@ -2059,7 +2060,7 @@ maihda_lmer_minimise <- function(criterion, start, cnms, lower, optimiser) {
   across <- maihda_lmer_across_bound(best$par, cnms)
   if (!is.null(across)) {
     refit <- tryCatch(optimiser(across, criterion, lower = lower, upper = upper),
-                      error = function(e) NULL)
+                      error = maihda_no_refit)
     if (!is.null(refit) && is.finite(refit$fval) && refit$fval < best$fval) {
       best <- refit
     }
@@ -2534,6 +2535,39 @@ maihda_longitudinal_vpc_band <- function(col, n_boot, conf_level) {
   stats::quantile(col, c(a / 2, 1 - a / 2), names = FALSE)
 }
 
+# One draw of the bootstrap of maihda_longitudinal_summary_lme4(): the growth fit `model`
+# refitted to `y` as fit_maihda() fits it (maihda_refit_growth_draw()), and its VPC on the
+# centred time grid `grid_c` and at `ref_c`, its variance components and trajectory VPCs.
+maihda_longitudinal_draw <- function(y, model, spec, lng, grid_c, ref_c, approximation) {
+  time_term <- maihda_lng_time_term(lng)
+  center <- maihda_lng_time_center(lng)
+  scale <- maihda_lng_time_scale(lng)
+  boot_model <- maihda_refit_growth_draw(model, y, spec)
+  Ss <- maihda_re_block_lme4(boot_model, "stratum", time_term,
+                             maihda_lng_stratum_degree(lng), scale = scale)
+  Si <- maihda_re_block_lme4(boot_model, lng$id, time_term, lng$time_degree, scale = scale)
+  resid_at <- function(t_c, v_t) {
+    maihda_longitudinal_resid_grid_lme4(boot_model, time_term, t_c, v_t,
+                                        orig_time = lng$time, center = center,
+                                        approximation = approximation, scale = scale)
+  }
+  vs <- maihda_var_at_time(Ss, grid_c)
+  vi <- maihda_var_at_time(Si, grid_c)
+  vr <- resid_at(grid_c, vs + vi)
+  rs <- maihda_var_at_time(Ss, ref_c)
+  ri <- maihda_var_at_time(Si, ref_c)
+  rr <- resid_at(ref_c, rs + ri)
+  # Same helper as the point estimate, so the replicates cannot drift from the quantity the
+  # interval is meant to cover (and the 1x1 stratum block keeps returning NA for the slope
+  # rather than 0).
+  trajectory <- maihda_longitudinal_trajectory_vpc(Ss, Si, ref_c)
+  list(vpc_grid = vs / (vs + vi + vr), vpc_ref = rs / (rs + ri + rr),
+       components = c(maihda_lng_block_entries(Ss), maihda_lng_block_entries(Si), rr),
+       var_stratum_ref = rs, vpc_intercept = trajectory$vpc_intercept,
+       vpc_slope = trajectory$vpc_slope,
+       failed = maihda_lme4_optimizer_failed(boot_model))
+}
+
 #' Time-varying VPC summary for a longitudinal MAIHDA (lme4)
 #'
 #' @param object A longitudinal \code{maihda_model} (lme4 engine).
@@ -2611,36 +2645,23 @@ maihda_longitudinal_summary_lme4 <- function(object, bootstrap = FALSE,
                           length(maihda_lng_block_entries(Sigma_i)) + 1L)
     var_s_ref_boot <- rep(NA_real_, n_boot)
     sim <- maihda_simulate_lme4(model, nsim = n_boot)
-    # Each draw is refitted as fit_maihda() fits the model (maihda_refit_growth_draw()).
+    # Each draw is refitted as fit_maihda() fits the model (maihda_refit_growth_draw()). The
+    # level-1 variance of a count outcome evaluates the model's formula as well.
     spec <- maihda_lme4_growth_spec(model, lng)
-    for (i in seq_len(n_boot)) {
-      tryCatch({
-        bm <- maihda_refit_growth_draw(model, sim[[i]], spec)
-        Ss <- maihda_re_block_lme4(bm, "stratum", time_term, stratum_deg, scale = scale)
-        Si <- maihda_re_block_lme4(bm, lng$id, time_term, lng$time_degree, scale = scale)
-        vs <- maihda_var_at_time(Ss, grid_c); vi <- maihda_var_at_time(Si, grid_c)
-        vr_grid <- maihda_longitudinal_resid_grid_lme4(bm, time_term, grid_c, vs + vi,
-                                                       orig_time = lng$time, center = center,
-                                                       approximation = count_approx,
-                                                       scale = scale)
-        boot[i, ] <- vs / (vs + vi + vr_grid)
-        rs <- maihda_var_at_time(Ss, ref_c); ri <- maihda_var_at_time(Si, ref_c)
-        vr_ref <- maihda_longitudinal_resid_grid_lme4(bm, time_term, ref_c, rs + ri,
-                                                      orig_time = lng$time, center = center,
-                                                      approximation = count_approx,
-                                                      scale = scale)
-        ref_boot[i] <- rs / (rs + ri + vr_ref)
-        comp_boot[i, ] <- c(maihda_lng_block_entries(Ss), maihda_lng_block_entries(Si),
-                            vr_ref)
-        var_s_ref_boot[i] <- rs
-        # Same helper as the point estimate below, so the replicates cannot drift
-        # from the quantity the interval is meant to cover (and the 1x1 stratum
-        # block keeps returning NA for the slope rather than 0).
-        tv_b <- maihda_longitudinal_trajectory_vpc(Ss, Si, ref_c)
-        traj_int_boot[i] <- tv_b$vpc_intercept
-        traj_slope_boot[i] <- tv_b$vpc_slope
-        if (maihda_lme4_optimizer_failed(bm)) n_nonconv <- n_nonconv + 1L
-      }, error = function(e) NULL)
+    draws <- maihda_map_draws(
+      n_boot, function(i) sim[[i]], maihda_longitudinal_draw, model = model, spec = spec,
+      lng = lng, grid_c = grid_c, ref_c = ref_c, approximation = count_approx,
+      .replay = maihda_growth_draw_replays(model, spec) ||
+        maihda_family(model)$family %in% c("poisson", "negbinomial"))
+    for (i in which(lengths(draws) > 0L)) {
+      draw <- draws[[i]]
+      boot[i, ] <- draw$vpc_grid
+      ref_boot[i] <- draw$vpc_ref
+      comp_boot[i, ] <- draw$components
+      var_s_ref_boot[i] <- draw$var_stratum_ref
+      traj_int_boot[i] <- draw$vpc_intercept
+      traj_slope_boot[i] <- draw$vpc_slope
+      if (draw$failed) n_nonconv <- n_nonconv + 1L
     }
     # Non-converged draws are retained but reported, and above a documented share the
     # interval is flagged unreliable (see maihda_report_nonconvergence()).

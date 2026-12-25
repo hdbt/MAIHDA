@@ -189,7 +189,8 @@
 #'   from the same refits the intervals of the variance components (see
 #'   \code{\link{summary.maihda_model}}; for each group, of its between-stratum
 #'   variance). Default FALSE.
-#' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
+#' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}. The refits can
+#'   run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for bootstrap intervals. Default 0.95.
 #' @param response_vpc Logical; for a binomial (lme4) outcome, also attach the
 #'   response-scale VPC (\code{\link{maihda_vpc_response}}) to the model summaries.
@@ -892,7 +893,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
       maihda_longitudinal_pcv(null_model, adjusted_model, estimation = estimation),
       error = function(e) {
         warning("maihda(): the longitudinal PCV could not be computed (",
-                conditionMessage(e), "). Returning the fitted null and adjusted ",
+                maihda_error_text(e), "). Returning the fitted null and adjusted ",
                 "models without a PCV.", call. = FALSE)
         NULL
       })
@@ -980,7 +981,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
     calculate_pcv(null_model, adjusted_model, bootstrap = bootstrap, n_boot = n_boot,
                   conf_level = conf_level, estimation = estimation),
     error = function(e) {
-      warning("maihda(): the PCV could not be computed (", conditionMessage(e),
+      warning("maihda(): the PCV could not be computed (", maihda_error_text(e),
               "). Returning the fitted null and adjusted models without a PCV.",
               call. = FALSE)
       NULL

@@ -85,7 +85,8 @@ simulated from the full model. \strong{lme4 engine and exact attribution
 only}; the cost is \code{n_boot} times the number of subset models (up to
 \code{n_boot * 2^k} refits). Default FALSE.}
 
-\item{n_boot}{Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.}
+\item{n_boot}{Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000. The
+refits can run in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{conf_level}{Confidence level for bootstrap intervals. Default 0.95.}
 

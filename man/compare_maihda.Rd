@@ -24,7 +24,8 @@ models, which always return a posterior credible interval (so passing
 \code{bootstrap = TRUE} with brms models errors) -- their interval is included
 regardless.}
 
-\item{n_boot}{Number of bootstrap samples if bootstrap = TRUE. Default is 1000.}
+\item{n_boot}{Number of bootstrap samples if bootstrap = TRUE. Default is 1000. The
+refits can run in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{conf_level}{Confidence level for the VPC interval (lme4 bootstrap CI or
 brms credible interval). Default is 0.95.}

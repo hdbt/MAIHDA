@@ -1592,7 +1592,8 @@ maihda_stratum_predictions_ordinal <- function(object, summary_obj,
 #' is not run at fit time.
 #'
 #' @param object A \code{maihda_model} fitted with \code{engine = "ordinal"}.
-#' @param n_sim Number of parametric-bootstrap replicates (default 199).
+#' @param n_sim Number of parametric-bootstrap replicates (default 199). The refits can run
+#'   in parallel; see \code{\link{maihda_parallel}}.
 #' @param seed Optional integer seed, for a reproducible bootstrap.
 #' @return An object of class \code{maihda_po_test}: a list with \code{lrt},
 #'   \code{df}, \code{n_terms}, \code{p_value} (the bootstrap p-value),
@@ -1682,8 +1683,7 @@ maihda_proportional_odds_test <- function(object, n_sim = 199, seed = NULL) {
     y_levels <- as.character(seq_len(K))
   }
 
-  null_lrt <- rep(NA_real_, n_sim)
-  for (b in seq_len(n_sim)) {
+  simulate <- function(i) {
     eta <- eta_fixed + stats::rnorm(n_grp, 0, tau)[gi]
     probs <- maihda_ordinal_category_probs(eta, cutpoints, link = link)
     # Inverse-CDF draw from each row's category distribution: the first category
@@ -1694,12 +1694,12 @@ maihda_proportional_odds_test <- function(object, n_sim = 199, seed = NULL) {
     cum <- t(apply(probs, 1, cumsum))
     cum[, ncol(cum)] <- 1
     yb <- max.col(stats::runif(nrow(cum)) <= cum, ties.method = "first")
-    dat[[resp]] <- factor(y_levels[yb], levels = y_levels, ordered = TRUE)
-    stat <- maihda_po_lrt(dat, resp, fixed_terms)
-    if (!is.null(stat)) {
-      null_lrt[b] <- stat$lrt
-    }
+    factor(y_levels[yb], levels = y_levels, ordered = TRUE)
   }
+  draws <- maihda_map_draws(n_sim, simulate, maihda_po_draw, data = dat, resp = resp,
+                            terms = fixed_terms, .engine = "ordinal")
+  null_lrt <- vapply(draws, function(stat) if (is.null(stat)) NA_real_ else stat$lrt,
+                     numeric(1))
 
   ok <- null_lrt[is.finite(null_lrt)]
   if (length(ok) == 0) {
@@ -1715,6 +1715,12 @@ maihda_proportional_odds_test <- function(object, n_sim = 199, seed = NULL) {
          n_sim = length(ok), n_failed = n_sim - length(ok), null_lrt = ok),
     class = "maihda_po_test"
   )
+}
+
+# One draw of maihda_proportional_odds_test(): the statistic of the response `y`.
+maihda_po_draw <- function(y, data, resp, terms) {
+  data[[resp]] <- y
+  maihda_po_lrt(data, resp, terms)
 }
 
 #' @export

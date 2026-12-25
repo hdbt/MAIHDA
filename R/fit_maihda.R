@@ -1197,6 +1197,14 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     assign(bind_nm, dot_vals[[nm]], envir = fit_env)
     dot_args[[nm]] <- as.name(bind_nm)
   }
+  # glmer() writes into its offset while it fits and puts it back only at its end. Where the
+  # model frame keeps the vector it is given (na.action = na.fail or na.pass), that is a column
+  # of the user's data and the offset of every other fit from this call: its restarts and the
+  # refits of a bootstrap. The call names a copy, made whenever it is evaluated, so that a fit
+  # that stops half way changes its own alone.
+  if (is.numeric(dot_vals[["offset"]])) {
+    dot_args[["offset"]] <- quote(.maihda_arg_offset + 0)
+  }
   environment(formula) <- fit_env
 
   # A negative-binomial request without a theta (the "negbinomial" marker from

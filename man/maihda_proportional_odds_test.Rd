@@ -9,7 +9,8 @@ maihda_proportional_odds_test(object, n_sim = 199, seed = NULL)
 \arguments{
 \item{object}{A \code{maihda_model} fitted with \code{engine = "ordinal"}.}
 
-\item{n_sim}{Number of parametric-bootstrap replicates (default 199).}
+\item{n_sim}{Number of parametric-bootstrap replicates (default 199). The refits can run
+in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{seed}{Optional integer seed, for a reproducible bootstrap.}
 }

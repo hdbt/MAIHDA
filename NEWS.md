@@ -7,6 +7,7 @@
 * `maihda_describe()$dimensions` gains `n_analytic`, `n_missing_outcome`, `pct_missing_outcome` and the family-aware outcome summaries of each dimension level, pooled from the rows of the analytic sample (#76).
 * `compare_maihda_groups()` returns the interval of each group's between-stratum variance (`var_between_lower`, `var_between_upper`) beside the VPC's, `print()` names the level and kind of both, and `plot(type = "between_variance")` draws it as error bars or says that there is none (#37).
 * `maihda_table(include_fixed = TRUE)` returns the coefficients of the null and the adjusted model in `$fixed_effects`, not rounded, with the level and the kind of each interval (`conf.level`, `conf.method`), and `print()` shows the models side by side (#78).
+* The refits of every parametric bootstrap run in parallel under a `future::plan()` with two or more workers, with the same results as without one (`?maihda_parallel`, #75).
 
 ## API changes
 
@@ -51,6 +52,8 @@
 * `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
 * `compare_maihda_groups()` without `bootstrap = TRUE` refuses an impossible `conf_level` before any fit; it fitted every group and reported each as a failed fit.
 * `maihda_table()` and `maihda_interactions()` warn, as `summary()` does, about a saved binomial analysis fitted with WeMix's internal centring, and `maihda_table()` says in `$strata_note` and in print why no strata are ranked when their predictions cannot be computed.
+* A glmer refit that stops half way (an interrupt, `options(warn = 2)`, a restart that fails) leaves a model fitted with `offset =` as it was and, under `na.action = na.fail` or `na.pass`, the offset column of the data; it changed them, and later draws, summaries and predictions were wrong without a message.
+* A time limit (`setTimeLimit()`, `R.utils::withTimeout()`) stops a bootstrap, the fit of a growth model and a call of `maihda()` or `compare_maihda_groups()`; it was taken for a refit, a PCV or a group that failed.
 
 ## Documentation
 

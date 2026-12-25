@@ -135,7 +135,8 @@ suppression, rescaling on the latent scale for non-Gaussian models
 
 For publication-ready uncertainty, add `bootstrap = TRUE` (with `n_boot`) to attach
 parametric-bootstrap confidence intervals to the VPC and PCV. It refits the models
-many times, so it is omitted here.
+many times, so it is omitted here; `?maihda_parallel` shows how to run the refits in
+parallel.
 
 ### Visual diagnostics
 

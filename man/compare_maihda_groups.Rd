@@ -78,7 +78,7 @@ VPC and, from the same refits, of the between-stratum variance. lme4 engine only
 Default FALSE.}
 
 \item{n_boot}{Number of bootstrap samples when \code{bootstrap = TRUE}.
-Default 1000.}
+Default 1000. The refits can run in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{conf_level}{Confidence level for the intervals: the lme4 bootstrap intervals,
 or the credible intervals a brms comparison always has. Default 0.95. Recorded as

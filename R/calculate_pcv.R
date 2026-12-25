@@ -16,7 +16,8 @@
 #'   estimate and \code{bootstrap = TRUE} is an error (see Details).
 #' @param n_boot Number of bootstrap samples if bootstrap = TRUE. Default is 1000.
 #'   A value below about 200 warns that the interval's tail endpoints are unstable
-#'   (the hard minimum is 10).
+#'   (the hard minimum is 10). The refits can run in parallel; see
+#'   \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for bootstrap intervals. Default is 0.95.
 #' @param estimation Which between-stratum variances are compared: \code{"fitted"}
 #'   (default), \code{"ML"} or \code{"REML"}. \code{"fitted"} uses each model's own
@@ -1183,10 +1184,8 @@ bootstrap_pcv <- function(model1, model2, n_boot, conf_level) {
          call. = FALSE)
   }
 
-  # Initialise to NA so iterations whose refit() throws -- and never reach the
-  # assignment inside the tryCatch body -- stay NA rather than the numeric() default of 0.
-  # The error handler runs in its own scope and cannot write back to this vector,
-  # so the initial value is what survives a failure.
+  # NA, not the 0 of numeric(): the loop below skips a draw whose refit stopped (NULL from
+  # maihda_map_draws()), and maihda_bootstrap_ci() leaves out what is still NA.
   pcv_boot <- rep(NA_real_, n_boot)
   boundary <- rep(FALSE, n_boot)
   # Count draws that contribute to the interval but whose refit optimiser did not
@@ -1205,36 +1204,12 @@ bootstrap_pcv <- function(model1, model2, n_boot, conf_level) {
   # are unusable): the draw is then used positionally, as before.
   perm1 <- maihda_pcv_boot_align(model1$model, model2$model)
 
-  for (i in 1:n_boot) {
-    tryCatch({
-      # Fast parametric refitting with the newly simulated response vector, aligned
-      # to each model's own row order.
-      resp2 <- sim_data[[i]]
-      resp1 <- if (is.null(perm1)) resp2 else maihda_reorder_response(resp2, perm1)
-      boot_model1 <- maihda_refit_draw(model1$model, resp1)
-      boot_model2 <- maihda_refit_draw(model2$model, resp2)
-
-      # Extract variances
-      var1 <- maihda_stratum_variance_lme4(boot_model1)
-      var2 <- maihda_stratum_variance_lme4(boot_model2)
-
-      # Calculate PCV; a draw whose NULL variance lands on the zero boundary
-      # has no defined PCV and is tracked separately from a refit failure. The
-      # boundary test uses lme4's relative singularity tolerance, not var1 > 0:
-      # an effectively singular refit reports a strictly positive variance like
-      # 1e-12, which would pass a strict-zero check and blow up the ratio (and
-      # with it the percentile interval).
-      if (is.finite(var1) && var1 > 0 &&
-          !isTRUE(maihda_stratum_at_boundary_lme4(boot_model1))) {
-        pcv_boot[i] <- (var1 - var2) / var1
-        if (maihda_lme4_optimizer_failed(boot_model1) ||
-            maihda_lme4_optimizer_failed(boot_model2)) {
-          n_nonconv <- n_nonconv + 1L
-        }
-      } else if (is.finite(var1)) {
-        boundary[i] <- TRUE
-      }
-    }, error = function(e) NULL)
+  draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_pcv_draw,
+                            model1 = model1$model, model2 = model2$model, perm1 = perm1)
+  for (i in which(lengths(draws) > 0L)) {
+    pcv_boot[i] <- draws[[i]]$pcv
+    boundary[i] <- draws[[i]]$boundary
+    if (draws[[i]]$failed) n_nonconv <- n_nonconv + 1L
   }
 
   # Boundary draws are excluded from the interval, which is therefore
@@ -1269,6 +1244,28 @@ bootstrap_pcv <- function(model1, model2, n_boot, conf_level) {
   attr(ci, "interval_reliable") <- reliable
 
   return(ci)
+}
+
+# One draw of bootstrap_pcv(): both models refitted to `y`, a response in model2's row order
+# (`perm1` takes it into model1's, NULL when the orders agree).
+maihda_pcv_draw <- function(y, model1, model2, perm1) {
+  y1 <- if (is.null(perm1)) y else maihda_reorder_response(y, perm1)
+  boot_model1 <- maihda_refit_draw(model1, y1)
+  boot_model2 <- maihda_refit_draw(model2, y)
+  var1 <- maihda_stratum_variance_lme4(boot_model1)
+  var2 <- maihda_stratum_variance_lme4(boot_model2)
+
+  # A draw whose NULL variance lands on the zero boundary has no defined PCV and is
+  # tracked separately from a refit failure. The boundary test uses lme4's relative
+  # singularity tolerance, not var1 > 0: an effectively singular refit reports a strictly
+  # positive variance like 1e-12, which would pass a strict-zero check and blow up the
+  # ratio (and with it the percentile interval).
+  defined <- is.finite(var1) && var1 > 0 &&
+    !isTRUE(maihda_stratum_at_boundary_lme4(boot_model1))
+  list(pcv = if (defined) (var1 - var2) / var1 else NA_real_,
+       boundary = !defined && is.finite(var1),
+       failed = defined && (maihda_lme4_optimizer_failed(boot_model1) ||
+                              maihda_lme4_optimizer_failed(boot_model2)))
 }
 
 #' Print method for PCV results

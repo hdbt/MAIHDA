@@ -170,7 +170,8 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #'   simulated from the full model. \strong{lme4 engine and exact attribution
 #'   only}; the cost is \code{n_boot} times the number of subset models (up to
 #'   \code{n_boot * 2^k} refits). Default FALSE.
-#' @param n_boot Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.
+#' @param n_boot Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000. The
+#'   refits can run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for bootstrap intervals. Default 0.95.
 #' @param estimation Variance-estimation basis for the between-stratum variances the
 #'   attribution differences across subset models, \code{"fitted"} (default) or
@@ -688,25 +689,18 @@ pcv_importance <- function(data, outcome, vars,
     # Contributing draws whose refit optimiser did not converge (retained, but
     # counted so n_boot_ok is not read as implying convergence).
     n_nonconv_boot <- 0L
-    for (b in seq_len(n_boot)) {
-      # Refit every subset on the simulated response, keeping the refit models so
-      # the null draw's boundary can be tested before it enters a denominator.
-      refits_b <- tryCatch(
-        lapply(boot_keys, function(key)
-          maihda_refit_draw(boot_models[[key]], sim_data[[b]])),
-        error = function(e) NULL)
-      if (is.null(refits_b)) next
-      names(refits_b) <- boot_keys
+    draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_importance_draw,
+                              models = boot_models)
+    for (b in which(lengths(draws) > 0L)) {
       # Drop the whole draw when the null refit lands on the zero boundary: a
       # non-positive OR a strictly-positive-but-degenerate (~1e-12) null variance
       # would blow up every ratio below, so exclude it exactly as the
       # point-estimate guard and calculate_pcv()'s bootstrap do.
-      if (isTRUE(tryCatch(maihda_stratum_at_boundary_lme4(refits_b[["0"]]),
-                          error = function(e) TRUE))) {
+      if (draws[[b]]$null_at_boundary) {
         n_excluded_boot <- n_excluded_boot + 1L
         next
       }
-      variances_b <- vapply(refits_b, maihda_stratum_variance_lme4, numeric(1))
+      variances_b <- draws[[b]]$variances
       v0_b <- variances_b[["0"]]
       if (!is.finite(v0_b) || v0_b <= 0) {
         n_excluded_boot <- n_excluded_boot + 1L
@@ -719,7 +713,7 @@ pcv_importance <- function(data, outcome, vars,
       # For method = "dominance" this is still the right draw statistic:
       # general dominance is mathematically the Shapley value.
       boot_phi[b, ] <- as.numeric(compute_phi(vfun_b))
-      if (any(vapply(refits_b, maihda_lme4_optimizer_failed, logical(1)))) {
+      if (draws[[b]]$failed) {
         n_nonconv_boot <- n_nonconv_boot + 1L
       }
     }
@@ -769,6 +763,16 @@ pcv_importance <- function(data, outcome, vars,
 
   class(result) <- "maihda_pcv_importance"
   result
+}
+
+# One draw of the bootstrap of pcv_importance(): every subset model (`models`, named by its
+# mask, the null model "0") refitted to `y`.
+maihda_importance_draw <- function(y, models) {
+  refits <- lapply(models, maihda_refit_draw, newresp = y)
+  list(variances = vapply(refits, maihda_stratum_variance_lme4, numeric(1)),
+       null_at_boundary = isTRUE(tryCatch(maihda_stratum_at_boundary_lme4(refits[["0"]]),
+                                          error = function(e) TRUE)),
+       failed = any(vapply(refits, maihda_lme4_optimizer_failed, logical(1))))
 }
 
 #' Print a PCV importance attribution
