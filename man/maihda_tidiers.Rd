@@ -28,7 +28,8 @@ a \code{maihda_model} (from \code{\link{fit_maihda}}), or a
   \item{\code{"strata"}}{(default) the stratum (intersection) random-effect
     estimates -- one row per stratum, with \code{estimate}, \code{std.error}
     and \code{conf.low}/\code{conf.high}, plus the human-readable intersectional
-    \code{label} when available.}
+    \code{label} when available. The limits are 95\% limits, unless
+    \code{conf_level} is given for a fitted model.}
   \item{\code{"variance"}}{the variance-components table (between-stratum, any
     other random effects, residual, and total) with each component's variance,
     SD and proportion, and the interval of the variance in
@@ -44,7 +45,20 @@ a \code{maihda_model} (from \code{\link{fit_maihda}}), or a
     \code{p.value}/\code{conf.low}/\code{conf.high} shape.}
 }}
 
-\item{...}{Unused, for S3 consistency.}
+\item{...}{For a fitted model, the options of \code{\link{summary.maihda_model}}:
+\code{conf_level} (or \code{conf.level}, its name in broom) for all limits,
+\code{df_method} for the fixed effects, \code{bootstrap} for the intervals of the
+variance components, and \code{n_boot} for the number of refits. An option that does
+not apply to the table asked for is left out with a warning, and one the engine does
+not support there is an error (only \pkg{lme4} fits have the bootstraps). The
+estimates of a \code{maihda_summary} or a \code{maihda_analysis} are computed
+already, so these options are an error there, except the \code{conf_level} the limits
+have: give them to \code{tidy()} on the fitted model. Table functions may ask for 95\%
+limits themselves, as \code{modelsummary()} does with \code{statistic = "conf.int"}:
+for an analysis made with \code{conf_level = 0.9}, give them \code{conf_level = 0.9}
+too.
+\code{exponentiate = TRUE} is always an error, as the estimates are on the scale of
+the model's link. Any other argument is ignored.}
 
 \item{which}{For a \code{maihda_analysis}, whether to tidy the \code{"null"}
 (default) or \code{"adjusted"} model's summary.}
@@ -62,8 +76,8 @@ A \code{tibble}. For \code{component = "strata"}: columns
 \description{
 \code{\link[generics]{tidy}} methods that return the MAIHDA estimates as a tidy
 \code{tibble}, ready for downstream tables (\code{gt}, \code{flextable}) and
-\code{ggplot2}. They read the slots that \code{\link{summary.maihda_model}}
-already computes and add no new statistics.
+\code{ggplot2}. The estimates are those of \code{\link{summary.maihda_model}}, which
+\code{tidy()} calls first for a fitted model.
 }
 \section{Fixed-effect statistics}{
  For the lme4, WeMix and ordinal engines

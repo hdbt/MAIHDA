@@ -247,4 +247,15 @@ test_that("tidy/glance work for the brms engine", {
   expect_equal(nrow(age), 1L)
   expect_true(age$conf.low < 0.3 && 0.3 < age$conf.high)
   expect_true(age$conf.low < age$estimate && age$estimate < age$conf.high)
+
+  # Limits at another level are the quantiles brms takes of the draws, those of the
+  # stratum effects included.
+  st <- tidy(m, conf.level = 0.8)
+  re <- brms::ranef(m$model, probs = c(0.1, 0.9))$stratum[st$stratum, , "Intercept"]
+  expect_equal(c(st$conf.low, st$conf.high), unname(c(re[, "Q10"], re[, "Q90"])),
+               tolerance = 1e-12)
+  fe <- tidy(m, component = "fixed", conf.level = 0.8)
+  fx <- brms::fixef(m$model, probs = c(0.1, 0.9))
+  expect_equal(unname(c(fe$conf.low, fe$conf.high)), unname(c(fx[, "Q10"], fx[, "Q90"])),
+               tolerance = 1e-12)
 })
