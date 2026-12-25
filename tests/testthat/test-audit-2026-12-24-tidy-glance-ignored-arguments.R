@@ -17,8 +17,8 @@
 #
 # A refusal sends the user to the fitted model only with an option that can act on the table
 # there. bootstrap = TRUE, for one, would run its refits and return the same strata, and no
-# engine but lme4 has refits. On the fitted model tidy() leaves such an option out with a
-# warning (the user, 2026-12-25), unless it is at its default.
+# engine but lme4 has refits. On the fitted model tidy() and glance() leave such an option out
+# with a warning (the user, 2026-12-25), unless it is at its default.
 #
 # Random numbers are drawn inside tga24_keep_seed() only, so this file leaves the stream the
 # later test files read as it found it (see setup-seed.R).
@@ -294,32 +294,35 @@ test_that("an option said to change nothing in a table does so in summary()", {
   expect_identical(tidy(summary(m, n_boot = 20), "fixed"), tidy(summary(m), "fixed"))
 })
 
-test_that("tidy() leaves out an option that changes nothing in its table, with a warning", {
+test_that("an option that changes nothing in what is returned is left out with a warning", {
   m <- tga24_model()
-  ignored <- function(options, component, unless = "") {
-    paste0("tidy() ignored ", paste0("'", options, "'", collapse = ", "), ": ", unless,
-           if (length(options) > 1L) "they change" else "it changes", " nothing in the \"",
-           component, "\" table.")
+  ask <- function(what, ...) if (what == "glance") glance(m, ...) else tidy(m, what, ...)
+  ignored <- function(options, what, unless = "") {
+    paste0(if (what == "glance") "glance()" else "tidy()", " ignored ",
+           paste0("'", options, "'", collapse = ", "), ": ", unless,
+           if (length(options) > 1L) "they change" else "it changes", " nothing in ",
+           if (what == "glance") "this row." else paste0("the \"", what, "\" table."))
   }
   no_refits <- c(variance = "without bootstrap = TRUE ",
-                 fixed = "without df_method = \"bootstrap\" ")
-  # What acts on a table by itself. The rest of tga24_uses needs refits as well.
+                 fixed = "without df_method = \"bootstrap\" ",
+                 glance = "without bootstrap = TRUE ")
+  # What acts by itself. The rest of tga24_uses needs refits as well.
   alone <- list(strata = "conf_level", variance = "bootstrap",
-                fixed = c("conf_level", "df_method"))
-  for (component in names(alone)) {
-    plain <- tidy(m, component)
+                fixed = c("conf_level", "df_method"), glance = "bootstrap")
+  for (what in names(alone)) {
+    plain <- ask(what)
     for (option in names(tga24_option_values)) {
       given <- tga24_option_values[option]
-      this <- paste(component, "with", option)
-      if (option %in% alone[[component]]) {
+      this <- paste(what, "with", option)
+      if (option %in% alone[[what]]) {
         if (option == "bootstrap") given$n_boot <- 12
-        heard <- tga24_heard(do.call(tidy, c(list(m, component), given)))
+        heard <- tga24_heard(do.call(ask, c(list(what), given)))
         expect_false(any(grepl("ignored", heard$said)), label = this)
         next
       }
-      heard <- tga24_heard(do.call(tidy, c(list(m, component), given)))
-      needs <- if (option %in% tga24_uses[[component]]) no_refits[[component]] else ""
-      expect_identical(heard$said, ignored(option, component, needs), label = this)
+      heard <- tga24_heard(do.call(ask, c(list(what), given)))
+      needs <- if (option %in% tga24_uses[[what]]) no_refits[[what]] else ""
+      expect_identical(heard$said, ignored(option, what, needs), label = this)
       expect_identical(heard$value, plain, label = this)
       expect_true(heard$no_refits, label = this)
     }
@@ -327,28 +330,30 @@ test_that("tidy() leaves out an option that changes nothing in its table, with a
     for (method in list("between-within", "between",
                         c("between-within", "normal", "bootstrap"))) {
       expect_warning(
-        same <- tidy(m, component, bootstrap = FALSE, n_boot = 1000, conf_level = 0.95,
-                     response_vpc = FALSE, seed = NULL, df_method = method), NA)
+        same <- ask(what, bootstrap = FALSE, n_boot = 1000, conf_level = 0.95,
+                    response_vpc = FALSE, seed = NULL, df_method = method), NA)
       expect_identical(same, plain)
     }
     # So does one that carries a name, as an element of a named vector does.
-    heard <- tga24_heard(tidy(m, component, bootstrap = c(x = FALSE), n_boot = c(x = 1000),
-                              conf_level = c(x = 0.95), seed = 1))
-    expect_identical(heard$said, ignored("seed", component))
+    heard <- tga24_heard(ask(what, bootstrap = c(x = FALSE), n_boot = c(x = 1000),
+                             conf_level = c(x = 0.95), seed = 1))
+    expect_identical(heard$said, ignored("seed", what))
     # A number that is no level stops, whether the table has limits or not.
-    expect_error(tidy(m, component, conf.level = 5), "'conf_level' must be a single number",
+    expect_error(ask(what, conf.level = 5), "'conf_level' must be a single number",
                  fixed = TRUE)
   }
-  heard <- tga24_heard(tidy(m, "variance", conf.level = 0.8, n_boot = 20, seed = 1))
-  expect_identical(heard$said, c(ignored("seed", "variance"),
-                                 ignored(c("conf_level", "n_boot"), "variance",
-                                         no_refits[["variance"]])))
+  for (what in c("variance", "glance")) {
+    heard <- tga24_heard(ask(what, conf.level = 0.8, n_boot = 20, seed = 1))
+    expect_identical(heard$said,
+                     c(ignored("seed", what),
+                       ignored(c("conf_level", "n_boot"), what, no_refits[[what]])))
+  }
 })
 
-test_that("tidy() applies the other options of a call when it leaves one out", {
+test_that("the other options of a call are applied when one is left out", {
   m <- tga24_model()
   adjusted <- tga24_analysis()$model_adjusted
-  ours <- function(heard) grep("tidy() ignored", heard$said, value = TRUE, fixed = TRUE)
+  ours <- function(heard) grep("() ignored", heard$said, value = TRUE, fixed = TRUE)
   # The refits asked for run, and n_boot and the level act on them. summary() would stop on
   # this df_method: the model has no fixed effect but the intercept.
   s <- tga24_heard(summary(m, bootstrap = TRUE, n_boot = 12, conf_level = 0.8))
@@ -357,6 +362,14 @@ test_that("tidy() applies the other options of a call when it leaves one out", {
   expect_identical(ours(heard),
                    "tidy() ignored 'df_method': it changes nothing in the \"variance\" table.")
   expect_identical(heard$value, tidy(s$value, "variance"))
+  # The row of glance() has two columns more than the summary's.
+  heard <- tga24_heard(glance(m, bootstrap = TRUE, n_boot = 12, conf.level = 0.8,
+                              df_method = "bootstrap"))
+  expect_identical(ours(heard),
+                   "glance() ignored 'df_method': it changes nothing in this row.")
+  row <- glance(s$value)
+  expect_true(row$vpc.conf.low < row$vpc)
+  expect_identical(heard$value[names(row)], row)
 
   # The same for the fixed effects, whose refits come with df_method, also shortened.
   s <- tga24_heard(summary(adjusted, df_method = "bootstrap", n_boot = 12, conf_level = 0.8))
@@ -391,6 +404,12 @@ test_that("an ordinal fit is not sent to refits it cannot have", {
   expect_identical(heard$said, paste("tidy() ignored 'conf_level', 'n_boot': they change",
                                      "nothing in the \"variance\" table."))
   expect_error(tidy(o, "variance", bootstrap = TRUE), "not available for the ordinal engine",
+               fixed = TRUE)
+  heard <- tga24_heard(glance(o, conf.level = 0.8, n_boot = 20))
+  expect_identical(heard$said,
+                   "glance() ignored 'conf_level', 'n_boot': they change nothing in this row.")
+  expect_identical(heard$value, glance(o))
+  expect_error(glance(o, bootstrap = TRUE), "not available for the ordinal engine",
                fixed = TRUE)
   heard <- tga24_heard(tidy(o, bootstrap = TRUE))
   expect_identical(heard$said,
@@ -561,9 +580,14 @@ test_that("a brms fit's limits at another level are quantiles of its draws", {
   }
   expect_identical(tidy(m, conf.level = 0.95), tidy(m))
 
-  # The variance components have limits at the level without refits. Those of the fixed
-  # effects are quantiles whatever df_method, and summary() refuses the bootstraps.
+  # The variance components and the VPC have limits at the level without refits. Those of the
+  # fixed effects are quantiles whatever df_method, and summary() refuses the bootstraps.
   expect_warning(tidy(m, "variance", conf.level = 0.8), NA)
+  expect_warning(glance(m, conf.level = 0.8), NA)
+  heard <- tga24_heard(glance(m, n_boot = 20))
+  expect_identical(heard$said, "glance() ignored 'n_boot': it changes nothing in this row.")
+  expect_identical(heard$value, glance(m))
+  expect_error(glance(m, bootstrap = TRUE), "only supported for lme4 models", fixed = TRUE)
   heard <- tga24_heard(tidy(m, "fixed", df_method = "normal"))
   expect_identical(heard$said,
                    "tidy() ignored 'df_method': it changes nothing in the \"fixed\" table.")

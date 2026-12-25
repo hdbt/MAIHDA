@@ -126,10 +126,15 @@ maihda_acting_options <- function(what, engine, refits = identical(engine, "lme4
     c("bootstrap", if (refits) "n_boot", if (refits || draws) "conf_level"))
 }
 
-# The options tidy() hands summary() for a fitted model: those that act on the table asked
-# for. The others are left out with a warning: the refits of bootstrap = TRUE, for one,
-# would run and return the same strata. An option at its default asks for nothing.
-maihda_applied_tidy_options <- function(options, component, engine) {
+# How messages name what is returned: `what` is a component of tidy(), or "glance".
+maihda_tidy_table <- function(what) {
+  if (what == "glance") "this row" else paste0("the \"", what, "\" table")
+}
+
+# The options tidy() and glance() hand summary() for a fitted model: those that act on what
+# is returned. The others are left out with a warning: the refits of bootstrap = TRUE, for
+# one, would run and return the same strata. An option at its default asks for nothing.
+maihda_applied_tidy_options <- function(options, what, engine) {
   if (!is.null(options$conf_level)) {
     maihda_validate_conf_level(options$conf_level)
   }
@@ -146,25 +151,26 @@ maihda_applied_tidy_options <- function(options, component, engine) {
         isTRUE(all.equal(value, default[1L], check.attributes = FALSE)))
   }
   # Whether the table is made with refits.
-  refits <- switch(component,
+  refits <- switch(what,
     strata = FALSE,
-    variance = asks("bootstrap"),
-    fixed = asks("df_method") && !identical(options$df_method, "normal"))
-  acting <- maihda_acting_options(component, engine, refits)
+    fixed = asks("df_method") && !identical(options$df_method, "normal"),
+    asks("bootstrap"))
+  acting <- maihda_acting_options(what, engine, refits)
   idle <- Filter(asks, setdiff(names(options), acting))
   # Those of them that would act on a table made with refits.
-  waiting <- intersect(idle, maihda_acting_options(component, engine))
+  waiting <- intersect(idle, maihda_acting_options(what, engine))
   report <- function(ignored, unless = NULL) {
     if (length(ignored) == 0L) {
       return(invisible(NULL))
     }
-    warning("tidy() ignored ", paste0("'", ignored, "'", collapse = ", "), ": ", unless,
-            if (length(ignored) > 1L) "they change" else "it changes",
-            " nothing in the \"", component, "\" table.", call. = FALSE)
+    warning(if (what == "glance") "glance()" else "tidy()", " ignored ",
+            paste0("'", ignored, "'", collapse = ", "), ": ", unless,
+            if (length(ignored) > 1L) "they change" else "it changes", " nothing in ",
+            maihda_tidy_table(what), ".", call. = FALSE)
   }
   report(setdiff(idle, waiting))
-  report(waiting, paste0("without ", if (component == "variance") "bootstrap = TRUE" else
-    "df_method = \"bootstrap\"", " "))
+  report(waiting, paste0("without ", if (what == "fixed") "df_method = \"bootstrap\"" else
+    "bootstrap = TRUE", " "))
   options[names(options) %in% acting]
 }
 
@@ -194,8 +200,8 @@ maihda_refuse_tidy_options <- function(options, what, engine, level, computed, r
     advice <- sub("%s", them, remedy, fixed = TRUE)
   }
   if (length(idle) > 0L) {
-    table <- if (what == "glance") "this row" else paste0("the \"", what, "\" table")
-    advice <- c(advice, paste0("Nothing in ", table, " depends on ", quoted(idle), "."))
+    advice <- c(advice, paste0("Nothing in ", maihda_tidy_table(what), " depends on ",
+                               quoted(idle), "."))
   }
   if ("response_vpc" %in% idle) {
     advice <- c(advice, "For the response-scale VPC see maihda_vpc_response().")
@@ -287,12 +293,14 @@ maihda_strata_limits <- function(strata, level, model) {
 #'   \code{conf_level} (or \code{conf.level}, its name in broom) for all limits,
 #'   \code{df_method} for the fixed effects, \code{bootstrap} for the intervals of the
 #'   variance components, and \code{n_boot} for the number of refits. An option that does
-#'   not apply to the table asked for is left out with a warning. The estimates of a
-#'   \code{maihda_summary} or a \code{maihda_analysis} are computed already, so these
-#'   options are an error there, except the \code{conf_level} the limits have: give them
-#'   to \code{tidy()} on the fitted model. Table functions may ask for 95\% limits
-#'   themselves, as \code{modelsummary()} does with \code{statistic = "conf.int"}: for an
-#'   analysis made with \code{conf_level = 0.9}, give them \code{conf_level = 0.9} too.
+#'   not apply to the table asked for is left out with a warning, and one the engine does
+#'   not support there is an error (only \pkg{lme4} fits have the bootstraps). The
+#'   estimates of a \code{maihda_summary} or a \code{maihda_analysis} are computed
+#'   already, so these options are an error there, except the \code{conf_level} the limits
+#'   have: give them to \code{tidy()} on the fitted model. Table functions may ask for 95\%
+#'   limits themselves, as \code{modelsummary()} does with \code{statistic = "conf.int"}:
+#'   for an analysis made with \code{conf_level = 0.9}, give them \code{conf_level = 0.9}
+#'   too.
 #'   \code{exponentiate = TRUE} is always an error, as the estimates are on the scale of
 #'   the model's link. Any other argument is ignored.
 #'
@@ -425,10 +433,11 @@ tidy.maihda_analysis <- function(x, component = c("strata", "variance", "fixed")
 #' @param ... For a fitted model, the options of \code{\link{summary.maihda_model}}:
 #'   \code{bootstrap = TRUE} and \code{n_boot} give the VPC of an \pkg{lme4} fit its
 #'   interval, and \code{conf_level} (or \code{conf.level}, its name in broom) sets the
-#'   level; the others change nothing in this row. The row of a \code{maihda_summary} or
-#'   a \code{maihda_analysis} is computed already, so these options are an error there,
-#'   except the \code{conf_level} it was computed with: give \code{bootstrap},
-#'   \code{n_boot} and \code{conf_level}, by these names, to
+#'   level. An option that does not apply to this row is left out with a warning, and
+#'   \code{bootstrap = TRUE} is an error for the other engines. The row of a
+#'   \code{maihda_summary} or a \code{maihda_analysis} is computed already, so these
+#'   options are an error there, except the \code{conf_level} it was computed with: give
+#'   \code{bootstrap}, \code{n_boot} and \code{conf_level}, by these names, to
 #'   \code{\link[=summary.maihda_model]{summary}} or \code{\link{maihda}}. Any other
 #'   argument is ignored.
 #'
@@ -476,7 +485,11 @@ glance.maihda_summary <- function(x, ...) {
 #' @method glance maihda_model
 #' @export
 glance.maihda_model <- function(x, ...) {
-  g <- glance(do.call("summary", c(list(quote(x)), maihda_tidy_options(...))))
+  options <- maihda_tidy_options(...)
+  if (length(options) > 0L) {
+    options <- maihda_applied_tidy_options(options, "glance", x$engine)
+  }
+  g <- glance(do.call("summary", c(list(quote(x)), options)))
   g$nobs <- tryCatch(nrow(x$data), error = function(e) NA_integer_)
   g$family <- tryCatch(maihda_chr(x$family$family), error = function(e) NA_character_)
   g[, c("vpc", "vpc.conf.low", "vpc.conf.high", "additive.share", "interaction.share",
