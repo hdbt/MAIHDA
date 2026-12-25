@@ -12,8 +12,9 @@
 #' future::plan(future::sequential)
 #' }
 #' It applies to \code{summary(bootstrap = TRUE)} and
-#' \code{summary(df_method = "bootstrap")} (\code{\link{summary.maihda_model}}), to
-#' \code{\link{maihda}}, \code{\link{calculate_pcv}}, \code{\link{compare_maihda}},
+#' \code{summary(df_method = "bootstrap")} (\code{\link{summary.maihda_model}}), also when
+#' \code{\link[=maihda_tidiers]{tidy()}} or \code{\link[=maihda_glance]{glance()}} passes them
+#' on, to \code{\link{maihda}}, \code{\link{calculate_pcv}}, \code{\link{compare_maihda}},
 #' \code{\link{compare_maihda_groups}}, \code{\link{pcv_importance}} and
 #' \code{\link{maihda_contrasts}} with \code{bootstrap = TRUE}, and to
 #' \code{\link{maihda_proportional_odds_test}}. Without a plan of two or more workers the

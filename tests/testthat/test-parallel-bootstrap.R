@@ -1348,6 +1348,19 @@ test_that("Gaussian VPC, PCV and contrast bootstraps are the same in batches", {
   })))
 })
 
+test_that("the refits that tidy() and glance() ask summary() for are the same in batches", {
+  skip_on_cran()
+  skip_if_not_installed("future")
+  pb_sequential_plan()
+  m <- pb_fit(y ~ x + (1 | g:r:e), data = pb_data())
+  boot <- pb_expect_same(function() tidy(m, "variance", bootstrap = TRUE, n_boot = 12))
+  expect_true(is.finite(boot$value$conf.low[1]))
+  boot <- pb_expect_same(function() tidy(m, "fixed", df_method = "bootstrap", n_boot = 12))
+  expect_true(is.finite(boot$value$p.value[boot$value$term == "x"]))
+  boot <- pb_expect_same(function() glance(m, bootstrap = TRUE, n_boot = 12))
+  expect_true(is.finite(boot$value$vpc.conf.low))
+})
+
 test_that("the other lme4 bootstraps are the same in batches", {
   skip_on_cran()
   skip_slow_test()
