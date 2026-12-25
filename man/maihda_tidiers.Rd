@@ -47,16 +47,16 @@ a \code{maihda_model} (from \code{\link{fit_maihda}}), or a
 
 \item{...}{For a fitted model, the options of \code{\link{summary.maihda_model}}:
 \code{conf_level} (or \code{conf.level}, its name in broom) for all limits,
-\code{df_method} for the fixed effects, \code{bootstrap} and \code{n_boot} for the
-intervals of the variance components; the others change none of these tables. The
-estimates of a \code{maihda_summary} or a \code{maihda_analysis} are computed
-already, so these options are an error there, except the \code{conf_level} the
-limits have: give them to \code{tidy()} on the fitted model. Table functions may
-ask for 95\% limits themselves, as \code{modelsummary()} does with
-\code{statistic = "conf.int"}: for an analysis made with \code{conf_level = 0.9},
-give them \code{conf_level = 0.9} too. \code{exponentiate = TRUE} is always an
-error, as the estimates are on the scale of the model's link. Any other argument is
-ignored.}
+\code{df_method} for the fixed effects, \code{bootstrap} for the intervals of the
+variance components, and \code{n_boot} for the number of refits. An option that does
+not apply to the table asked for is left out with a warning. The estimates of a
+\code{maihda_summary} or a \code{maihda_analysis} are computed already, so these
+options are an error there, except the \code{conf_level} the limits have: give them
+to \code{tidy()} on the fitted model. Table functions may ask for 95\% limits
+themselves, as \code{modelsummary()} does with \code{statistic = "conf.int"}: for an
+analysis made with \code{conf_level = 0.9}, give them \code{conf_level = 0.9} too.
+\code{exponentiate = TRUE} is always an error, as the estimates are on the scale of
+the model's link. Any other argument is ignored.}
 
 \item{which}{For a \code{maihda_analysis}, whether to tidy the \code{"null"}
 (default) or \code{"adjusted"} model's summary.}
