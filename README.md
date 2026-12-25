@@ -272,8 +272,7 @@ pcv_importance(data, "health_outcome", many_vars,
 ## Tidy output (`broom`)
 
 `tidy()` and `glance()` methods turn a fitted model or analysis into tidy data for
-tables (`gt`, `flextable`) and `ggplot2`, reading the quantities `summary()` already
-computes (no new statistics, no refit):
+tables (`gt`, `flextable`) and `ggplot2`, reading the quantities `summary()` computes:
 
 ```r
 analysis <- maihda(BMI ~ Age + Gender + Race + Education + (1 | Gender:Race:Education),

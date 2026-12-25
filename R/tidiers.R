@@ -5,12 +5,15 @@
 # methods below whether the user loads broom, generics, or just MAIHDA. We do NOT
 # depend on broom itself.
 #
-# Design: the methods only repackage quantities the summary already computes; they
-# add no new statistics and fit no models. The unique, non-redundant content is the
-# one-row `glance()` of the MAIHDA headline (VPC + PCV + AUC/MOR + additive/
-# interaction shares), uniform across all engines -- nothing in broom.mixed/easystats
-# produces it from the underlying fit. The raw fixed-effect / per-row tidying that
-# broom.mixed already does on the underlying model is intentionally NOT reimplemented.
+# Design: the methods only repackage quantities summary() computes; they add no new
+# statistics and fit no models. One exception: the limits of a stratum's effect at a
+# level other than 95%, which summary() does not give (maihda_strata_limits()).
+#
+# The unique, non-redundant content is the one-row `glance()` of the MAIHDA headline
+# (VPC + PCV + AUC/MOR + additive/interaction shares), uniform across all engines --
+# nothing in broom.mixed/easystats produces it from the underlying fit. The raw
+# fixed-effect / per-row tidying that broom.mixed already does on the underlying model
+# is intentionally NOT reimplemented.
 
 #' @importFrom generics tidy
 #' @export
@@ -88,12 +91,177 @@ maihda_tidy_fixed <- function(fe) {
   )
 }
 
+# The options of summary.maihda_model() among the further arguments of tidy() and
+# glance(), evaluated and under their full names. A shortened name counts where R would
+# bind it there, and a dot counts as an underscore, as in broom's `conf.level`. NULL
+# stands for an option not given. Any other argument is neither read nor evaluated:
+# functions that build tables hand over their own on every call (modelsummary: conf.int,
+# vcov, coef_rename, gof_map).
+maihda_tidy_options <- function(...) {
+  given <- as.list(substitute(list(...)))[-1L]
+  options <- list()
+  for (i in which(nzchar(names(given)))) {
+    option <- maihda_summary_options(chartr(".", "_", names(given)[i]))
+    if (length(option) == 0L || identical(given[[i]], quote(expr = ))) next
+    value <- ...elt(i)
+    if (is.null(value)) next
+    if (option %in% names(options)) {
+      stop("'", option, "' is given more than once.", call. = FALSE)
+    }
+    options[[option]] <- value
+  }
+  options
+}
+
+# The options of summary() that act on a table of tidy(), or on the row of glance(). n_boot
+# acts with refits only, which lme4 fits alone can have, and so does the level on the
+# variance components. The limits of a brms fit are quantiles of the posterior draws: there
+# the level acts without refits, and df_method does not act on the fixed effects (summary()
+# stops on "bootstrap").
+maihda_acting_options <- function(what, engine, refits = identical(engine, "lme4")) {
+  draws <- identical(engine, "brms")
+  switch(what,
+    strata = "conf_level",
+    fixed = c("conf_level", if (refits || !draws) "df_method", if (refits) "n_boot"),
+    c("bootstrap", if (refits) "n_boot", if (refits || draws) "conf_level"))
+}
+
+# How messages name what is returned: `what` is a component of tidy(), or "glance".
+maihda_tidy_table <- function(what) {
+  if (what == "glance") "this row" else paste0("the \"", what, "\" table")
+}
+
+# The options tidy() and glance() hand summary() for a fitted model: those that act on what
+# is returned. The others are left out with a warning: the refits of bootstrap = TRUE, for
+# one, would run and return the same strata. An option at its default asks for nothing.
+maihda_applied_tidy_options <- function(options, what, engine) {
+  if (!is.null(options$conf_level)) {
+    maihda_validate_conf_level(options$conf_level)
+  }
+  # As summary() reads it, shortened or not. A name it does not know stays as given.
+  methods <- eval(formals(summary.maihda_model)$df_method)
+  method <- pmatch(options$df_method, methods)
+  if (length(method) == 1L && !is.na(method)) {
+    options$df_method <- methods[method]
+  }
+  asks <- function(option) {
+    value <- options[[option]]
+    default <- eval(formals(summary.maihda_model)[[option]])
+    !(is.null(value) || identical(value, default) ||
+        isTRUE(all.equal(value, default[1L], check.attributes = FALSE)))
+  }
+  # Whether the table is made with refits.
+  refits <- switch(what,
+    strata = FALSE,
+    fixed = asks("df_method") && !identical(options$df_method, "normal"),
+    asks("bootstrap"))
+  acting <- maihda_acting_options(what, engine, refits)
+  idle <- Filter(asks, setdiff(names(options), acting))
+  # Those of them that would act on a table made with refits.
+  waiting <- intersect(idle, maihda_acting_options(what, engine))
+  report <- function(ignored, unless = NULL) {
+    if (length(ignored) == 0L) {
+      return(invisible(NULL))
+    }
+    warning(if (what == "glance") "glance()" else "tidy()", " ignored ",
+            paste0("'", ignored, "'", collapse = ", "), ": ", unless,
+            if (length(ignored) > 1L) "they change" else "it changes", " nothing in ",
+            maihda_tidy_table(what), ".", call. = FALSE)
+  }
+  report(setdiff(idle, waiting))
+  report(waiting, paste0("without ", if (what == "fixed") "df_method = \"bootstrap\"" else
+    "bootstrap = TRUE", " "))
+  options[names(options) %in% acting]
+}
+
+# Stop on options that would change estimates which are already computed. `what` is the
+# component tidy() is about to return, or "glance", `engine` the engine of the fit, and
+# `level` the level of the limits: a request for that level changes nothing, and functions
+# that build tables send `conf.level = 0.95` of their own accord. `remedy` says where an
+# option can be given, its %s standing for the option. One that does not act on this table
+# there either, such as bootstrap for the strata, is not sent there: the message says so
+# instead.
+maihda_refuse_tidy_options <- function(options, what, engine, level, computed, remedy) {
+  if (!is.null(options$conf_level)) {
+    asked <- maihda_validate_conf_level(options$conf_level)
+    if (isTRUE(all.equal(asked, if (is.null(level)) 0.95 else level))) {
+      options$conf_level <- NULL
+    }
+  }
+  if (length(options) == 0L) {
+    return(invisible(NULL))
+  }
+  quoted <- function(x) paste0("'", x, "'", collapse = ", ")
+  used <- intersect(names(options), maihda_acting_options(what, engine))
+  idle <- setdiff(names(options), used)
+  advice <- NULL
+  if (length(used) > 0L) {
+    them <- if (length(idle) > 0L) quoted(used) else if (length(used) > 1L) "them" else "it"
+    advice <- sub("%s", them, remedy, fixed = TRUE)
+  }
+  if (length(idle) > 0L) {
+    advice <- c(advice, paste0("Nothing in ", maihda_tidy_table(what), " depends on ",
+                               quoted(idle), "."))
+  }
+  if ("response_vpc" %in% idle) {
+    advice <- c(advice, "For the response-scale VPC see maihda_vpc_response().")
+  }
+  stop(computed, " already computed, so it cannot apply ", quoted(names(options)), ". ",
+       paste(advice, collapse = " "), call. = FALSE)
+}
+
+# The level of the interval glance() returns. A VPC without an interval has no level of its
+# own: the summary's counts then.
+maihda_glance_level <- function(s) {
+  if (is.null(s$vpc$conf_level)) s$conf_level else s$vpc$conf_level
+}
+
+# Stop on exponentiate = TRUE, broom's request for odds or rate ratios: tidy() returns
+# estimates on the scale of the model's link, which would then be read as ratios.
+maihda_refuse_exponentiate <- function(...) {
+  given <- as.list(substitute(list(...)))[-1L]
+  named <- pmatch(names(given), "exponentiate", nomatch = 0L, duplicates.ok = TRUE)
+  for (i in which(named > 0L)) {
+    if (!identical(given[[i]], quote(expr = )) && isTRUE(...elt(i))) {
+      stop("tidy() cannot apply 'exponentiate': its estimates are on the scale of the ",
+           "model's link. Take exp() of 'estimate', 'conf.low' and 'conf.high' of the ",
+           "strata or the fixed effects.", call. = FALSE)
+    }
+  }
+  invisible(NULL)
+}
+
+# The strata of tidy() with limits at `level`. summary() gives a stratum's effect 95%
+# limits whatever its conf_level. Other levels are made as those are: normal limits from
+# the conditional standard error, for brms the quantiles of the posterior draws.
+maihda_strata_limits <- function(strata, level, model) {
+  if (is.null(level) || nrow(strata) == 0L) {
+    return(strata)
+  }
+  level <- maihda_validate_conf_level(level)
+  if (isTRUE(all.equal(level, 0.95))) {
+    return(strata)
+  }
+  if (identical(model$engine, "brms")) {
+    draws <- maihda_interaction_brms_tail(model$model, maihda_interaction_group(model),
+                                          level)
+    idx <- match(strata$stratum, draws$stratum)
+    strata$conf.low <- draws$lower[idx]
+    strata$conf.high <- draws$upper[idx]
+  } else {
+    half <- stats::qnorm((1 + level) / 2) * strata$std.error
+    strata$conf.low <- strata$estimate - half
+    strata$conf.high <- strata$estimate + half
+  }
+  strata
+}
+
 #' Tidy a MAIHDA summary, model, or analysis
 #'
 #' \code{\link[generics]{tidy}} methods that return the MAIHDA estimates as a tidy
 #' \code{tibble}, ready for downstream tables (\code{gt}, \code{flextable}) and
-#' \code{ggplot2}. They read the slots that \code{\link{summary.maihda_model}}
-#' already computes and add no new statistics.
+#' \code{ggplot2}. The estimates are those of \code{\link{summary.maihda_model}}, which
+#' \code{tidy()} calls first for a fitted model.
 #'
 #' @param x A \code{maihda_summary} (from \code{\link[=summary.maihda_model]{summary}}),
 #'   a \code{maihda_model} (from \code{\link{fit_maihda}}), or a
@@ -103,7 +271,8 @@ maihda_tidy_fixed <- function(fe) {
 #'     \item{\code{"strata"}}{(default) the stratum (intersection) random-effect
 #'       estimates -- one row per stratum, with \code{estimate}, \code{std.error}
 #'       and \code{conf.low}/\code{conf.high}, plus the human-readable intersectional
-#'       \code{label} when available.}
+#'       \code{label} when available. The limits are 95\% limits, unless
+#'       \code{conf_level} is given for a fitted model.}
 #'     \item{\code{"variance"}}{the variance-components table (between-stratum, any
 #'       other random effects, residual, and total) with each component's variance,
 #'       SD and proportion, and the interval of the variance in
@@ -120,7 +289,20 @@ maihda_tidy_fixed <- function(fe) {
 #'   }
 #' @param which For a \code{maihda_analysis}, whether to tidy the \code{"null"}
 #'   (default) or \code{"adjusted"} model's summary.
-#' @param ... Unused, for S3 consistency.
+#' @param ... For a fitted model, the options of \code{\link{summary.maihda_model}}:
+#'   \code{conf_level} (or \code{conf.level}, its name in broom) for all limits,
+#'   \code{df_method} for the fixed effects, \code{bootstrap} for the intervals of the
+#'   variance components, and \code{n_boot} for the number of refits. An option that does
+#'   not apply to the table asked for is left out with a warning, and one the engine does
+#'   not support there is an error (only \pkg{lme4} fits have the bootstraps). The
+#'   estimates of a \code{maihda_summary} or a \code{maihda_analysis} are computed
+#'   already, so these options are an error there, except the \code{conf_level} the limits
+#'   have: give them to \code{tidy()} on the fitted model. Table functions may ask for 95\%
+#'   limits themselves, as \code{modelsummary()} does with \code{statistic = "conf.int"}:
+#'   for an analysis made with \code{conf_level = 0.9}, give them \code{conf_level = 0.9}
+#'   too.
+#'   \code{exponentiate = TRUE} is always an error, as the estimates are on the scale of
+#'   the model's link. Any other argument is ignored.
 #'
 #' @return A \code{tibble}. For \code{component = "strata"}: columns
 #'   \code{stratum}, \code{label}, \code{estimate}, \code{std.error},
@@ -160,6 +342,12 @@ maihda_tidy_fixed <- function(fe) {
 #' @export
 tidy.maihda_summary <- function(x, component = c("strata", "variance", "fixed"), ...) {
   component <- match.arg(component)
+  maihda_refuse_exponentiate(...)
+  maihda_refuse_tidy_options(
+    maihda_tidy_options(...), component, x$engine,
+    if (component == "strata") 0.95 else x$conf_level,
+    "tidy() on a maihda_summary returns the estimates summary()",
+    "Give %s to tidy() on the fitted model.")
 
   if (component == "variance") {
     vc <- x$variance_components
@@ -195,7 +383,17 @@ tidy.maihda_summary <- function(x, component = c("strata", "variance", "fixed"),
 #' @method tidy maihda_model
 #' @export
 tidy.maihda_model <- function(x, component = c("strata", "variance", "fixed"), ...) {
-  tidy(summary(x), component = component, ...)
+  maihda_refuse_exponentiate(...)
+  options <- maihda_tidy_options(...)
+  if (length(options) > 0L) {
+    component <- match.arg(component)
+    options <- maihda_applied_tidy_options(options, component, x$engine)
+  }
+  out <- tidy(do.call("summary", c(list(quote(x)), options)), component = component)
+  if (match.arg(component) == "strata") {
+    out <- maihda_strata_limits(out, options$conf_level, x)
+  }
+  out
 }
 
 #' @rdname maihda_tidiers
@@ -210,8 +408,15 @@ tidy.maihda_analysis <- function(x, component = c("strata", "variance", "fixed")
     stop("No '", which, "' summary is available on this maihda_analysis (mode = '",
          maihda_chr(x$mode), "').", call. = FALSE)
   }
+  maihda_refuse_exponentiate(...)
+  maihda_refuse_tidy_options(
+    maihda_tidy_options(...), component, s$engine,
+    if (component == "strata") 0.95 else s$conf_level,
+    "tidy() on a maihda_analysis returns the estimates maihda()",
+    paste0("Give %s to tidy() on the fitted model, x$",
+           if (which == "adjusted") "model_adjusted." else "model."))
   maihda_warn_centred_analysis(x)
-  tidy(s, component = component, ...)
+  tidy(s, component = component)
 }
 
 #' Glance at a MAIHDA model or analysis
@@ -225,7 +430,16 @@ tidy.maihda_analysis <- function(x, component = c("strata", "variance", "fixed")
 #' needs the null+adjusted pair that only a \code{maihda_analysis} holds.
 #'
 #' @param x A \code{maihda_summary}, \code{maihda_model}, or \code{maihda_analysis}.
-#' @param ... Unused, for S3 consistency.
+#' @param ... For a fitted model, the options of \code{\link{summary.maihda_model}}:
+#'   \code{bootstrap = TRUE} and \code{n_boot} give the VPC of an \pkg{lme4} fit its
+#'   interval, and \code{conf_level} (or \code{conf.level}, its name in broom) sets the
+#'   level. An option that does not apply to this row is left out with a warning, and
+#'   \code{bootstrap = TRUE} is an error for the other engines. The row of a
+#'   \code{maihda_summary} or a \code{maihda_analysis} is computed already, so these
+#'   options are an error there, except the \code{conf_level} it was computed with: give
+#'   \code{bootstrap}, \code{n_boot} and \code{conf_level}, by these names, to
+#'   \code{\link[=summary.maihda_model]{summary}} or \code{\link{maihda}}. Any other
+#'   argument is ignored.
 #'
 #' @return A one-row \code{tibble}. \code{glance.maihda_analysis} adds \code{pcv}
 #'   (with \code{pcv.conf.low}/\code{pcv.conf.high} when bootstrapped; a \code{brms}
@@ -250,6 +464,10 @@ glance.maihda_summary <- function(x, ...) {
   vp  <- x$vpc
   dec <- x$decomposition
   da  <- x$discriminatory_accuracy
+  maihda_refuse_tidy_options(
+    maihda_tidy_options(...), "glance", x$engine, maihda_glance_level(x),
+    "glance() on a maihda_summary returns what summary()",
+    "Give %s to summary(), or to glance() on the fitted model.")
   tibble::tibble(
     vpc               = maihda_num(vp$estimate),
     vpc.conf.low      = maihda_num(vp$ci_lower),
@@ -267,7 +485,11 @@ glance.maihda_summary <- function(x, ...) {
 #' @method glance maihda_model
 #' @export
 glance.maihda_model <- function(x, ...) {
-  g <- glance(summary(x))
+  options <- maihda_tidy_options(...)
+  if (length(options) > 0L) {
+    options <- maihda_applied_tidy_options(options, "glance", x$engine)
+  }
+  g <- glance(do.call("summary", c(list(quote(x)), options)))
   g$nobs <- tryCatch(nrow(x$data), error = function(e) NA_integer_)
   g$family <- tryCatch(maihda_chr(x$family$family), error = function(e) NA_character_)
   g[, c("vpc", "vpc.conf.low", "vpc.conf.high", "additive.share", "interaction.share",
@@ -278,6 +500,10 @@ glance.maihda_model <- function(x, ...) {
 #' @method glance maihda_analysis
 #' @export
 glance.maihda_analysis <- function(x, ...) {
+  maihda_refuse_tidy_options(
+    maihda_tidy_options(...), "glance", x$summary$engine, maihda_glance_level(x$summary),
+    "glance() on a maihda_analysis returns what maihda()",
+    "Set conf_level (with lme4 also bootstrap / n_boot) on maihda() itself.")
   maihda_warn_centred_analysis(x)
   g <- glance(x$summary)
 
