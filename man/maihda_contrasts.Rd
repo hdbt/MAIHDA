@@ -38,7 +38,8 @@ own contrast. A single contrast has the same interval either way.}
 bootstrap that refits the model \code{n_boot} times, which allows for the
 uncertainty of the variance estimates (see Details). Default \code{FALSE}.}
 
-\item{n_boot}{Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.}
+\item{n_boot}{Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000. The
+refits can run in parallel; see \code{\link{maihda_parallel}}.}
 }
 \value{
 A data frame of class \code{maihda_contrasts} with one row per contrast:

@@ -120,7 +120,8 @@
 #' @param bootstrap If \code{TRUE}, take the multiplier of the intervals from a parametric
 #'   bootstrap that refits the model \code{n_boot} times, which allows for the
 #'   uncertainty of the variance estimates (see Details). Default \code{FALSE}.
-#' @param n_boot Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000.
+#' @param n_boot Number of bootstrap draws if \code{bootstrap = TRUE}. Default 1000. The
+#'   refits can run in parallel; see \code{\link{maihda_parallel}}.
 #'
 #' @return A data frame of class \code{maihda_contrasts} with one row per contrast:
 #'   \item{contrast}{the contrast's name}
@@ -660,19 +661,16 @@ maihda_contrasts_bootstrap <- function(model, Db, Dbeta, se, directions, conf_le
 
   studentized <- matrix(NA_real_, n_boot, length(se))
   singular <- failed <- logical(n_boot)
-  for (i in seq_len(n_boot)) {
+  simulate <- function(i) {
     b <- sigma * as.numeric(Matrix::crossprod(Lambdat, stats::rnorm(ncol(Z))))
-    y <- fixed + as.numeric(Z %*% b) + sd * stats::rnorm(nrow(X))
-    tryCatch({
-      # lme4 announces every singular refit in a message; they are counted here instead.
-      refit <- suppressMessages(maihda_refit_draw(model, y))
-      error <- as.numeric(Matrix::crossprod(Db, lme4::getME(refit, "b") - b)) +
-        as.numeric(crossprod(Dbeta, lme4::fixef(refit) - beta))
-      se_star <- sqrt(pmax(maihda_lme4_combination_var(refit, Db, Dbeta), 0))
-      studentized[i, ] <- abs(error) / pmax(se_star, .maihda_contrasts_se_floor * se)
-      singular[i] <- any(directions$terms %in% maihda_singular_terms_lme4(refit))
-      failed[i] <- maihda_lme4_optimizer_failed(refit)
-    }, error = function(e) NULL)
+    list(b = b, y = fixed + as.numeric(Z %*% b) + sd * stats::rnorm(nrow(X)))
+  }
+  draws <- maihda_map_draws(n_boot, simulate, maihda_contrasts_draw, model = model, Db = Db,
+                            Dbeta = Dbeta, beta = beta, se = se, terms = directions$terms)
+  for (i in which(lengths(draws) > 0L)) {
+    studentized[i, ] <- draws[[i]]$studentized
+    singular[i] <- draws[[i]]$singular
+    failed[i] <- draws[[i]]$failed
   }
   ok <- rowSums(is.na(studentized)) == 0L
   # The bootstraps' shared rule on how many refits must succeed; its interval is not used.
@@ -694,6 +692,19 @@ maihda_contrasts_bootstrap <- function(model, Db, Dbeta, se, directions, conf_le
   list(multiplier = multiplier, n_boot = n_boot, n_boot_ok = sum(ok),
        n_boot_singular = sum(singular[ok]), n_boot_nonconverged = sum(failed[ok]),
        interval_reliable = reliable)
+}
+
+# One draw of maihda_contrasts_bootstrap(): `draw` holds random effects `b` and the response
+# `y` formed from them.
+maihda_contrasts_draw <- function(draw, model, Db, Dbeta, beta, se, terms) {
+  # lme4 announces every singular refit in a message; they are counted instead.
+  refit <- suppressMessages(maihda_refit_draw(model, draw$y))
+  error <- as.numeric(Matrix::crossprod(Db, lme4::getME(refit, "b") - draw$b)) +
+    as.numeric(crossprod(Dbeta, lme4::fixef(refit) - beta))
+  se_star <- sqrt(pmax(maihda_lme4_combination_var(refit, Db, Dbeta), 0))
+  list(studentized = abs(error) / pmax(se_star, .maihda_contrasts_se_floor * se),
+       singular = any(terms %in% maihda_singular_terms_lme4(refit)),
+       failed = maihda_lme4_optimizer_failed(refit))
 }
 
 # The warning (and print note) for a boundary fit, naming the random-effect terms whose

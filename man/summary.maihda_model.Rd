@@ -45,7 +45,8 @@ interval estimates). For a Gaussian model carrying lme4 precision
 \eqn{\sigma / \sqrt{w_i}}, so the interval rests on the same
 \eqn{\sigma^2 / w_i} semantics as the point estimate above.}
 
-\item{n_boot}{Number of bootstrap samples if bootstrap = TRUE. Default is 1000.}
+\item{n_boot}{Number of bootstrap samples if bootstrap = TRUE. Default is 1000. The
+refits can run in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{conf_level}{Confidence level for the VPC/ICC interval -- the lme4
 bootstrap CI or the brms posterior credible interval. Default is 0.95.}

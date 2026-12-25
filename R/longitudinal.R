@@ -2534,6 +2534,39 @@ maihda_longitudinal_vpc_band <- function(col, n_boot, conf_level) {
   stats::quantile(col, c(a / 2, 1 - a / 2), names = FALSE)
 }
 
+# One draw of the bootstrap of maihda_longitudinal_summary_lme4(): the growth fit `model`
+# refitted to `y` as fit_maihda() fits it (maihda_refit_growth_draw()), and its VPC on the
+# centred time grid `grid_c` and at `ref_c`, its variance components and trajectory VPCs.
+maihda_longitudinal_draw <- function(y, model, spec, lng, grid_c, ref_c, approximation) {
+  time_term <- maihda_lng_time_term(lng)
+  center <- maihda_lng_time_center(lng)
+  scale <- maihda_lng_time_scale(lng)
+  boot_model <- maihda_refit_growth_draw(model, y, spec)
+  Ss <- maihda_re_block_lme4(boot_model, "stratum", time_term,
+                             maihda_lng_stratum_degree(lng), scale = scale)
+  Si <- maihda_re_block_lme4(boot_model, lng$id, time_term, lng$time_degree, scale = scale)
+  resid_at <- function(t_c, v_t) {
+    maihda_longitudinal_resid_grid_lme4(boot_model, time_term, t_c, v_t,
+                                        orig_time = lng$time, center = center,
+                                        approximation = approximation, scale = scale)
+  }
+  vs <- maihda_var_at_time(Ss, grid_c)
+  vi <- maihda_var_at_time(Si, grid_c)
+  vr <- resid_at(grid_c, vs + vi)
+  rs <- maihda_var_at_time(Ss, ref_c)
+  ri <- maihda_var_at_time(Si, ref_c)
+  rr <- resid_at(ref_c, rs + ri)
+  # Same helper as the point estimate, so the replicates cannot drift from the quantity the
+  # interval is meant to cover (and the 1x1 stratum block keeps returning NA for the slope
+  # rather than 0).
+  trajectory <- maihda_longitudinal_trajectory_vpc(Ss, Si, ref_c)
+  list(vpc_grid = vs / (vs + vi + vr), vpc_ref = rs / (rs + ri + rr),
+       components = c(maihda_lng_block_entries(Ss), maihda_lng_block_entries(Si), rr),
+       var_stratum_ref = rs, vpc_intercept = trajectory$vpc_intercept,
+       vpc_slope = trajectory$vpc_slope,
+       failed = maihda_lme4_optimizer_failed(boot_model))
+}
+
 #' Time-varying VPC summary for a longitudinal MAIHDA (lme4)
 #'
 #' @param object A longitudinal \code{maihda_model} (lme4 engine).
@@ -2613,34 +2646,19 @@ maihda_longitudinal_summary_lme4 <- function(object, bootstrap = FALSE,
     sim <- maihda_simulate_lme4(model, nsim = n_boot)
     # Each draw is refitted as fit_maihda() fits the model (maihda_refit_growth_draw()).
     spec <- maihda_lme4_growth_spec(model, lng)
-    for (i in seq_len(n_boot)) {
-      tryCatch({
-        bm <- maihda_refit_growth_draw(model, sim[[i]], spec)
-        Ss <- maihda_re_block_lme4(bm, "stratum", time_term, stratum_deg, scale = scale)
-        Si <- maihda_re_block_lme4(bm, lng$id, time_term, lng$time_degree, scale = scale)
-        vs <- maihda_var_at_time(Ss, grid_c); vi <- maihda_var_at_time(Si, grid_c)
-        vr_grid <- maihda_longitudinal_resid_grid_lme4(bm, time_term, grid_c, vs + vi,
-                                                       orig_time = lng$time, center = center,
-                                                       approximation = count_approx,
-                                                       scale = scale)
-        boot[i, ] <- vs / (vs + vi + vr_grid)
-        rs <- maihda_var_at_time(Ss, ref_c); ri <- maihda_var_at_time(Si, ref_c)
-        vr_ref <- maihda_longitudinal_resid_grid_lme4(bm, time_term, ref_c, rs + ri,
-                                                      orig_time = lng$time, center = center,
-                                                      approximation = count_approx,
-                                                      scale = scale)
-        ref_boot[i] <- rs / (rs + ri + vr_ref)
-        comp_boot[i, ] <- c(maihda_lng_block_entries(Ss), maihda_lng_block_entries(Si),
-                            vr_ref)
-        var_s_ref_boot[i] <- rs
-        # Same helper as the point estimate below, so the replicates cannot drift
-        # from the quantity the interval is meant to cover (and the 1x1 stratum
-        # block keeps returning NA for the slope rather than 0).
-        tv_b <- maihda_longitudinal_trajectory_vpc(Ss, Si, ref_c)
-        traj_int_boot[i] <- tv_b$vpc_intercept
-        traj_slope_boot[i] <- tv_b$vpc_slope
-        if (maihda_lme4_optimizer_failed(bm)) n_nonconv <- n_nonconv + 1L
-      }, error = function(e) NULL)
+    draws <- maihda_map_draws(
+      n_boot, function(i) sim[[i]], maihda_longitudinal_draw, model = model, spec = spec,
+      lng = lng, grid_c = grid_c, ref_c = ref_c, approximation = count_approx,
+      .replay = TRUE)
+    for (i in which(lengths(draws) > 0L)) {
+      draw <- draws[[i]]
+      boot[i, ] <- draw$vpc_grid
+      ref_boot[i] <- draw$vpc_ref
+      comp_boot[i, ] <- draw$components
+      var_s_ref_boot[i] <- draw$var_stratum_ref
+      traj_int_boot[i] <- draw$vpc_intercept
+      traj_slope_boot[i] <- draw$vpc_slope
+      if (draw$failed) n_nonconv <- n_nonconv + 1L
     }
     # Non-converged draws are retained but reported, and above a documented share the
     # interval is flagged unreliable (see maihda_report_nonconvergence()).

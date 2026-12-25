@@ -10,7 +10,8 @@
 #'   models, which always return a posterior credible interval (so passing
 #'   \code{bootstrap = TRUE} with brms models errors) -- their interval is included
 #'   regardless.
-#' @param n_boot Number of bootstrap samples if bootstrap = TRUE. Default is 1000.
+#' @param n_boot Number of bootstrap samples if bootstrap = TRUE. Default is 1000. The
+#'   refits can run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for the VPC interval (lme4 bootstrap CI or
 #'   brms credible interval). Default is 0.95.
 #' @param ic Logical; append relative-fit information criteria to the table for
@@ -437,7 +438,7 @@ plot.maihda_comparison <- function(x, ...) {
 #'   VPC and, from the same refits, of the between-stratum variance. lme4 engine only.
 #'   Default FALSE.
 #' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
-#'   Default 1000.
+#'   Default 1000. The refits can run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for the intervals: the lme4 bootstrap intervals,
 #'   or the credible intervals a brms comparison always has. Default 0.95. Recorded as
 #'   a \code{"conf_level"} attribute on a comparison with intervals.

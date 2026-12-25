@@ -189,7 +189,8 @@
 #'   from the same refits the intervals of the variance components (see
 #'   \code{\link{summary.maihda_model}}; for each group, of its between-stratum
 #'   variance). Default FALSE.
-#' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}.
+#' @param n_boot Number of bootstrap samples when \code{bootstrap = TRUE}. The refits can
+#'   run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for bootstrap intervals. Default 0.95.
 #' @param response_vpc Logical; for a binomial (lme4) outcome, also attach the
 #'   response-scale VPC (\code{\link{maihda_vpc_response}}) to the model summaries.

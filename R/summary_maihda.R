@@ -171,7 +171,8 @@ maihda_tag_role <- function(s, role) {
 #'   \code{weights}, the simulated responses draw each residual at
 #'   \eqn{\sigma / \sqrt{w_i}}, so the interval rests on the same
 #'   \eqn{\sigma^2 / w_i} semantics as the point estimate above.
-#' @param n_boot Number of bootstrap samples if bootstrap = TRUE. Default is 1000.
+#' @param n_boot Number of bootstrap samples if bootstrap = TRUE. Default is 1000. The
+#'   refits can run in parallel; see \code{\link{maihda_parallel}}.
 #' @param conf_level Confidence level for the VPC/ICC interval -- the lme4
 #'   bootstrap CI or the brms posterior credible interval. Default is 0.95.
 #' @param response_vpc Logical; for a binomial (lme4) model, also compute the
@@ -1658,24 +1659,18 @@ bootstrap_cc <- function(model, cc, n_boot, conf_level, ctx_vars = character(0),
   n_nonconv <- 0L
   sim_data <- maihda_simulate_lme4(model, nsim = n_boot)
 
-  for (i in seq_len(n_boot)) {
-    tryCatch({
-      boot_model <- maihda_refit_draw(model, sim_data[[i]])
-      var_named <- maihda_random_variances_lme4(boot_model)
-      var_within <- maihda_residual_variance_lme4(boot_model,
-                                                  approximation = approximation)
-      split <- maihda_cc_variance_split(var_named, cc$dim_groups, cc$interaction_group)
-      var_context <- if (length(ctx_vars) > 0) sum(var_named[ctx_vars]) else 0
-      part <- maihda_cc_partition(split$additive, split$interaction, var_within,
-                                  var_context)
-      vpc_boot[i] <- part$vpc
-      additive_boot[i] <- part$additive_share
-      interaction_boot[i] <- part$interaction_share
-      context_boot[i] <- var_context / part$total
-      comp_boot[i, ] <- c(unname(split$per_dim), split$interaction,
-                          unname(var_named[ctx_vars]), var_within)
-      if (maihda_lme4_optimizer_failed(boot_model)) n_nonconv <- n_nonconv + 1L
-    }, error = function(e) NULL)
+  draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_cc_draw,
+                            model = model, dim_groups = cc$dim_groups,
+                            interaction_group = cc$interaction_group,
+                            ctx_vars = ctx_vars, approximation = approximation)
+  for (i in which(lengths(draws) > 0L)) {
+    draw <- draws[[i]]
+    vpc_boot[i] <- draw$vpc
+    additive_boot[i] <- draw$additive_share
+    interaction_boot[i] <- draw$interaction_share
+    context_boot[i] <- draw$context_vpc
+    comp_boot[i, ] <- draw$components
+    if (draw$failed) n_nonconv <- n_nonconv + 1L
   }
 
   # Non-converged draws are retained but reported, and above a documented share the
@@ -1698,6 +1693,22 @@ bootstrap_cc <- function(model, cc, n_boot, conf_level, ctx_vars = character(0),
   attr(out$vpc, "interval_reliable") <- reliable
   out$component_draws <- comp_boot[is.finite(vpc_boot), , drop = FALSE]
   out
+}
+
+# One draw of bootstrap_cc(): the crossed-dimensions partition of the refit to `y`.
+maihda_cc_draw <- function(y, model, dim_groups, interaction_group, ctx_vars,
+                           approximation) {
+  boot_model <- maihda_refit_draw(model, y)
+  var_named <- maihda_random_variances_lme4(boot_model)
+  var_within <- maihda_residual_variance_lme4(boot_model, approximation = approximation)
+  split <- maihda_cc_variance_split(var_named, dim_groups, interaction_group)
+  var_context <- if (length(ctx_vars) > 0) sum(var_named[ctx_vars]) else 0
+  part <- maihda_cc_partition(split$additive, split$interaction, var_within, var_context)
+  list(vpc = part$vpc, additive_share = part$additive_share,
+       interaction_share = part$interaction_share, context_vpc = var_context / part$total,
+       components = c(unname(split$per_dim), split$interaction,
+                      unname(var_named[ctx_vars]), var_within),
+       failed = maihda_lme4_optimizer_failed(boot_model))
 }
 
 # Row labels of a crossed-dimensions components table (maihda_cc_components_table()):
@@ -1964,23 +1975,15 @@ bootstrap_context <- function(model, ctx_vars, n_boot, conf_level,
   n_nonconv <- 0L
   sim_data <- maihda_simulate_lme4(model, nsim = n_boot)
 
-  for (i in seq_len(n_boot)) {
-    tryCatch({
-      boot_model <- maihda_refit_draw(model, sim_data[[i]])
-      var_named <- maihda_random_variances_lme4(boot_model)
-      var_within <- maihda_residual_variance_lme4(boot_model,
-                                                  approximation = approximation)
-      var_stratum <- unname(var_named[["stratum"]])
-      per_context <- var_named[ctx_vars]
-      var_other <- max(0, sum(var_named, na.rm = TRUE) - var_stratum -
-                         sum(per_context))
-      part <- maihda_context_partition(var_stratum, as.list(per_context),
-                                       var_within, var_other)
-      vpc_boot[i] <- part$vpc_stratum
-      context_boot[i] <- part$vpc_context_total
-      comp_boot[i, ] <- c(var_stratum, unname(per_context), var_other, var_within)
-      if (maihda_lme4_optimizer_failed(boot_model)) n_nonconv <- n_nonconv + 1L
-    }, error = function(e) NULL)
+  draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_context_draw,
+                            model = model, ctx_vars = ctx_vars,
+                            approximation = approximation)
+  for (i in which(lengths(draws) > 0L)) {
+    draw <- draws[[i]]
+    vpc_boot[i] <- draw$vpc
+    context_boot[i] <- draw$context_vpc
+    comp_boot[i, ] <- draw$components
+    if (draw$failed) n_nonconv <- n_nonconv + 1L
   }
 
   # Non-converged draws are retained but reported, and above a documented share the
@@ -1997,6 +2000,20 @@ bootstrap_context <- function(model, ctx_vars, n_boot, conf_level,
   attr(out$vpc, "interval_reliable") <- reliable
   out$component_draws <- comp_boot[is.finite(vpc_boot), , drop = FALSE]
   out
+}
+
+# One draw of bootstrap_context(): the contextual partition of the refit to `y`.
+maihda_context_draw <- function(y, model, ctx_vars, approximation) {
+  boot_model <- maihda_refit_draw(model, y)
+  var_named <- maihda_random_variances_lme4(boot_model)
+  var_within <- maihda_residual_variance_lme4(boot_model, approximation = approximation)
+  var_stratum <- unname(var_named[["stratum"]])
+  per_context <- var_named[ctx_vars]
+  var_other <- max(0, sum(var_named, na.rm = TRUE) - var_stratum - sum(per_context))
+  part <- maihda_context_partition(var_stratum, as.list(per_context), var_within, var_other)
+  list(vpc = part$vpc_stratum, context_vpc = part$vpc_context_total,
+       components = c(var_stratum, unname(per_context), var_other, var_within),
+       failed = maihda_lme4_optimizer_failed(boot_model))
 }
 
 #' Bootstrap VPC/ICC
@@ -2031,24 +2048,12 @@ bootstrap_vpc <- function(model, data, formula, n_boot, conf_level,
   n_nonconv <- 0L
   sim_data <- maihda_simulate_lme4(model, nsim = n_boot)
 
-  for (i in 1:n_boot) {
-    tryCatch({
-      boot_model <- maihda_refit_draw(model, sim_data[[i]])
-
-      # Calculate VPC
-      vc <- lme4::VarCorr(boot_model)
-      var_random <- maihda_stratum_variance_lme4(boot_model)
-      var_total_random <- maihda_total_random_variance_lme4(boot_model)
-      var_other_random <- max(0, var_total_random - var_random)
-      var_residual <- maihda_residual_variance_lme4(
-        boot_model, vc, approximation = approximation)
-
-      vpc_boot[i] <- var_random / (var_random + var_other_random + var_residual)
-      comp_boot[i, ] <- c(var_random, var_other_random, var_residual)
-      if (maihda_lme4_optimizer_failed(boot_model)) {
-        n_nonconv <- n_nonconv + 1L
-      }
-    }, error = function(e) NULL)
+  draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_vpc_draw,
+                            model = model, approximation = approximation)
+  for (i in which(lengths(draws) > 0L)) {
+    vpc_boot[i] <- draws[[i]]$vpc
+    comp_boot[i, ] <- draws[[i]]$components
+    if (draws[[i]]$failed) n_nonconv <- n_nonconv + 1L
   }
 
   # Non-converged draws are retained but reported, and above a documented share the
@@ -2065,6 +2070,20 @@ bootstrap_vpc <- function(model, data, formula, n_boot, conf_level,
     maihda_level1_is_estimated(model))
 
   return(ci)
+}
+
+# One draw of bootstrap_vpc(): the VPC of the refit to `y` and its three variances.
+maihda_vpc_draw <- function(y, model, approximation) {
+  boot_model <- maihda_refit_draw(model, y)
+  vc <- lme4::VarCorr(boot_model)
+  var_random <- maihda_stratum_variance_lme4(boot_model)
+  var_total_random <- maihda_total_random_variance_lme4(boot_model)
+  var_other_random <- max(0, var_total_random - var_random)
+  var_residual <- maihda_residual_variance_lme4(boot_model, vc,
+                                                approximation = approximation)
+  list(vpc = var_random / (var_random + var_other_random + var_residual),
+       components = c(var_random, var_other_random, var_residual),
+       failed = maihda_lme4_optimizer_failed(boot_model))
 }
 
 # ---------------------------------------------------------------------------
@@ -2542,6 +2561,8 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
   # actually contributed -- the same denominator the VPC and PCV bootstraps use.
   n_nonconv <- 0L
   n_contrib <- 0L
+  # The workers that refuse one coefficient's draws would refuse the next one's as well.
+  refused <- FALSE
 
   for (k in seq_along(term_labels)) {
     cols <- which(assign_term == k)
@@ -2604,16 +2625,14 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
       }
 
       t_star <- rep(NA_real_, n_boot)
-      for (i in seq_len(n_boot)) {
-        tryCatch({
-          boot_model <- maihda_refit_growth_draw(model, sim_data[[i]], spec)
-          bi <- lme4::fixef(boot_model)
-          si <- sqrt(diag(as.matrix(stats::vcov(boot_model))))
-          jb <- match(nm[j], names(bi))
-          t_star[i] <- bi[jb] / si[jb]
-          n_contrib <- n_contrib + 1L
-          if (maihda_lme4_optimizer_failed(boot_model)) n_nonconv <- n_nonconv + 1L
-        }, error = function(e) NULL)
+      draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_fixef_draw,
+                                model = model, term = nm[j], spec = spec,
+                                .replay = !is.null(spec), .here = refused)
+      refused <- refused || isTRUE(attr(draws, "refused"))
+      for (i in which(lengths(draws) > 0L)) {
+        t_star[i] <- draws[[i]]$t
+        n_contrib <- n_contrib + 1L
+        if (draws[[i]]$failed) n_nonconv <- n_nonconv + 1L
       }
 
       ts <- abs(t_star)
@@ -2688,6 +2707,16 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
   attr(out, "n_boot_nonconverged") <- n_nonconv
   attr(out, "interval_reliable") <- reliable
   out
+}
+
+# One draw of maihda_bootstrap_fixef(): the Wald statistic of the coefficient `term` in the
+# refit of the full model to `y`.
+maihda_fixef_draw <- function(y, model, term, spec) {
+  boot_model <- maihda_refit_growth_draw(model, y, spec)
+  bi <- lme4::fixef(boot_model)
+  si <- sqrt(diag(as.matrix(stats::vcov(boot_model))))
+  jb <- match(term, names(bi))
+  list(t = unname(bi[jb] / si[jb]), failed = maihda_lme4_optimizer_failed(boot_model))
 }
 
 # Rank, counted from the largest, of the fixed-effect bootstrap's critical value

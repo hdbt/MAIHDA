@@ -169,7 +169,8 @@ from the same refits the intervals of the variance components (see
 \code{\link{summary.maihda_model}}; for each group, of its between-stratum
 variance). Default FALSE.}
 
-\item{n_boot}{Number of bootstrap samples when \code{bootstrap = TRUE}.}
+\item{n_boot}{Number of bootstrap samples when \code{bootstrap = TRUE}. The refits can
+run in parallel; see \code{\link{maihda_parallel}}.}
 
 \item{conf_level}{Confidence level for bootstrap intervals. Default 0.95.}
 
