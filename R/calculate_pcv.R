@@ -1184,10 +1184,8 @@ bootstrap_pcv <- function(model1, model2, n_boot, conf_level) {
          call. = FALSE)
   }
 
-  # Initialise to NA so iterations whose refit() throws -- and never reach the
-  # assignment inside the tryCatch body -- stay NA rather than the numeric() default of 0.
-  # The error handler runs in its own scope and cannot write back to this vector,
-  # so the initial value is what survives a failure.
+  # NA, not the 0 of numeric(): the loop below skips a draw whose refit stopped (NULL from
+  # maihda_map_draws()), and maihda_bootstrap_ci() leaves out what is still NA.
   pcv_boot <- rep(NA_real_, n_boot)
   boundary <- rep(FALSE, n_boot)
   # Count draws that contribute to the interval but whose refit optimiser did not

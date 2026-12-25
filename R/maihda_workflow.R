@@ -893,7 +893,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
       maihda_longitudinal_pcv(null_model, adjusted_model, estimation = estimation),
       error = function(e) {
         warning("maihda(): the longitudinal PCV could not be computed (",
-                conditionMessage(e), "). Returning the fitted null and adjusted ",
+                maihda_error_text(e), "). Returning the fitted null and adjusted ",
                 "models without a PCV.", call. = FALSE)
         NULL
       })
@@ -981,7 +981,7 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
     calculate_pcv(null_model, adjusted_model, bootstrap = bootstrap, n_boot = n_boot,
                   conf_level = conf_level, estimation = estimation),
     error = function(e) {
-      warning("maihda(): the PCV could not be computed (", conditionMessage(e),
+      warning("maihda(): the PCV could not be computed (", maihda_error_text(e),
               "). Returning the fitted null and adjusted models without a PCV.",
               call. = FALSE)
       NULL

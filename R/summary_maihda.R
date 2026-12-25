@@ -2036,10 +2036,8 @@ maihda_context_draw <- function(y, model, ctx_vars, approximation) {
 #' @importFrom lme4 lmer glmer VarCorr
 bootstrap_vpc <- function(model, data, formula, n_boot, conf_level,
                           approximation = "lognormal") {
-  # Initialise to NA so iterations whose refit() throws -- and never reach the
-  # assignment inside the tryCatch body -- stay NA rather than the numeric() default of 0.
-  # The error handler runs in its own scope and cannot write back to this vector,
-  # so the initial value is what survives a failure.
+  # NA, not the 0 of numeric(): the loop below skips a draw whose refit stopped (NULL from
+  # maihda_map_draws()), and maihda_bootstrap_ci() leaves out what is still NA.
   vpc_boot <- rep(NA_real_, n_boot)
   comp_boot <- matrix(NA_real_, n_boot, 3L,
                       dimnames = list(NULL, c("stratum", "other", "residual")))
@@ -2197,11 +2195,13 @@ maihda_growth_fresh_call <- function(call, env) {
 # matrix is written as one matrix column. The call is evaluated in a child of the formula's
 # environment, so the weights, offset, subset and control bound there are the fit's own; a
 # negative-binomial fit's call is glmer() with its fitted theta, held fixed as
-# lme4::refit() holds it. NULL when the call's data is not found by name or its rows do not
-# hold the model frame's.
+# lme4::refit() holds it. That call names glmer() without its package in fits made by lme4
+# before 1.1-29. NULL when the call's data is not found by name or its rows do not hold the
+# model frame's.
 maihda_growth_draw_call <- function(model, newresp) {
   fenv <- environment(stats::formula(model))
   call <- maihda_growth_fresh_call(stats::getCall(model), fenv)
+  call[[1L]] <- if (lme4::isLMM(model)) quote(lme4::lmer) else quote(lme4::glmer)
   if (!is.name(call$data)) {
     return(NULL)
   }
@@ -2262,6 +2262,15 @@ maihda_refit_growth_draw <- function(model, newresp, spec) {
   maihda_refit_growth_call(model, replay$call, replay$env, spec, first = first)
 }
 
+# Does maihda_refit_growth_draw() evaluate the call of the growth fit `model` again? Not for a
+# fit that fit_maihda() does not restart: one from the user's own start (`spec` is NULL) and an
+# lmer fit linear in time without a stratum slope.
+maihda_growth_draw_replays <- function(model, spec) {
+  !is.null(spec) &&
+    (!lme4::isLMM(model) ||
+       maihda_growth_restarts_apply(quote(lme4::lmer), spec$longitudinal, list()))
+}
+
 # The criterion a growth fit is compared on: lmer's REML criterion (deviance for an ML
 # fit), -2 log-likelihood for a glmer fit (maihda_glmer_criterion()).
 maihda_growth_fit_criterion <- function(fit) {
@@ -2292,13 +2301,13 @@ maihda_refit_reduced_growth <- function(model, red_form, spec) {
   fresh <- maihda_growth_fresh_call(carried, env)
   refit_env <- if (lme4::isGLMM(model)) new.env(parent = env) else env
   fits <- list(tryCatch(suppressMessages(suppressWarnings(
-    maihda_refit_growth_call(model, fresh, refit_env, spec))), error = function(e) NULL))
+    maihda_refit_growth_call(model, fresh, refit_env, spec))), error = maihda_no_refit))
   if (!is.null(carried$start)) {
     if (!identical(carried$control, as.name(".maihda_arg_refit_control"))) {
       carried$control <- fresh$control
     }
     fits[[2L]] <- tryCatch(suppressMessages(suppressWarnings(eval(carried, env))),
-                           error = function(e) NULL)
+                           error = maihda_no_refit)
   }
   crit <- vapply(fits, function(f) {
     if (is.null(f)) NA_real_ else tryCatch(maihda_growth_fit_criterion(f),
@@ -2339,10 +2348,13 @@ maihda_refit_reduced <- function(model, red_form, longitudinal = NULL) {
   spec <- maihda_lme4_growth_spec(model, longitudinal)
   red <- tryCatch(suppressMessages(suppressWarnings(
     if (is.null(spec)) {
-      stats::update(model, formula. = red_form)
+      # Evaluated here: update() would evaluate a call that stops twice more, in other places,
+      # and lose a time limit of the user's that stopped it.
+      eval(stats::update(model, formula. = red_form, evaluate = FALSE),
+           environment(stats::formula(model)))
     } else {
       maihda_refit_reduced_growth(model, red_form, spec)
-    })), error = function(e) NULL)
+    })), error = maihda_no_refit)
   if (same_data(red)) return(red)
 
   if (!is.data.frame(fr) || !maihda_frame_refit_safe(red_form, fr)) return(NULL)
@@ -2367,11 +2379,15 @@ maihda_refit_reduced <- function(model, red_form, longitudinal = NULL) {
 
 # do.call(fun, args) for a reduced fit, with its messages and warnings dropped and NULL
 # for an error; a growth fit (`spec` not NULL) through maihda_refit_growth_call() instead,
-# on a call whose data the restarts can find by name.
+# on a call whose data the restarts can find by name. The offset is the one the frame of
+# `model` holds, so each fit gets a copy, as in the call of fit_maihda().
 maihda_refit_args <- function(model, fun, args, spec) {
+  if (!is.null(args$offset)) {
+    args$offset <- bquote(.(args$offset) + 0)
+  }
   if (is.null(spec)) {
     return(tryCatch(suppressMessages(suppressWarnings(do.call(fun, args))),
-                    error = function(e) NULL))
+                    error = maihda_no_refit))
   }
   env <- new.env()
   env$data <- args$data
@@ -2379,7 +2395,7 @@ maihda_refit_args <- function(model, fun, args, spec) {
   fun_name <- if (lme4::isLMM(model)) quote(lme4::lmer) else quote(lme4::glmer)
   fit_call <- as.call(c(list(fun_name), args))
   tryCatch(suppressMessages(suppressWarnings(
-    maihda_refit_growth_call(model, fit_call, env, spec))), error = function(e) NULL)
+    maihda_refit_growth_call(model, fit_call, env, spec))), error = maihda_no_refit)
 }
 
 # TRUE when two fixed-effect designs span the SAME column space -- equal ranks,
@@ -2617,7 +2633,7 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
       }
 
       sim_data <- tryCatch(maihda_simulate_lme4(red, nsim = n_boot),
-                           error = function(e) NULL)
+                           error = maihda_no_refit)
       if (is.null(sim_data)) {
         stop("Responses could not be simulated from the model with '",
              nm[j], "' constrained to zero, so its null distribution is ",
@@ -2627,7 +2643,8 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
       t_star <- rep(NA_real_, n_boot)
       draws <- maihda_map_draws(n_boot, function(i) sim_data[[i]], maihda_fixef_draw,
                                 model = model, term = nm[j], spec = spec,
-                                .replay = !is.null(spec), .here = refused)
+                                .replay = maihda_growth_draw_replays(model, spec),
+                                .here = refused)
       refused <- refused || isTRUE(attr(draws, "refused"))
       for (i in which(lengths(draws) > 0L)) {
         t_star[i] <- draws[[i]]$t

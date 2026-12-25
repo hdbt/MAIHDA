@@ -1697,7 +1697,7 @@ maihda_proportional_odds_test <- function(object, n_sim = 199, seed = NULL) {
     factor(y_levels[yb], levels = y_levels, ordered = TRUE)
   }
   draws <- maihda_map_draws(n_sim, simulate, maihda_po_draw, data = dat, resp = resp,
-                            terms = fixed_terms)
+                            terms = fixed_terms, .engine = "ordinal")
   null_lrt <- vapply(draws, function(stat) if (is.null(stat)) NA_real_ else stat$lrt,
                      numeric(1))
 

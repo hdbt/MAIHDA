@@ -929,11 +929,12 @@ maihda_lmer_stationary_distance <- function(model) {
   }
   # Rebuilt from a copy: lme4 writes into vectors the deviance function shares with the fit.
   deviance <- tryCatch(lme4::getME(maihda_lme4_detached_copy(model), "devfun"),
-                       error = function(e) NULL)
+                       error = maihda_no_refit)
   if (!is.function(deviance)) {
     return(NA_real_)
   }
-  tryCatch(maihda_lmer_distance_with(model, deviance), error = function(e) NA_real_)
+  tryCatch(maihda_lmer_distance_with(model, deviance),
+           error = function(e) maihda_no_refit(e, NA_real_))
 }
 
 # The work of maihda_lmer_stationary_distance(), with `deviance` the fit's criterion as a
@@ -1908,7 +1909,7 @@ maihda_po_lrt <- function(dat, resp, fixed_terms) {
       return(NULL)
     }
     list(lrt = lrt, df = df)
-  }, error = function(e) NULL)
+  }, error = maihda_no_refit)
 }
 
 # Descriptive fixed-only proportional-odds PROXY for a cumulative (clmm) fit: the
@@ -5631,6 +5632,12 @@ maihda_simulate_lme4 <- function(model, nsim) {
 #
 # The refit starts from maihda_refit_start(model): the fit's own estimates, with a
 # variance parameter just above zero started at zero.
+#
+# lme4::refit() of a glmer fit with an `offset` argument writes into the offset of the model
+# it is given, which it shares with the refit, and puts the offset back only at its end. A
+# refit that stops half way (an interrupt, options(warn = 2), a handler around the call)
+# would leave `model` with another offset, and its later refits and predictions wrong, so
+# each refit gets a copy of the offset.
 maihda_refit_draw <- function(model, newresp) {
   # The premise above -- "a draw has one value per row of the MODEL FRAME" -- holds
   # for na.omit but NOT for na.exclude, where simulate() pads its draws back out to
@@ -5644,7 +5651,12 @@ maihda_refit_draw <- function(model, newresp) {
     na_act <- attr(tryCatch(model@frame, error = function(e) NULL), "na.action")
     if (!is.null(na_act)) attr(newresp, "na.action") <- na_act
   }
-  lme4::refit(maihda_refit_start(model), newresp = newresp)
+  start <- maihda_refit_start(model)
+  offset <- start@frame[["(offset)"]]
+  if (!is.null(offset)) {
+    start@frame[["(offset)"]] <- offset + 0
+  }
+  lme4::refit(start, newresp = newresp)
 }
 
 # A variance parameter of an lme4 fit whose standard deviation is below this share of the

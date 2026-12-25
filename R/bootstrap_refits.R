@@ -21,21 +21,39 @@
 #'
 #' \strong{Results.} The outcomes are simulated in your session. On one computer the same
 #' \code{set.seed()} therefore gives the same numbers, warnings and messages with any number
-#' of workers.
+#' of workers, with three exceptions. On a processor with performance and efficiency cores the
+#' last digits, and so a convergence warning, can differ. \code{\link{maihda_contrasts}} and
+#' \code{\link{maihda_proportional_odds_test}} draw all their random numbers before the first
+#' refit, so what you draw after a call that an interrupt or a handler of yours ended early can
+#' differ. And the workers give R's own warnings in the language your session had when they
+#' started.
 #'
 #' \strong{When it pays.} Starting the workers and loading the package there takes several
 #' seconds, and each worker holds a copy of the package and of the model, a few hundred
-#' megabytes of memory. Binomial, count and growth models, whose refits take from tenths of
-#' a second to several seconds each, gain most. A Gaussian model without growth terms refits
-#' in a few hundredths of a second and gains little. Use no more workers than the computer
-#' has cores.
+#' megabytes of memory. The simulated outcomes come on top: about 8 bytes for each row and
+#' draw in your session (800 MB for 100,000 rows and 1000 draws), and as much again shared
+#' among the workers. Binomial, count and growth models, whose refits take from tenths of a
+#' second to tens of seconds each, gain most. A Gaussian model without growth terms refits in
+#' a few hundredths of a second and gains little. Use no more workers than the computer has
+#' cores.
 #'
 #' \strong{What the workers need.} They need the versions of \pkg{MAIHDA} and \pkg{lme4}
-#' that your session has. They have neither the functions and objects of your workspace nor
-#' the packages you attached. The refits of a growth model evaluate its formula again, so
-#' write \code{splines::ns(age, 3)} there, not \code{ns(age, 3)}; an optimiser of your own,
-#' named in \code{control}, is out of reach for any model. Refits that a worker cannot do as
-#' your session does run in your session instead, and a message says why.
+#' (and of \pkg{ordinal} for \code{\link{maihda_proportional_odds_test}}) that your session
+#' has. Only the version numbers are compared, so restart R after you install a package, and
+#' start the plan again. Unless they are forks of your session (a \code{multicore} plan), the
+#' workers have neither the functions and objects of your workspace nor the packages you
+#' attached. The refits of a growth model evaluate its formula again, so write
+#' \code{splines::ns(age, 3)} there, not \code{ns(age, 3)}; an optimiser of your own, named in
+#' \code{control}, is out of reach for any model. Refits that a worker cannot do as your
+#' session does run in your session instead, and a message says why.
+#'
+#' \strong{Workers in use.} Only free workers get refits, and with fewer than two the refits
+#' run in your session, also with a message. A worker that has done a future of yours is free
+#' once you have asked for its value. After an interrupt or a time limit
+#' (\code{\link{setTimeLimit}}) end the plan with \code{future::plan(future::sequential)} and
+#' start it again: the workers of a \code{multisession} or \code{multicore} plan have been
+#' stopped. Those of a cluster of your own (\code{plan(cluster, workers = cl)}) finish their
+#' refits first, so make that cluster again as well before you use it for anything else.
 #'
 #' Bayesian models (\code{engine = "brms"}) have posterior intervals and no bootstrap;
 #' \code{cores} in \code{\link{fit_maihda}} or \code{\link{maihda}} runs their chains in
@@ -55,10 +73,29 @@
 #' @name maihda_parallel
 NULL
 
-# How many processes the user's future::plan() offers. The future package is asked only where
-# it is loaded: before that nobody has called future::plan(), and a bootstrap does not load it.
+# How many workers of the user's future::plan() are free; 1 stands for this session. The
+# future package is asked only where it is loaded, or where its option or its environment
+# variable names a plan: otherwise there is none, and a bootstrap does not load it. A process
+# forked from the session (parallel::mclapply()) shares the session's connections to the
+# workers and must not use them. The attribute "busy" tells a plan whose workers do other work.
 maihda_refit_workers <- function() {
-  if (isNamespaceLoaded("future")) future::nbrOfWorkers() else 1
+  planned <- !is.null(getOption("future.plan")) || nzchar(Sys.getenv("R_FUTURE_PLAN"))
+  if (!isNamespaceLoaded("future") &&
+        !(planned && requireNamespace("future", quietly = TRUE))) {
+    return(1)
+  }
+  is_child <- get0("isChild", envir = asNamespace("parallel"), mode = "function",
+                   inherits = FALSE)
+  if (is.function(is_child) && is_child()) {
+    return(1)
+  }
+  workers <- future::nbrOfWorkers()
+  # Not every backend can tell, nor every version of future.
+  free <- tryCatch(future::nbrOfFreeWorkers(), error = function(e) NA)
+  if (is.na(free)) {
+    free <- workers
+  }
+  if (workers >= 2 && free < 2) structure(1, busy = TRUE) else free
 }
 
 # The loop of a parametric bootstrap over `n` draws: a list of .statistic(draw, ...), NULL
@@ -66,59 +103,63 @@ maihda_refit_workers <- function() {
 # this order. .statistic() refits, without random numbers, and `...` holds what it needs
 # besides the draw: the fitted model and constants.
 #
-# With two or more workers (maihda_refit_workers()) each gets one batch of neighbouring draws.
-# The warnings and messages of a draw are held there and signalled here, in the order of the
-# draws. A batch that a worker does not do as this session would (maihda_refit_batch()), or
-# that fails there, is done here. So is a draw without a value there, because what stopped it
-# need not stop it here: this session has the user's functions, which lme4 may look up by
+# With two or more free workers (maihda_refit_workers()) each gets one batch of neighbouring
+# draws. The warnings and messages of a draw are held there and signalled here, in the order
+# of the draws. A batch that a worker does not do as this session would (maihda_refit_batch()),
+# or that fails there, is done here. So is a draw without a value there, because what stopped
+# it need not stop it here: this session has the user's functions, which lme4 may look up by
 # name, and the handlers around the call. A message says why, once, where the workers do less
 # than this session; the attribute "refused" then tells a caller with further draws of the
-# same model to keep them here (`.here`). `.replay` says that .statistic() evaluates the call
-# of the growth fit `model` again.
-maihda_map_draws <- function(n, .draw, .statistic, ..., .replay = FALSE, .here = FALSE) {
-  one <- function(draw) tryCatch(.statistic(draw, ...), error = function(e) NULL)
-  workers <- if (.here) 1 else min(maihda_refit_workers(), n)
-  if (workers < 2) {
-    return(lapply(seq_len(n), function(i) {
-      draw <- .draw(i)
-      one(draw)
-    }))
-  }
-
-  draws <- lapply(seq_len(n), .draw)
-  batches <- split(seq_len(n), cut(seq_len(n), workers, labels = FALSE))
-  settings <- maihda_refit_settings()
-  futures <- list()
-  # Leaving early (an interrupt, a handler that jumps out) would let the workers go on with
-  # draws nobody waits for.
-  on.exit(maihda_cancel_futures(futures), add = TRUE)
-  for (k in seq_along(batches)) {
-    args <- list(.draws = draws[batches[[k]]], .statistic = .statistic,
-                 .settings = settings, .replay = .replay, ...)
-    futures[[k]] <- withCallingHandlers(
-      tryCatch(maihda_refit_future(args), error = conditionMessage),
-      # About the last future of that worker, which maihda_cancel_futures() stopped.
-      warning = function(w) {
-        if (startsWith(conditionMessage(w), "[FUTURE INTERRUPTED]")) {
-          invokeRestart("muffleWarning")
-        }
-      })
-  }
-
-  out <- vector("list", n)
+# same model to keep them here (`.here`). `.engine` is the package that refits, and `.replay`
+# says that .statistic() evaluates the call of the growth fit `model` again.
+maihda_map_draws <- function(n, .draw, .statistic, ..., .engine = "lme4", .replay = FALSE,
+                             .here = FALSE) {
+  one <- function(draw) tryCatch(.statistic(draw, ...), error = maihda_no_refit)
   refused <- FALSE
   refuse <- function(why) {
     if (!refused) {
-      message("Bootstrap refits run in this session, not on the workers of future::plan(). ",
-              why)
+      message("Bootstrap refits that the workers of future::plan() cannot do run in this ",
+              "session. ", why)
     }
     refused <<- TRUE
   }
-  for (k in seq_along(batches)) {
-    done <- futures[[k]]
-    if (!is.character(done)) {
-      done <- tryCatch(future::value(done), error = conditionMessage)
+
+  workers <- if (.here) 1 else maihda_refit_workers()
+  if (min(workers, n) < 2) {
+    if (isTRUE(attr(workers, "busy"))) {
+      refuse(paste("Fewer than two of them are free. After an interrupt, end the plan with",
+                   "future::plan(future::sequential) and start it again."))
     }
+    out <- lapply(seq_len(n), function(i) {
+      draw <- .draw(i)
+      one(draw)
+    })
+    return(if (refused) structure(out, refused = TRUE) else out)
+  }
+
+  draws <- lapply(seq_len(n), .draw)
+  batches <- split(seq_len(n), cut(seq_len(n), min(workers, n), labels = FALSE))
+  # As bytes, once for all batches. A process that reads a function or a model of a package
+  # loads the package before it reads on, and this session would wait for each worker in turn.
+  job <- serialize(list(run = maihda_refit_batch,
+                        args = list(.statistic = .statistic, .replay = .replay,
+                                    .settings = maihda_refit_settings(.engine), ...)), NULL)
+  futures <- list()
+  # For a call that is left while they run (an interrupt, a time limit).
+  on.exit(maihda_cancel_futures(futures), add = TRUE)
+  for (k in seq_along(batches)) {
+    futures[[k]] <- tryCatch(maihda_refit_future(draws[batches[[k]]], job),
+                             error = maihda_error_text)
+  }
+  # All of them before the first warning or message is signalled: a handler around the call may
+  # leave there, and an answer nobody has asked for would be the next one the user gets from
+  # the workers of plan(cluster), which cannot be stopped.
+  collected <- lapply(futures, maihda_refit_collect)
+  futures <- list()
+
+  out <- vector("list", n)
+  for (k in seq_along(batches)) {
+    done <- collected[[k]]
     if (is.character(done)) {
       refuse(done)
     }
@@ -142,18 +183,61 @@ maihda_map_draws <- function(n, .draw, .statistic, ..., .replay = FALSE, .here =
   structure(out, refused = refused)
 }
 
-# The future whose value is maihda_refit_batch() with the arguments `args`, done by a worker.
-# Only what `globals` names is sent. The conditions of the refits come back in the value; any
-# other is about starting the worker and is dropped. Nothing random runs there (`seed`).
-maihda_refit_future <- function(args) {
-  run <- maihda_refit_batch
+# The future whose value is maihda_refit_batch() for the draws `draws`, done by a worker.
+# `job` holds that function and its other arguments (maihda_map_draws()). Only what `globals`
+# names is sent. The conditions of the refits come back in the value; any other is about
+# starting the worker and is dropped. Nothing random runs there (`seed`). `label` is what future
+# calls it when it tells the user of a stopped one.
+maihda_refit_future <- function(draws, job) {
   future::future({
     if (requireNamespace("MAIHDA", quietly = TRUE)) {
-      do.call(run, args)
+      job <- unserialize(job)
+      do.call(job$run, c(list(.draws = draws), job$args))
     } else {
       "MAIHDA is not installed there."
     }
-  }, globals = list(run = run, args = args), conditions = character(0), seed = NULL)
+  }, globals = list(draws = draws, job = job), conditions = character(0), seed = NULL,
+  label = "MAIHDA bootstrap refits")
+}
+
+# What `future`, one of maihda_refit_future(), gave: its value or, as text, why it has none (it
+# is a text itself where it did not start). The wait is outside value(), which takes a time
+# limit for the loss of its worker; it asks less and less often, as asking a batch scheduler is
+# not free.
+maihda_refit_collect <- function(future) {
+  if (is.character(future)) {
+    return(future)
+  }
+  wait <- 0.05
+  tryCatch({
+    while (!future::resolved(future)) {
+      Sys.sleep(wait)
+      wait <- min(1.02 * wait, 1)
+    }
+    future::value(future)
+  }, error = maihda_error_text)
+}
+
+# The text of the error `e`, for a handler that goes on after it: without a refit, a group or
+# a PCV that failed, or without a worker. A time limit of the user's (setTimeLimit(),
+# R.utils::withTimeout()) is no such failure and stops the call. R gives it no class, so its
+# text tells, in the language of the session. An error of the user's own making (an optimiser's)
+# may have no text, several, or one that is not valid in this encoding.
+maihda_error_text <- function(e) {
+  text <- paste(conditionMessage(e), collapse = " ")
+  limits <- gettext("reached elapsed time limit", "reached CPU time limit",
+                    "reached session elapsed time limit", "reached session CPU time limit",
+                    domain = "R")
+  if (validEnc(text) && any(vapply(limits, grepl, logical(1), text, fixed = TRUE))) {
+    stop(e)
+  }
+  text
+}
+
+# `value` in place of a refit that failed: the handler of the errors a bootstrap passes over.
+maihda_no_refit <- function(e, value = NULL) {
+  maihda_error_text(e)
+  value
 }
 
 # One batch of maihda_map_draws() on a worker: for each draw the value of .statistic(), NULL
@@ -168,8 +252,16 @@ maihda_refit_batch <- function(.draws, .statistic, .settings, .replay, ...) {
     return(paste0("They have ", describe(versions), "; this session has ",
                   describe(.settings$versions), "."))
   }
-  old <- options(.settings$options)
+  # An option that only this process has is unset.
+  unset <- setdiff(maihda_refit_options(), names(.settings$options))
+  old <- options(c(.settings$options, stats::setNames(vector("list", length(unset)), unset)))
   on.exit(options(old), add = TRUE)
+  rules <- environment(lme4::nloptwrap)
+  own <- rules$defaultControl
+  if (!identical(own, .settings$nloptwrap)) {
+    rules$defaultControl <- .settings$nloptwrap
+    on.exit(rules$defaultControl <- own, add = TRUE)
+  }
   collate <- Sys.getlocale("LC_COLLATE")
   if (!identical(collate, .settings$collate)) {
     # It warns where this system does not have that locale.
@@ -184,7 +276,18 @@ maihda_refit_batch <- function(.draws, .statistic, .settings, .replay, ...) {
   lapply(.draws, function(draw) {
     conditions <- list()
     error <- ""
-    hold <- function(cnd) conditions[[length(conditions) + 1L]] <<- cnd
+    # Without the environment of a function in its call: the warning of Nelder_Mead() at its
+    # evaluation limit holds the deviance function there, and with it the data of the refit.
+    hold <- function(cnd) {
+      if (is.call(cnd$call)) {
+        for (i in seq_along(cnd$call)) {
+          if (typeof(cnd$call[[i]]) == "closure") {
+            environment(cnd$call[[i]]) <- baseenv()
+          }
+        }
+      }
+      conditions[[length(conditions) + 1L]] <<- cnd
+    }
     value <- tryCatch(
       withCallingHandlers(
         .statistic(draw, ...),
@@ -199,11 +302,14 @@ maihda_refit_batch <- function(.draws, .statistic, .settings, .replay, ...) {
           invokeRestart("muffleWarning")
         },
         message = function(m) {
-          hold(m)
+          # That a package is being loaded is news of the worker, not of the refit.
+          if (!inherits(m, "packageStartupMessage")) {
+            hold(m)
+          }
           invokeRestart("muffleMessage")
         }),
       error = function(e) {
-        error <<- conditionMessage(e)
+        error <<- paste(conditionMessage(e), collapse = " ")
         NULL
       })
     list(value = value, conditions = conditions, error = error)
@@ -211,16 +317,22 @@ maihda_refit_batch <- function(.draws, .statistic, .settings, .replay, ...) {
 }
 
 # What a refit reads from its session besides the model and the user's workspace: options, the
-# sort order (the levels of a character variable follow it) and the packages that do it
-# (ordinal's clm() for maihda_proportional_odds_test()), by their maihda_loaded_version().
-maihda_refit_settings <- function() {
-  opts <- options()
-  read <- names(opts) %in% c("warn", "contrasts", "na.action", "lmerControl", "glmerControl") |
-    startsWith(names(opts), "lme4.")
-  packages <- intersect(c("MAIHDA", "lme4", "ordinal"), loadedNamespaces())
-  list(options = opts[read], collate = Sys.getlocale("LC_COLLATE"),
-       versions = vapply(packages, maihda_loaded_version, character(1)),
+# stopping rules of lme4's nloptwrap() (kept in the environment of that function), the sort
+# order (the levels of a character variable follow it) and the packages that do it, this one
+# and `engine`, by their maihda_loaded_version().
+maihda_refit_settings <- function(engine = "lme4") {
+  list(options = options()[maihda_refit_options()],
+       nloptwrap = environment(lme4::nloptwrap)$defaultControl,
+       collate = Sys.getlocale("LC_COLLATE"),
+       versions = vapply(c("MAIHDA", engine), maihda_loaded_version, character(1)),
        version_of = maihda_loaded_version)
+}
+
+# The names of the options that a refit reads, of those that are set.
+maihda_refit_options <- function() {
+  set <- names(options())
+  set[set %in% c("warn", "contrasts", "na.action", "lmerControl", "glmerControl") |
+        startsWith(set, "lme4.")]
 }
 
 # The version of a loaded package, and the folder of one loaded from its source
@@ -243,11 +355,13 @@ maihda_loaded_version <- function(package) {
 maihda_replays_growth_fit <- function(model) {
   tryCatch({
     replay <- maihda_growth_draw_call(model, lme4::getME(model, "y"))
-    # As lme4 looks an optimiser up: by its name, but optimx in the package of that name.
-    optimizers <- eval(replay$call$control, replay$env)$optimizer
-    found <- vapply(if (is.character(optimizers)) optimizers, function(name) {
-      (name == "optimx" && nzchar(system.file(package = "optimx"))) ||
-        is.function(get0(name, envir = asNamespace("lme4")))
+    # As lme4 looks an optimiser up: by its name, but optimx in the package of that name. One
+    # given as a function may need what only the session has.
+    optimizers <- c(eval(replay$call$control, replay$env)$optimizer)
+    found <- vapply(optimizers, function(name) {
+      is.character(name) &&
+        ((name == "optimx" && nzchar(system.file(package = "optimx"))) ||
+           is.function(get0(name, envir = asNamespace("lme4"))))
     }, logical(1))
     replay$call[[1L]] <- if (lme4::isLMM(model)) {
       quote(lme4::lFormula)
@@ -266,12 +380,24 @@ maihda_replays_growth_fit <- function(model) {
   }, error = function(e) FALSE)
 }
 
-# Stop the futures that still run, where the installed future can: its cancel() is newer than
-# the rest used here.
+# For a bootstrap that is left: collect the futures that are done, which frees their workers,
+# and stop the others where the installed future can. Its cancel() is newer than the rest used
+# here, and does not stop the workers of plan(cluster). A stopped future is not collected: that
+# starts its worker again, which takes future several seconds for each on Windows, while the
+# user waits for the prompt. Until then its worker does not count as free.
 maihda_cancel_futures <- function(futures) {
   futures <- Filter(function(f) inherits(f, "Future"), futures)
-  if (length(futures) && "cancel" %in% getNamespaceExports("future")) {
-    getExportedValue("future", "cancel")(futures)
+  done <- vapply(futures, function(f) {
+    tryCatch({
+      done <- future::resolved(f)
+      if (done) {
+        future::value(f, stdout = FALSE, signal = FALSE)
+      }
+      done
+    }, error = function(e) TRUE)
+  }, logical(1))
+  if (!all(done) && "cancel" %in% getNamespaceExports("future")) {
+    getExportedValue("future", "cancel")(futures[!done])
   }
   invisible(NULL)
 }

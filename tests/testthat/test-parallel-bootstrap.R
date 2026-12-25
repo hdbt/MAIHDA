@@ -6,12 +6,14 @@
 # (maihda_refit_batch()), and the value, the warnings and messages (class, text, call and
 # order) and the caller's random stream are identical() to those of the loop in this session.
 # A batch that a worker would not do as this session does is done here, and one message says
-# why: another version of MAIHDA, lme4 or ordinal there, a growth fit whose call does not give
-# its model matrices or find its optimiser there, or an error of the future. So is a draw that
-# has no value there.
+# why: another version there of MAIHDA or of the package that refits, a growth fit whose call
+# does not give its model matrices or find its optimiser there, or an error of the future. So
+# is a draw that has no value there, and every draw where fewer than two workers are free.
 #
 # Most blocks claim two workers (maihda_refit_workers() mocked) under future's sequential
-# plan, which evaluates the batches in this process; the last one starts two workers.
+# plan, which evaluates the batches in this process; the last one starts two workers. A batch
+# gets maihda_refit_batch(), .statistic() and the model as bytes there too: what these change
+# in the variables of a test stays with the batch.
 #
 # Random numbers are drawn only inside pb_with_seed(), which puts the suite's stream back.
 
@@ -53,15 +55,50 @@ pb_listen <- function(call, seed = 7) {
   })
 }
 
+pb_refusal <- paste("Bootstrap refits that the workers of future::plan() cannot do run in this",
+                    "session.")
+
 pb_refusals <- function(heard) {
   text <- vapply(heard$conditions, `[[`, character(1), "text")
-  text[startsWith(text, "Bootstrap refits run in this session, not on the workers of ")]
+  text[startsWith(text, pb_refusal)]
 }
 
-# future's sequential plan for the rest of the calling block.
+# R's own error for a time limit of the user's, in the language of the session.
+pb_time_limit <- function(text = "reached elapsed time limit") {
+  simpleError(gettext(text, domain = "R"))
+}
+
+# An optimiser that only the workspace has, for the rest of the calling block. Under the option
+# pb.halt it stops half way.
+pb_workspace_optimizer <- function(frame = parent.frame()) {
+  testthat::skip_if(exists("pb_optimizer", envir = globalenv(), inherits = FALSE))
+  assign("pb_optimizer", function(fn, par, lower, upper, control = list(), ...) {
+    if (isTRUE(getOption("pb.halt"))) {
+      fn(par)
+      stop("half way")
+    }
+    found <- stats::nlminb(par, fn, lower = lower, upper = upper)
+    list(par = found$par, fval = found$objective, conv = found$convergence,
+         message = found$message, feval = found$evaluations[[1]])
+  }, envir = globalenv())
+  do.call(base::on.exit, list(quote(rm("pb_optimizer", envir = globalenv())), TRUE, FALSE),
+          envir = frame)
+}
+
+# future's sequential plan for the rest of the calling block. Some versions of future attach
+# themselves where they evaluate a future, with a warning if a newer R built them: once here,
+# before a block counts what it hears.
 pb_sequential_plan <- function(frame = parent.frame()) {
+  attached <- "package:future" %in% search()
   old <- future::plan(future::sequential)
-  do.call(base::on.exit, list(bquote(future::plan(.(old))), TRUE, FALSE), envir = frame)
+  restore <- function() {
+    future::plan(old)
+    if (!attached && "package:future" %in% search()) {
+      detach("package:future", character.only = TRUE)
+    }
+  }
+  do.call(base::on.exit, list(as.call(list(restore)), TRUE, FALSE), envir = frame)
+  pb_quiet(future::value(future::future(NULL, globals = FALSE, seed = NULL)))
 }
 
 # `call` once in the loop of this session and once in batches for two workers: the same value,
@@ -70,12 +107,12 @@ pb_expect_same <- function(call, batches = 2L) {
   testthat::local_mocked_bindings(maihda_refit_workers = function() 1, .package = "MAIHDA")
   here <- pb_listen(call)
   ran <- 0L
-  batch <- maihda_refit_batch
+  start <- maihda_refit_future
   testthat::local_mocked_bindings(
     maihda_refit_workers = function() 2,
-    maihda_refit_batch = function(...) {
+    maihda_refit_future = function(draws, job) {
       ran <<- ran + 1L
-      batch(...)
+      start(draws, job)
     }, .package = "MAIHDA")
   there <- pb_listen(call)
   expect_identical(ran, batches)
@@ -197,14 +234,17 @@ test_that("batches give the values, conditions and random numbers of the loop", 
       "end 4", "message 5", "warning 5", "message 6", "end 6", "message 7", "end 7"))
 
   # One batch of neighbours per worker, never more batches than draws, and .draw() is done
-  # before the first batch starts.
+  # before the first batch starts. What a batch needs besides its draws goes as bytes: a
+  # worker that met a function of the package while it reads would load the package then, and
+  # the session would wait for each worker in turn.
   log <- list()
-  batch <- maihda_refit_batch
+  start <- maihda_refit_future
   testthat::local_mocked_bindings(
     maihda_refit_workers = function() 3,
-    maihda_refit_batch = function(.draws, ...) {
-      log[[length(log) + 1L]] <<- unlist(.draws)
-      batch(.draws, ...)
+    maihda_refit_future = function(draws, job) {
+      log[[length(log) + 1L]] <<- unlist(draws)
+      expect_type(job, "raw")
+      start(draws, job)
     }, .package = "MAIHDA")
   drawn <- integer()
   value <- maihda_map_draws(8, function(i) {
@@ -284,17 +324,18 @@ test_that("a warning that stops loses the same draws in batches as in the loop",
 test_that("a draw without a value on a worker is done in the session", {
   skip_if_not_installed("future")
   pb_sequential_plan()
-  there <- FALSE
-  batch <- maihda_refit_batch
+  # A batch runs under the options of the session's settings.
+  settings <- maihda_refit_settings
   testthat::local_mocked_bindings(
     maihda_refit_workers = function() 2,
-    maihda_refit_batch = function(...) {
-      there <<- TRUE
-      on.exit(there <<- FALSE)
-      batch(...)
+    maihda_refit_settings = function(...) {
+      own <- settings(...)
+      own$options$pb.there <- TRUE
+      own
     }, .package = "MAIHDA")
   again <- integer()
   heard <- pb_listen(function() maihda_map_draws(6, identity, function(draw) {
+    there <- isTRUE(getOption("pb.there"))
     if (!there) again <<- c(again, draw)
     message("start ", draw)
     if (there && draw == 2) return(NULL)
@@ -309,66 +350,511 @@ test_that("a draw without a value on a worker is done in the session", {
   # Every draw is heard once, and the first error that stops only there is told once.
   expect_identical(pb_texts(heard), c(
     "start 1", "start 2", "start 3",
-    paste("Bootstrap refits run in this session, not on the workers of future::plan().",
-          "A refit that works here stopped there: not found 3"),
+    paste(pb_refusal, "A refit that works here stopped there: not found 3"),
     "start 4", "start 5", "start 6"))
 })
 
-test_that("leaving a bootstrap early stops its futures", {
+test_that("leaving a bootstrap early stops the futures that may still run", {
   skip_if_not_installed("future")
   pb_sequential_plan()
-  stopped <- list()
+  start <- maihda_refit_future
+  collect <- maihda_refit_collect
+  stopped <- NULL
+  interrupt <- function(...) {
+    signalCondition(structure(class = c("interrupt", "condition"),
+                              list(message = "", call = NULL)))
+  }
+  leave <- function() {
+    stopped <<- NULL
+    tryCatch({
+      maihda_map_draws(4, identity, function(draw) message("draw ", draw))
+      "not left"
+    }, interrupt = function(e) "interrupted", message = function(m) trimws(conditionMessage(m)))
+  }
   testthat::local_mocked_bindings(
     maihda_refit_workers = function() 2,
     maihda_cancel_futures = function(futures) stopped <<- futures, .package = "MAIHDA")
-  left <- tryCatch(maihda_map_draws(4, identity, function(draw) message("draw ", draw)),
-                   message = function(m) conditionMessage(m))
-  expect_identical(trimws(left), "draw 1")
+  # While it waits for the workers.
+  testthat::local_mocked_bindings(maihda_refit_collect = interrupt, .package = "MAIHDA")
+  expect_identical(leave(), "interrupted")
   expect_length(stopped, 2L)
   expect_true(all(vapply(stopped, inherits, logical(1), "Future")))
+  # While it starts the second one.
+  started <- 0L
+  testthat::local_mocked_bindings(maihda_refit_future = function(...) {
+    started <<- started + 1L
+    if (started == 2L) interrupt()
+    start(...)
+  }, .package = "MAIHDA")
+  expect_identical(leave(), "interrupted")
+  expect_length(stopped, 1L)
+  # A handler around the call hears the first message after every worker has answered, so that
+  # none has an answer left that the user's next call there would get.
+  testthat::local_mocked_bindings(maihda_refit_future = start, maihda_refit_collect = collect,
+                                  .package = "MAIHDA")
+  expect_identical(leave(), "draw 1")
+  expect_identical(stopped, list())
 })
 
-test_that("maihda_cancel_futures() hands every future to the cancel() of the future package", {
+test_that("a future that is done is collected, and one that runs is cancelled", {
   skip_if_not_installed("future")
-  skip_if_not("cancel" %in% getNamespaceExports("future"))
-  stopped <- character()
-  registerS3method("cancel", "pb_future", function(x, ...) {
-    stopped <<- c(stopped, x$label)
-    invisible(x)
-  }, envir = asNamespace("future"))
-  fake <- function(label) structure(list(label = label), class = c("pb_future", "Future"))
-  expect_null(maihda_cancel_futures(list(fake("one"), "text of an error", fake("two"))))
-  expect_identical(stopped, c("one", "two"))
+  log <- character()
+  method <- function(generic, method) {
+    registerS3method(generic, "pb_future", method, envir = asNamespace("future"))
+  }
+  method("resolved", function(x, ...) if (is.na(x$done)) stop("lost") else x$done)
+  method("value", function(future, ...) log <<- c(log, paste("value of", future$label)))
+  fake <- function(label, done) {
+    structure(list(label = label, done = done), class = c("pb_future", "Future"))
+  }
+  can <- "cancel" %in% getNamespaceExports("future")
+  if (can) {
+    method("cancel", function(x, ...) {
+      log <<- c(log, paste("cancel", x$label))
+      invisible(x)
+    })
+  }
+  expect_null(maihda_cancel_futures(list(fake("one", FALSE), "text of an error",
+                                         fake("two", TRUE), fake("three", NA),
+                                         fake("four", FALSE))))
+  expect_identical(log, c("value of two", if (can) c("cancel one", "cancel four")))
   expect_null(maihda_cancel_futures(list()))
 })
 
-test_that("a bootstrap is silent about the futures of an earlier one that was left", {
+test_that("a worker is heard only for its refits", {
   skip_if_not_installed("future")
   pb_sequential_plan()
-  # What future says when it starts a future on a worker whose last one was stopped.
-  start <- maihda_refit_future
-  testthat::local_mocked_bindings(
-    maihda_refit_workers = function() 2,
-    maihda_refit_future = function(args) {
-      warning("[FUTURE INTERRUPTED]: Caught FutureCanceledError with error message: ...")
-      warning("another one")
-      start(args)
-    }, .package = "MAIHDA")
-  heard <- pb_listen(function() unlist(maihda_map_draws(4, identity, identity)))
-  expect_equal(heard$value, 1:4)
-  expect_identical(pb_texts(heard), rep("another one", 2))
-  # Nor is a worker heard but for its refits.
   batch <- maihda_refit_batch
   testthat::local_mocked_bindings(
-    maihda_refit_future = start,
+    maihda_refit_workers = function() 2,
     maihda_refit_batch = function(...) {
       message("loading")
       warning("built under another version of R")
       batch(...)
     }, .package = "MAIHDA")
-  heard <- pb_listen(function() unlist(maihda_map_draws(4, identity, identity)))
+  heard <- pb_listen(function() unlist(maihda_map_draws(4, identity, function(draw) {
+    packageStartupMessage("a package that the refit loads")
+    draw
+  })))
   expect_equal(heard$value, 1:4)
   expect_length(heard$conditions, 0L)
+})
+
+test_that("a held warning keeps its text and call, and not the data of its refit", {
+  skip_if_not_installed("future")
+  pb_sequential_plan()
+  # As Nelder_Mead() warns at its evaluation limit: its call holds the deviance function, and
+  # that the data. A call may have an empty argument, too.
+  statistic <- function(draw) {
+    refit <- as.numeric(seq_len(1e5)) + draw
+    warning(simpleWarning("limit", as.call(list(quote(optimiser), fn = function(par) refit[par],
+                                                par = 1))))
+    warning(simpleWarning("empty", quote(x[, 1])))
+    draw
+  }
+  heard <- pb_expect_same(function() unlist(maihda_map_draws(3, identity, statistic)))
+  expect_identical(pb_texts(heard), rep(c("limit", "empty"), 3))
+  done <- maihda_refit_batch(list(1), statistic, maihda_refit_settings(), FALSE)
+  expect_identical(environment(done[[1]]$conditions[[1]]$call$fn), baseenv())
+})
+
+test_that("a refit that stops half way leaves a model fitted with `offset =` as it was", {
+  skip_on_cran()
+  d <- pb_data()
+  pb_workspace_optimizer()
+  m <- pb_fit(cnt ~ x + (1 | g:r:e), data = d, family = "poisson", offset = log(time),
+              control = lme4::glmerControl(optimizer = "pb_optimizer"))$model
+  y <- pb_with_seed(1, maihda_simulate_lme4(m, 1))[[1]]
+  refit <- function() lme4::fixef(pb_quiet(maihda_refit_draw(m, y)))
+  before <- refit()
+  old <- options(pb.halt = TRUE)
+  on.exit(options(old), add = TRUE)
+  expect_error(refit(), "half way", fixed = TRUE)
+  options(old)
+  expect_equal(as.numeric(m@frame[["(offset)"]]), log(d$time))
+  expect_equal(refit(), before)
+})
+
+test_that("a fit that stops half way leaves the offset of the data and of other fits alone", {
+  skip_on_cran()
+  # Under na.fail the model frame of a fit holds the column of the data itself, and glmer()
+  # writes into it. The run `at` of its second stage stops after an evaluation.
+  old <- options(na.action = "na.fail")
+  on.exit(options(old), add = TRUE)
+  run <- at <- 0L
+  whole <- lme4::Nelder_Mead
+  testthat::local_mocked_bindings(Nelder_Mead = function(fn, par, lower, upper, control) {
+    run <<- run + 1L
+    if (run != at) return(whole(fn, par, lower, upper, control))
+    fn(par)
+    stop("half way")
+  }, .package = "lme4")
+  stopped <- function(k, call) {
+    run <<- 0L
+    at <<- k
+    on.exit(at <<- 0L)
+    value <- tryCatch(pb_quiet(call()), error = conditionMessage)
+    expect_gte(run, k)
+    value
+  }
+  d <- pb_data()
+  d$off <- log(d$time)
+  fit <- function() fit_maihda(cnt ~ x + (1 | g:r:e), data = d, family = "poisson", offset = off)
+  m <- pb_quiet(fit())$model
+  expect_match(stopped(1L, fit), "half way", fixed = TRUE)
+  expect_equal(d$off, log(d$time))
+  # The null models of a fixed-effect bootstrap: by the formula, and by the model's columns.
+  reduced <- stats::update(stats::formula(m), . ~ . - x)
+  for (null in list(function() maihda_refit_reduced(m, reduced),
+                    function() maihda_restrict_fixef(m, 2L))) {
+    stopped(1L, null)
+    expect_equal(as.numeric(m@frame[["(offset)"]]), log(d$time))
+    expect_equal(d$off, log(d$time))
+  }
+  # A restart of a growth fit that fails is passed over, by fit_maihda() and in a draw.
+  g <- pb_growth_data()
+  g$off <- log(g$expo)
+  growth <- stopped(2L, function() {
+    fit_maihda(n ~ wave + (1 | A:B:C), data = g, id = "id", time = "wave", family = "poisson",
+               offset = off)
+  })
+  y <- pb_with_seed(5, pb_quiet(maihda_simulate_lme4(growth$model, 1)))[[1]]
+  spec <- maihda_lme4_growth_spec(growth$model, growth$longitudinal_info)
+  again <- stopped(2L, function() maihda_refit_growth_draw(growth$model, y, spec))
+  for (offset in list(growth$model@frame[["(offset)"]], again@frame[["(offset)"]], g$off)) {
+    expect_equal(as.numeric(offset), log(g$expo))
+  }
+})
+
+test_that("a time limit of the user's stops a bootstrap", {
+  texts <- c("reached elapsed time limit", "reached CPU time limit",
+             "reached session elapsed time limit", "reached session CPU time limit")
+  for (text in texts) {
+    limit <- pb_time_limit(text)
+    expect_identical(tryCatch(maihda_error_text(limit), error = identity), limit)
+    expect_identical(tryCatch(maihda_no_refit(limit, NA_real_), error = identity), limit)
+    # Also where a function on the way has put its own words around it.
+    within <- simpleError(paste0("optimiser(): ", conditionMessage(limit), "."))
+    expect_identical(tryCatch(maihda_error_text(within), error = identity), within)
+  }
+  expect_identical(maihda_error_text(simpleError("another")), "another")
+  expect_null(maihda_no_refit(simpleError("another")))
+  expect_identical(maihda_no_refit(simpleError("another"), NA_real_), NA_real_)
+
+  # In a refit of this session, and while it waits for a worker.
+  skip_on_cran()
+  skip_if_not_installed("future")
+  on.exit(setTimeLimit(), add = TRUE)
+  left <- function(call) {
+    setTimeLimit(elapsed = 0.3, transient = TRUE)
+    on.exit(setTimeLimit())
+    tryCatch(call(), error = conditionMessage)
+  }
+  asleep <- function(draw) for (i in 1:200) Sys.sleep(0.05)
+  testthat::local_mocked_bindings(maihda_refit_workers = function() 1, .package = "MAIHDA")
+  expect_match(left(function() maihda_map_draws(2, identity, asleep)),
+               conditionMessage(pb_time_limit()), fixed = TRUE)
+  # A worker that does not answer; a limit that is lost would leave the wait without an end.
+  end <- proc.time()[["elapsed"]] + 10
+  registerS3method("resolved", "pb_never", function(x, ...) proc.time()[["elapsed"]] > end,
+                   envir = asNamespace("future"))
+  stopped <- NULL
+  testthat::local_mocked_bindings(
+    maihda_refit_workers = function() 2,
+    maihda_refit_future = function(...) structure(list(), class = c("pb_never", "Future")),
+    maihda_cancel_futures = function(futures) stopped <<- futures, .package = "MAIHDA")
+  expect_match(left(function() maihda_map_draws(2, identity, identity)),
+               conditionMessage(pb_time_limit()), fixed = TRUE)
+  expect_length(stopped, 2L)
+  # And while it starts one.
+  testthat::local_mocked_bindings(maihda_refit_future = function(...) stop(pb_time_limit()),
+                                  .package = "MAIHDA")
+  expect_error(maihda_map_draws(2, identity, identity), conditionMessage(pb_time_limit()),
+               fixed = TRUE)
+})
+
+test_that("a refit that stops with an error of any making is one lost draw", {
+  skip_if_not_installed("future")
+  pb_sequential_plan()
+  # An optimiser of the user's may signal a condition with no text, several, or an invalid one.
+  invalid <- "ends in \xff"
+  Encoding(invalid) <- "UTF-8"
+  texts <- list(NULL, character(), c("one", "two"), NA_character_, quote(a + b), invalid)
+  heard <- pb_expect_same(function() {
+    out <- maihda_map_draws(length(texts) + 1, identity, function(draw) {
+      if (draw > length(texts)) return("done")
+      stop(structure(class = c("error", "condition"),
+                     list(message = texts[[draw]], call = NULL)))
+    })
+    attributes(out) <- NULL
+    out
+  })
+  expect_identical(heard$value, c(vector("list", length(texts)), list("done")))
+  expect_length(heard$conditions, 0L)
+  # The text that names why a refit stopped on a worker is one string.
+  done <- maihda_refit_batch(list(1), function(draw) {
+    stop(structure(class = c("error", "condition"), list(message = c("one", "two"), call = NULL)))
+  }, maihda_refit_settings(), FALSE)
+  expect_identical(done[[1]]$error, "one two")
+})
+
+test_that("a time limit that strikes in a restart or a check of a refit stops it as well", {
+  skip_on_cran()
+  skip_slow_test()
+  limit <- function(...) stop(pb_time_limit())
+  text <- conditionMessage(pb_time_limit())
+  d <- pb_growth_data()
+  growth <- pb_fit(y ~ wave + (1 | A:B:C), data = d, id = "id", time = "wave")
+  counts <- pb_fit(n ~ wave + (1 | A:B:C), data = d, id = "id", time = "wave",
+                   family = "poisson")
+  # The refit from the estimates of the fit comes first, and the restarts evaluate its call.
+  # A limit strikes once: what goes on after it is not stopped again.
+  whole <- maihda_eval_holding_conditions
+  struck <- FALSE
+  testthat::local_mocked_bindings(
+    maihda_refit_workers = function() 1,
+    maihda_eval_holding_conditions = function(call, env) {
+      if (!struck && !identical(call[[1L]], quote(maihda_refit_draw))) {
+        struck <<- TRUE
+        limit()
+      }
+      whole(call, env)
+    }, .package = "MAIHDA")
+  for (m in list(growth, counts)) {
+    struck <- FALSE
+    expect_error(pb_listen(function() summary(m, bootstrap = TRUE, n_boot = 10)), text,
+                 fixed = TRUE)
+  }
+  testthat::local_mocked_bindings(maihda_lmer_distance_with = limit, .package = "MAIHDA")
+  expect_error(maihda_lmer_at_optimum(growth$model), text, fixed = TRUE)
+  # And in the simulation from a fixed-effect bootstrap's null model.
+  flat <- pb_fit(y ~ x + (1 | g:r:e), data = pb_data())
+  testthat::local_mocked_bindings(maihda_simulate_lme4 = limit, .package = "MAIHDA")
+  expect_error(pb_listen(function() summary(flat, df_method = "bootstrap", n_boot = 10)), text,
+               fixed = TRUE)
+  skip_if_not_installed("ordinal")
+  testthat::local_mocked_bindings(clm = limit, .package = "ordinal")
+  expect_error(maihda_po_lrt(pb_data(), "cat", "x"), text, fixed = TRUE)
+})
+
+test_that("each step that a refit may do without lets a time limit through", {
+  skip_on_cran()
+  skip_slow_test()
+  # The function `step` strikes a time limit the first time it is called and works from then
+  # on, so that a limit which is lost leaves a result. `...` stands in for other steps.
+  struck <- function(call, step, ..., .package = "MAIHDA") {
+    whole <- get(step, envir = asNamespace(.package))
+    strikes <- TRUE
+    once <- function(...) {
+      if (!strikes) return(whole(...))
+      strikes <<- FALSE
+      stop(pb_time_limit())
+    }
+    do.call(testthat::local_mocked_bindings,
+            c(stats::setNames(list(once), step), list(.package = .package)))
+    if (...length()) {
+      testthat::local_mocked_bindings(..., .package = "MAIHDA")
+    }
+    expect_error(pb_quiet(call()), conditionMessage(pb_time_limit()), fixed = TRUE, info = step)
+  }
+  none <- function(...) NULL
+  g <- pb_growth_data()
+
+  # The null models of a fixed-effect bootstrap.
+  flat <- pb_fit(y ~ x + (1 | g:r:e), data = pb_data())$model
+  without_x <- function(model) stats::update(stats::formula(model), . ~ . - x)
+  struck(function() maihda_refit_reduced(flat, without_x(flat)), "lmer", .package = "lme4")
+  struck(function() maihda_restrict_fixef(flat, 2L), "lmer", .package = "lme4")
+  growth <- pb_fit(y ~ wave + x + (1 | A:B:C), data = g, id = "id", time = "wave")
+  m <- growth$model
+  spec <- maihda_lme4_growth_spec(m, growth$longitudinal_info)
+  struck(function() maihda_restrict_fixef(m, 3L, growth$longitudinal_info),
+         "maihda_refit_growth_call")
+  struck(function() maihda_refit_reduced_growth(m, without_x(m), spec),
+         "maihda_refit_growth_call")
+  m@call$start <- lme4::getME(m, "theta")
+  struck(function() maihda_refit_reduced_growth(m, without_x(m), spec), "lmer",
+         maihda_refit_growth_call = none, .package = "lme4")
+
+  # The restarts and checks of an lmer growth fit.
+  first <- list(value = growth$model, conditions = list())
+  quadratic <- function() {
+    maihda_fit_lmer_growth(quote(refit()), new.env(), "id", time = "wave", time_degree = 2,
+                           first = first)
+  }
+  struck(quadratic, "maihda_growth_centred_start")
+  struck(quadratic, "maihda_lmer_standardised_start", maihda_growth_centred_start = none,
+         maihda_growth_diagonal_start = none, maihda_lmer_at_optimum = function(...) FALSE)
+  for (step in c("maihda_lme4_detached_copy", "maihda_lmer_distance_with")) {
+    struck(function() maihda_lmer_stationary_distance(growth$model), step)
+  }
+  calls <- 0L
+  second <- function(par, ...) {
+    calls <<- calls + 1L
+    if (calls == 2L) stop(pb_time_limit())
+    list(par = par, fval = 1)
+  }
+  testthat::with_mocked_bindings(
+    expect_error(maihda_lmer_minimise(identity, 0, NULL, 0, second),
+                 conditionMessage(pb_time_limit()), fixed = TRUE),
+    maihda_lmer_across_bound = function(...) 1, .package = "MAIHDA")
+
+  # Those of a glmer growth fit.
+  counts <- pb_fit(n ~ wave + (1 | A:B:C), data = g, id = "id", time = "wave",
+                   family = "poisson")$model
+  first <- list(value = counts, conditions = list())
+  same <- function(...) first
+  refits <- function() maihda_fit_glmer_growth(quote(refit()), new.env(), "id", first = first)
+  struck(refits, "maihda_eval_holding_conditions")
+  struck(refits, "maihda_glmer_mirror_refit", maihda_eval_holding_conditions = same)
+  struck(refits, "maihda_glmer_refit_pass", maihda_eval_holding_conditions = same,
+         maihda_glmer_mirror_refit = same)
+  struck(refits, "maihda_glmer_search_refit", maihda_eval_holding_conditions = same,
+         maihda_glmer_mirror_refit = none)
+  struck(refits, "maihda_glmer_finish", maihda_eval_holding_conditions = same,
+         maihda_glmer_mirror_refit = none, maihda_glmer_search_refit = same)
+  struck(function() maihda_glmer_search_refit(first, quote(refit()), new.env()),
+         "maihda_glmer_search")
+  struck(function() maihda_glmer_finish(first, quote(refit()), new.env(), again = TRUE),
+         "maihda_eval_holding_conditions")
+  struck(function() maihda_glmer_rise(counts, counts), "maihda_lme4_detached_copy")
+
+  # A search stops for a limit at any point, and turns back from one where the deviance fails.
+  whole <- maihda_glmer_reexpressed(counts)
+  search <- function(error) {
+    n <- 0L
+    testthat::local_mocked_bindings(maihda_glmer_reexpressed = function(...) {
+      whole$deviance <- local({
+        own <- whole$deviance
+        function(p) {
+          n <<- n + 1L
+          if (n == 5L) stop(error)
+          own(p)
+        }
+      })
+      whole
+    }, .package = "MAIHDA")
+    maihda_glmer_search(counts, "estimates")
+  }
+  expect_error(search(pb_time_limit()), conditionMessage(pb_time_limit()), fixed = TRUE)
+  expect_lt(abs(search(simpleError("PIRLS"))$deviance -
+                  maihda_glmer_search(counts, "estimates")$deviance), 1e-3)
+})
+
+test_that("a time limit stops maihda() and compare_maihda_groups()", {
+  skip_on_cran()
+  d <- pb_data()
+  stopped <- function(call, ...) {
+    testthat::local_mocked_bindings(..., .package = "MAIHDA")
+    expect_error(pb_quiet(call()), conditionMessage(pb_time_limit()), fixed = TRUE)
+  }
+  limit <- function(...) stop(pb_time_limit())
+  groups <- function() compare_maihda_groups(y ~ x + (1 | g:e), data = d, group = "r")
+  # In the PCV, without which they give the rest, and in the fit of a group.
+  stopped(function() maihda(y ~ x + (1 | g:r:e), data = d), calculate_pcv = limit)
+  stopped(groups, calculate_pcv = limit)
+  stopped(groups, fit_maihda = limit)
+  skip_slow_test()
+  stopped(function() maihda(y ~ wave + (1 | A:B:C), data = pb_growth_data(), id = "id",
+                            time = "wave"), maihda_longitudinal_pcv = limit)
+})
+
+# ---- which workers -------------------------------------------------------------------------
+
+test_that("the free workers of the user's plan are counted", {
+  skip_if_not_installed("future")
+  counted <- function(all, free) {
+    testthat::local_mocked_bindings(nbrOfWorkers = function(...) all,
+                                    nbrOfFreeWorkers = function(...) free,
+                                    .package = "future")
+    maihda_refit_workers()
+  }
+  expect_identical(counted(4, 3), 3)
+  expect_identical(counted(4, 1), structure(1, busy = TRUE))
+  expect_identical(counted(4, 0), structure(1, busy = TRUE))
+  expect_identical(counted(1, 1), 1)
+  # A backend that does not know.
+  expect_identical(counted(4, NA_real_), 4)
+  expect_identical(counted(4, stop("not known")), 4)
+
+  # Without the future package loaded there is no plan, unless its option or its environment
+  # variable names one.
+  variable <- Sys.getenv("R_FUTURE_PLAN", unset = NA)
+  old <- options(future.plan = NULL)
+  on.exit({
+    options(old)
+    if (is.na(variable)) {
+      Sys.unsetenv("R_FUTURE_PLAN")
+    } else {
+      Sys.setenv(R_FUTURE_PLAN = variable)
+    }
+  }, add = TRUE)
+  Sys.unsetenv("R_FUTURE_PLAN")
+  testthat::local_mocked_bindings(nbrOfWorkers = function(...) 2,
+                                  nbrOfFreeWorkers = function(...) 2, .package = "future")
+  workers <- function(...) {
+    asked <- maihda_refit_workers
+    environment(asked) <- list2env(list(...), parent = environment(asked))
+    asked()
+  }
+  none <- function(...) FALSE
+  expect_identical(workers(), 2)
+  expect_identical(workers(isNamespaceLoaded = none), 1)
+  options(future.plan = "multisession")
+  expect_identical(workers(isNamespaceLoaded = none), 2)
+  expect_identical(workers(isNamespaceLoaded = none, requireNamespace = none), 1)
+  options(future.plan = NULL)
+  Sys.setenv(R_FUTURE_PLAN = "multisession")
+  expect_identical(workers(isNamespaceLoaded = none), 2)
+
+  # A process forked from the session has the session's connections to them.
+  expect_identical(workers(get0 = function(x, ...) if (x == "isChild") function() TRUE), 1)
+  skip_on_cran()
+  skip_on_os("windows")
+  forked <- parallel::mccollect(parallel::mcparallel(maihda_refit_workers()))
+  expect_identical(unname(forked), list(1))
+})
+
+test_that("refits run in the session, with one message, where the workers are busy", {
+  testthat::local_mocked_bindings(
+    maihda_refit_workers = function() structure(1, busy = TRUE),
+    maihda_refit_future = function(...) stop("not to be started"), .package = "MAIHDA")
+  heard <- pb_listen(function() maihda_map_draws(3, identity, identity))
+  expect_identical(pb_texts(heard), pb_texts(list(conditions = list(list(text = paste(
+    pb_refusal, "Fewer than two of them are free. After an interrupt, end the plan with",
+    "future::plan(future::sequential) and start it again."))))))
+  expect_identical(heard$value, structure(as.list(1:3), refused = TRUE))
+  # One that keeps its draws here for another reason does not say so.
+  heard <- pb_listen(function() maihda_map_draws(3, identity, identity, .here = TRUE))
+  expect_identical(heard$value, as.list(1:3))
+  expect_length(heard$conditions, 0L)
+})
+
+test_that("a package attached before this one does not keep the refits from the workers", {
+  skip_on_cran()
+  skip_if_not_installed("future")
+  # future does not send a function that it takes for one of an attached package, as it takes
+  # one called run() for its own.
+  skip_if(!"package:MAIHDA" %in% search())
+  pb_sequential_plan()
+  place <- match("package:future", search())
+  if (!is.na(place)) {
+    detach("package:future", character.only = TRUE)
+  }
+  before <- function() match("package:MAIHDA", search()) + 1L
+  pb_quiet(attachNamespace("future", pos = before()))
+  attach(list(draws = 0, job = 0), pos = before(), name = "pb_attached")
+  on.exit({
+    detach("pb_attached", character.only = TRUE)
+    detach("package:future", character.only = TRUE)
+    if (!is.na(place)) {
+      pb_quiet(attachNamespace("future", pos = place))
+    }
+  }, add = TRUE, after = FALSE)
+  testthat::local_mocked_bindings(maihda_refit_workers = function() 2, .package = "MAIHDA")
+  heard <- pb_listen(function() maihda_map_draws(4, identity, sqrt))
+  expect_length(heard$conditions, 0L)
+  expect_identical(heard$value, structure(as.list(sqrt(1:4)), refused = FALSE))
 })
 
 # ---- what a worker refuses -----------------------------------------------------------------
@@ -389,6 +875,28 @@ test_that("a worker uses the options and the sort order of the session, then its
   expect_identical(done[[1]]$value, list(c("contr.sum", "contr.poly"), 0.02))
   expect_identical(getOption("contrasts"), c("contr.treatment", "contr.poly"))
   expect_identical(getOption("lme4.singular.tolerance"), 0.5)
+  # One that only the worker has does not count there.
+  options(lme4.singular.tolerance = NULL)
+  settings <- maihda_refit_settings()
+  options(lme4.singular.tolerance = 0.5)
+  done <- maihda_refit_batch(list(1), function(draw) {
+    "lme4.singular.tolerance" %in% names(options())
+  }, settings, FALSE)
+  expect_false(done[[1]]$value)
+  expect_identical(getOption("lme4.singular.tolerance"), 0.5)
+
+  # The stopping rules of lme4's nloptwrap() are those of the session, too.
+  rules <- environment(lme4::nloptwrap)
+  kept <- rules$defaultControl
+  on.exit(rules$defaultControl <- kept, add = TRUE)
+  rules$defaultControl$maxeval <- 7
+  settings <- maihda_refit_settings()
+  rules$defaultControl <- kept
+  done <- maihda_refit_batch(list(1), function(draw) {
+    environment(lme4::nloptwrap)$defaultControl$maxeval
+  }, settings, FALSE)
+  expect_identical(done[[1]]$value, 7)
+  expect_identical(rules$defaultControl, kept)
 
   own <- Sys.getlocale("LC_COLLATE")
   expect_identical(settings$collate, own)
@@ -401,9 +909,9 @@ test_that("a worker uses the options and the sort order of the session, then its
   }
   expect_identical(order_there("C")$value, c("C", "B", "a"))
   expect_identical(Sys.getlocale("LC_COLLATE"), own)
-  # A locale this system does not have: its own order, without a word.
+  # A locale this system does not have: its own order, without a word. Some take any name.
   options(warn = 2)
-  expect_identical(order_there("no such locale")$value[1], own)
+  expect_true(order_there("no such locale")$value[1] %in% c(own, "no such locale"))
   expect_length(order_there("no such locale")$conditions, 0L)
   expect_identical(Sys.getlocale("LC_COLLATE"), own)
 })
@@ -428,22 +936,37 @@ test_that("refits run in the session, with one message, where a worker cannot do
   expect_identical(settings$versions[c("MAIHDA", "lme4")], c(MAIHDA = own, lme4 = here))
   settings$versions <- c(MAIHDA = own, lme4 = "0.0-1")
   testthat::local_mocked_bindings(maihda_refit_workers = function() 2,
-                                  maihda_refit_settings = function() settings,
+                                  maihda_refit_settings = function(...) settings,
                                   .package = "MAIHDA")
   refused(paste0("They have MAIHDA ", own, ", lme4 ", here, "; this session has MAIHDA ", own,
                  ", lme4 0.0-1."))
-  # A worker without the package, a future that fails and one that does not start.
-  skip_if(exists("requireNamespace", envir = globalenv(), inherits = FALSE))
-  assign("requireNamespace", function(...) FALSE, envir = globalenv())
-  on.exit(rm("requireNamespace", envir = globalenv()), add = TRUE)
-  refused("MAIHDA is not installed there.")
-  assign("requireNamespace", base::requireNamespace, envir = globalenv())
+  # A future that fails and one that does not start.
   testthat::local_mocked_bindings(maihda_refit_batch = function(...) stop("worker lost"),
                                   .package = "MAIHDA")
   refused("worker lost")
-  testthat::local_mocked_bindings(maihda_refit_future = function(args) stop("too large"),
+  testthat::local_mocked_bindings(maihda_refit_future = function(...) stop("too large"),
                                   .package = "MAIHDA")
   refused("too large")
+})
+
+test_that("refits run in the session where the workers do not have the package", {
+  skip_if_not_installed("future")
+  pb_sequential_plan()
+  skip_if(exists("requireNamespace", envir = globalenv(), inherits = FALSE))
+  assign("requireNamespace", function(...) FALSE, envir = globalenv())
+  on.exit(rm("requireNamespace", envir = globalenv()), add = TRUE)
+  # Not every version of future evaluates a sequential future of the package where it finds
+  # that function first.
+  asked <- function(name) {
+    future::value(future::future(requireNamespace(name, quietly = TRUE),
+                                 globals = list(name = name), seed = NULL))
+  }
+  environment(asked) <- asNamespace("MAIHDA")
+  skip_if(asked("stats"))
+  testthat::local_mocked_bindings(maihda_refit_workers = function() 2, .package = "MAIHDA")
+  heard <- pb_listen(function() maihda_map_draws(4, identity, sqrt))
+  expect_identical(pb_texts(heard), paste(pb_refusal, "MAIHDA is not installed there."))
+  expect_identical(heard$value, structure(as.list(sqrt(1:4)), refused = TRUE))
 })
 
 test_that("a package loaded from its source is told from the installed one", {
@@ -494,6 +1017,14 @@ test_that("a growth call counts as evaluated where it gives the fit's model matr
   }
   own$.maihda_arg_control$optimizer <- "optimx"
   expect_identical(maihda_replays_growth_fit(m), nzchar(system.file(package = "optimx")))
+  # Nor is a function known to do the same there, alone or for one of glmer's two stages.
+  for (given in list(lme4::nloptwrap, list(lme4::nloptwrap, "bobyqa"),
+                     list("bobyqa", lme4::nloptwrap))) {
+    own$.maihda_arg_control$optimizer <- given
+    expect_false(maihda_replays_growth_fit(m))
+  }
+  own$.maihda_arg_control$optimizer <- c("bobyqa", "Nelder_Mead")
+  expect_true(maihda_replays_growth_fit(m))
   # The offset is not in the model matrix.
   e$scaled <- function(v) log(v)
   f <- y ~ wave + offset(scaled(expo)) + (1 | A:B:C)
@@ -512,6 +1043,63 @@ test_that("a growth call counts as evaluated where it gives the fit's model matr
     replay
   }, .package = "MAIHDA")
   expect_false(maihda_replays_growth_fit(m))
+})
+
+test_that("a draw of a growth fit evaluates its call where fit_maihda() would refit", {
+  skip_on_cran()
+  skip_slow_test()
+  d <- pb_growth_data()
+  fit <- function(...) {
+    pb_fit(y ~ wave + (1 | A:B:C), data = d, id = "id", time = "wave", ...)
+  }
+  linear <- fit()
+  still <- fit(stratum_slope = FALSE)
+  started <- fit(start = list(theta = lme4::getME(linear$model, "theta")))
+  counts <- pb_fit(n ~ wave + (1 | A:B:C), data = d, id = "id", time = "wave",
+                   stratum_slope = FALSE, family = "poisson")
+  replays <- function(fit) {
+    spec <- maihda_lme4_growth_spec(fit$model, fit$longitudinal_info)
+    ran <- 0L
+    whole <- maihda_eval_holding_conditions
+    testthat::local_mocked_bindings(maihda_eval_holding_conditions = function(call, env) {
+      # The refit from the estimates of the fit comes first and is no evaluation of its call.
+      if (!identical(call[[1L]], quote(maihda_refit_draw))) ran <<- ran + 1L
+      whole(call, env)
+    }, .package = "MAIHDA")
+    pb_quiet(maihda_refit_growth_draw(fit$model, lme4::getME(fit$model, "y"), spec))
+    said <- maihda_growth_draw_replays(fit$model, spec)
+    if (!said) expect_identical(ran, 0L)
+    said
+  }
+  expect_identical(vapply(list(linear, still, started, counts), replays, logical(1)),
+                   c(TRUE, FALSE, FALSE, TRUE))
+  # Only then is a worker asked whether it evaluates the call, and for the growth curves of a
+  # count outcome, whose level-1 variance evaluates the formula.
+  asked <- function(fit, ...) {
+    replay <- NULL
+    testthat::local_mocked_bindings(maihda_map_draws = function(..., .replay = FALSE) {
+      replay <<- .replay
+      stop("asked")
+    }, .package = "MAIHDA")
+    expect_error(pb_with_seed(7, pb_quiet(summary(fit, n_boot = 10, ...))), "asked",
+                 fixed = TRUE)
+    replay
+  }
+  own_start <- pb_fit(n ~ wave + (1 | A:B:C), data = d, id = "id", time = "wave",
+                      stratum_slope = FALSE, family = "poisson",
+                      start = list(theta = lme4::getME(counts$model, "theta")))
+  fits <- list(linear, still, own_start)
+  expect_identical(vapply(fits, asked, logical(1), bootstrap = TRUE), c(TRUE, FALSE, TRUE))
+  expect_identical(vapply(fits, asked, logical(1), df_method = "bootstrap"),
+                   c(TRUE, FALSE, FALSE))
+  # The function is named with its package: fits made by lme4 before 1.1-29 name a
+  # negative-binomial one without, and a worker has not attached lme4.
+  for (model in list(linear$model, counts$model)) {
+    own <- model@call[[1L]]
+    model@call[[1L]] <- as.name(as.character(own)[length(own)])
+    expect_identical(maihda_growth_draw_call(model, lme4::getME(model, "y"))$call[[1L]],
+                     if (lme4::isLMM(model)) quote(lme4::lmer) else quote(lme4::glmer))
+  }
 })
 
 test_that("every kind of growth fit counts as evaluated in the session that made it", {
@@ -550,7 +1138,7 @@ test_that("a refusal is said once for all coefficients of a fixed-effect bootstr
   asked <- 0L
   testthat::local_mocked_bindings(
     maihda_refit_workers = function() 2,
-    maihda_refit_batch = function(...) {
+    maihda_refit_future = function(...) {
       asked <<- asked + 1L
       "Not here."
     }, .package = "MAIHDA")
@@ -728,6 +1316,7 @@ test_that("the growth bootstrap takes every number from its own field of a draw"
 
 test_that("Gaussian VPC, PCV and contrast bootstraps are the same in batches", {
   skip_on_cran()
+  skip_slow_test()
   skip_if_not_installed("future")
   pb_sequential_plan()
   d <- pb_data()
@@ -830,7 +1419,18 @@ test_that("the proportional-odds test is the same in batches", {
   boot <- pb_expect_same(function() maihda_proportional_odds_test(m, n_sim = 19, seed = 3))
   expect_identical(boot$value$n_sim, 19L)
   expect_length(unique(boot$value$null_lrt), 19L)
-  expect_true("ordinal" %in% names(maihda_refit_settings()$versions))
+  # Its workers need ordinal, not lme4.
+  expect_named(maihda_refit_settings("ordinal")$versions, c("MAIHDA", "ordinal"))
+  engine <- NULL
+  whole <- maihda_refit_settings
+  testthat::local_mocked_bindings(maihda_refit_workers = function() 2,
+                                  maihda_refit_settings = function(package) {
+                                    engine <<- package
+                                    whole(package)
+                                  }, .package = "MAIHDA")
+  again <- maihda_proportional_odds_test(m, n_sim = 19, seed = 3)
+  expect_identical(engine, "ordinal")
+  expect_identical(again, boot$value)
   # A draw without a statistic is counted as failed and is not in the null distribution.
   i <- 0
   testthat::local_mocked_bindings(
@@ -864,13 +1464,7 @@ test_that("two workers give the results of this session", {
   environment(own) <- globalenv()
   own <- pb_fit(own, data = g, id = "id", time = "wave")
   # And an optimiser of the workspace, without which every refit stops there.
-  skip_if(exists("pb_optimizer", envir = globalenv(), inherits = FALSE))
-  assign("pb_optimizer", function(fn, par, lower, upper, control = list(), ...) {
-    found <- stats::nlminb(par, fn, lower = lower, upper = upper)
-    list(par = found$par, fval = found$objective, conv = found$convergence,
-         message = found$message, feval = found$evaluations[[1]])
-  }, envir = globalenv())
-  on.exit(rm("pb_optimizer", envir = globalenv()), add = TRUE)
+  pb_workspace_optimizer()
   optimizer <- pb_fit(y ~ x + (1 | g:r:e), data = d,
                       control = lme4::lmerControl(optimizer = "pb_optimizer"))
   calls <- list(
@@ -888,11 +1482,6 @@ test_that("two workers give the results of this session", {
   stream <- pb_listen(function() future::plan(future::multisession, workers = 2))$stream
   expect_identical(stream, pb_with_seed(7, get(".Random.seed", envir = globalenv())))
   expect_equal(maihda_refit_workers(), 2)
-  # Only where the future package is loaded: it is not loaded for a bootstrap.
-  unloaded <- maihda_refit_workers
-  environment(unloaded) <- list2env(list(isNamespaceLoaded = function(name) FALSE),
-                                    parent = environment(unloaded))
-  expect_equal(unloaded(), 1)
   # The workers load the installed package. A package loaded from its source (devtools::test(),
   # pkgload::load_all()) is loaded there from the same source; the first worker is still busy
   # when the second future starts.
@@ -923,4 +1512,24 @@ test_that("two workers give the results of this session", {
   }
   expect_match(pb_refusals(there$own), "call of the growth model", fixed = TRUE)
   expect_match(pb_refusals(there$optimizer), "pb_optimizer", fixed = TRUE)
+
+  # A future of the user's own keeps its worker until its value is asked for.
+  mine <- future::future(6 * 7)
+  expect_true(attr(maihda_refit_workers(), "busy"))
+  expect_equal(pb_quiet(future::value(mine)), 42)
+  expect_equal(maihda_refit_workers(), 2)
+  # A time limit ends the wait for them. The plan ended and started again has new workers.
+  on.exit(setTimeLimit(), add = TRUE)
+  began <- proc.time()[["elapsed"]]
+  setTimeLimit(elapsed = 3, transient = TRUE)
+  left <- tryCatch(maihda_map_draws(2, identity, function(draw) Sys.sleep(45)),
+                   error = conditionMessage)
+  setTimeLimit()
+  expect_match(left, conditionMessage(pb_time_limit()), fixed = TRUE)
+  expect_lt(proc.time()[["elapsed"]] - began, 25)
+  future::plan(future::sequential)
+  future::plan(future::multisession, workers = 2)
+  expect_equal(maihda_refit_workers(), 2)
+  mine <- lapply(1:2, function(i) future::future(10 * i, globals = list(i = i)))
+  expect_equal(pb_quiet(unlist(lapply(mine, future::value))), c(10, 20))
 })

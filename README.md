@@ -334,6 +334,7 @@ vignette("introduction", package = "MAIHDA")
 - WeMix (>= 4.0.0) - for design-weighted (survey) models via `sampling_weights`
 - ordinal - for cumulative link mixed models
 - MASS - for fixed-theta negative-binomial family objects
+- future - for running bootstrap refits in parallel (`?maihda_parallel`)
 - shiny, bslib, DT, plotly, shinyjs, shinycssloaders, future, promises - for the interactive dashboard (`run_maihda_app()`)
 - haven - for uploading SPSS (.sav) / Stata (.dta) files in the dashboard
 - knitr, rmarkdown - for building vignettes

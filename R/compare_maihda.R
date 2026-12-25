@@ -1262,7 +1262,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
                         conf_level = conf_level)
         list(model = model, summ = summ, error = NULL)
       },
-      error = function(e) list(model = NULL, summ = NULL, error = conditionMessage(e))
+      error = function(e) list(model = NULL, summ = NULL, error = maihda_error_text(e))
     )
 
     if (!is.null(fit_obj$error)) {
@@ -1361,7 +1361,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
             )
             calculate_pcv(fit_obj$model, adj_model, estimation = estimation)
           }, error = function(e) {
-            pcv_err <<- conditionMessage(e)
+            pcv_err <<- maihda_error_text(e)
             pcv_one_level <<- maihda_one_level_factor_error(e)
             NULL
           })

@@ -51,6 +51,8 @@
 * `maihda_describe()` no longer stops on a two-level factor with an unused third level, nor on a factor with an explicit `NA` level.
 * `compare_maihda_groups()` without `bootstrap = TRUE` refuses an impossible `conf_level` before any fit; it fitted every group and reported each as a failed fit.
 * `maihda_table()` and `maihda_interactions()` warn, as `summary()` does, about a saved binomial analysis fitted with WeMix's internal centring, and `maihda_table()` says in `$strata_note` and in print why no strata are ranked when their predictions cannot be computed.
+* A glmer refit that stops half way (an interrupt, `options(warn = 2)`, a restart that fails) leaves a model fitted with `offset =` as it was and, under `na.action = na.fail` or `na.pass`, the offset column of the data; it changed them, and later draws, summaries and predictions were wrong without a message.
+* A time limit (`setTimeLimit()`, `R.utils::withTimeout()`) stops a bootstrap, the fit of a growth model and a call of `maihda()` or `compare_maihda_groups()`; it was taken for a refit, a PCV or a group that failed.
 
 ## Documentation
 

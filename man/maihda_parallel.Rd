@@ -25,21 +25,39 @@ refits run in your session.
 
 \strong{Results.} The outcomes are simulated in your session. On one computer the same
 \code{set.seed()} therefore gives the same numbers, warnings and messages with any number
-of workers.
+of workers, with three exceptions. On a processor with performance and efficiency cores the
+last digits, and so a convergence warning, can differ. \code{\link{maihda_contrasts}} and
+\code{\link{maihda_proportional_odds_test}} draw all their random numbers before the first
+refit, so what you draw after a call that an interrupt or a handler of yours ended early can
+differ. And the workers give R's own warnings in the language your session had when they
+started.
 
 \strong{When it pays.} Starting the workers and loading the package there takes several
 seconds, and each worker holds a copy of the package and of the model, a few hundred
-megabytes of memory. Binomial, count and growth models, whose refits take from tenths of
-a second to several seconds each, gain most. A Gaussian model without growth terms refits
-in a few hundredths of a second and gains little. Use no more workers than the computer
-has cores.
+megabytes of memory. The simulated outcomes come on top: about 8 bytes for each row and
+draw in your session (800 MB for 100,000 rows and 1000 draws), and as much again shared
+among the workers. Binomial, count and growth models, whose refits take from tenths of a
+second to tens of seconds each, gain most. A Gaussian model without growth terms refits in
+a few hundredths of a second and gains little. Use no more workers than the computer has
+cores.
 
 \strong{What the workers need.} They need the versions of \pkg{MAIHDA} and \pkg{lme4}
-that your session has. They have neither the functions and objects of your workspace nor
-the packages you attached. The refits of a growth model evaluate its formula again, so
-write \code{splines::ns(age, 3)} there, not \code{ns(age, 3)}; an optimiser of your own,
-named in \code{control}, is out of reach for any model. Refits that a worker cannot do as
-your session does run in your session instead, and a message says why.
+(and of \pkg{ordinal} for \code{\link{maihda_proportional_odds_test}}) that your session
+has. Only the version numbers are compared, so restart R after you install a package, and
+start the plan again. Unless they are forks of your session (a \code{multicore} plan), the
+workers have neither the functions and objects of your workspace nor the packages you
+attached. The refits of a growth model evaluate its formula again, so write
+\code{splines::ns(age, 3)} there, not \code{ns(age, 3)}; an optimiser of your own, named in
+\code{control}, is out of reach for any model. Refits that a worker cannot do as your
+session does run in your session instead, and a message says why.
+
+\strong{Workers in use.} Only free workers get refits, and with fewer than two the refits
+run in your session, also with a message. A worker that has done a future of yours is free
+once you have asked for its value. After an interrupt or a time limit
+(\code{\link{setTimeLimit}}) end the plan with \code{future::plan(future::sequential)} and
+start it again: the workers of a \code{multisession} or \code{multicore} plan have been
+stopped. Those of a cluster of your own (\code{plan(cluster, workers = cl)}) finish their
+refits first, so make that cluster again as well before you use it for anything else.
 
 Bayesian models (\code{engine = "brms"}) have posterior intervals and no bootstrap;
 \code{cores} in \code{\link{fit_maihda}} or \code{\link{maihda}} runs their chains in
