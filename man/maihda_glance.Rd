@@ -16,7 +16,15 @@
 \arguments{
 \item{x}{A \code{maihda_summary}, \code{maihda_model}, or \code{maihda_analysis}.}
 
-\item{...}{Unused, for S3 consistency.}
+\item{...}{For a fitted model, the options of \code{\link{summary.maihda_model}}:
+\code{bootstrap = TRUE} and \code{n_boot} give the VPC of an \pkg{lme4} fit its
+interval, and \code{conf_level} (or \code{conf.level}, its name in broom) sets the
+level; the others change nothing in this row. The row of a \code{maihda_summary} or
+a \code{maihda_analysis} is computed already, so these options are an error there,
+except the \code{conf_level} it was computed with: give \code{bootstrap},
+\code{n_boot} and \code{conf_level}, by these names, to
+\code{\link[=summary.maihda_model]{summary}} or \code{\link{maihda}}. Any other
+argument is ignored.}
 }
 \value{
 A one-row \code{tibble}. \code{glance.maihda_analysis} adds \code{pcv}
