@@ -236,6 +236,7 @@ test_that("a WeMix fit beside poly(log(z), 2) chooses and codes the outcome on i
                "cumulative")
   # mix() is handed the same 0/1 outcome and binomial family whether the family is given
   # or chosen; it was refused as an aggregated response when given.
+  skip_if_not_installed("WeMix")  # fit_maihda() asks for it before the function mocked here
   handed <- list()
   local_mocked_bindings(maihda_fit_wemix = function(formula, data, family, ...) {
     handed[[length(handed) + 1L]] <<- list(data = data, family = family$family)
