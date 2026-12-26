@@ -67,6 +67,10 @@ A list containing:
   \item{reml_available}{Logical; \code{TRUE} when \code{estimation = "REML"} would
     compare REML-type variances for these two models (binomial or Poisson
     \code{glmer} fits it accepts)}
+  \item{dispersion_fixed}{Present, and \code{TRUE}, when \pkg{lme4} estimated a compared
+    variance with the model's dispersion held at 1, so that the PCV can be far off (see
+    Details). The function warns, and \code{print()} repeats the warning in place of its
+    note on \code{ml_variances}}
   \item{pcv_fitted, var_model1_fitted, var_model2_fitted}{Present when
     \code{estimation_used} is \code{"REML"}: the PCV and the two variances as fitted
     by maximum likelihood, the values \code{estimation = "fitted"} returns}
@@ -181,6 +185,14 @@ individual-level covariate, as in the \code{\link{stepwise_pcv}} steps that
 add one). The count families' level-1 variance is not a fixed constant, but
 as with any non-identity link the same non-collapsibility logic applies in
 attenuated form. Gaussian identity-link PCVs are not subject to this.
+
+\strong{Families with a dispersion parameter.} A Gamma, an inverse Gaussian or a
+non-identity Gaussian model has a dispersion (for the Gaussian, the residual variance) to
+estimate beside the between-stratum variance. An \pkg{lme4} older than 2.1-0 holds the
+dispersion at 1 while it estimates that variance: the further the dispersion is from 1,
+the further off the variance and the PCV can be. The function warns about such a fit, and
+says the same where it stops because model1's variance is zero: refit the models with
+\pkg{lme4} 2.1-0 or later.
 
 When bootstrap = TRUE, the function uses a parametric bootstrap: it simulates
 new responses from model2 and refits both models with \code{lme4::refit()} for

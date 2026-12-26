@@ -205,6 +205,10 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #'     the conditional dominance matrix (variables x adjustment-set size) and
 #'     the pairwise complete-dominance matrix.}
 #'   \item{covariates}{The covariates held in every model (\code{NULL} when none).}
+#'   \item{dispersion_fixed}{Present, and \code{TRUE}, for a Gamma, an inverse Gaussian or
+#'     a non-identity Gaussian model fitted by an \pkg{lme4} older than 2.1-0: the PCV can
+#'     then be far off (see \code{\link{calculate_pcv}}). The function warns, and
+#'     \code{print()} repeats the warning.}
 #'   \item{method, approx, n_perm, n_fits, n_obs, engine, family, context,
 #'     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
 #'     interval_reliable, estimation, estimation_used, ml_variances}{Metadata;
@@ -510,6 +514,7 @@ pcv_importance <- function(data, outcome, vars,
                   # rather than genuine attenuation (parallel to calculate_pcv()'s
                   # adjusted-model boundary flag).
                   at_boundary = maihda_pcv_null_at_boundary(mod),
+                  dispersion_fixed = maihda_glmer_dispersion_fixed(mod$model),
                   model = if (keep_models) mod$model else NULL,
                   family_key = maihda_model_family_key(mod),
                   family_name = maihda_model_family_name(mod))
@@ -525,7 +530,8 @@ pcv_importance <- function(data, outcome, vars,
   # which passes a plain > 0 test) would explode the whole attribution. The lme4
   # singularity guard calculate_pcv()/stepwise_pcv() apply covers both.
   if (isTRUE(null_entry$at_boundary)) {
-    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates))
+    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates),
+                                    null_entry$dispersion_fixed, "pcv_importance")
   }
   # The other engines (brms/wemix/ordinal) are not flagged above; a non-positive
   # null variance there still has no PCV to attribute.
@@ -665,6 +671,12 @@ pcv_importance <- function(data, outcome, vars,
   )
   # Added only when covariates are held, so a result without them is unchanged.
   result$covariates <- covariates
+  # Likewise added only where it holds. Every subset model is fitted by the lme4 loaded,
+  # under one family, so the null model tells for all of them.
+  if (null_entry$dispersion_fixed) {
+    result$dispersion_fixed <- TRUE
+    warning(maihda_pcv_dispersion_text("pcv_importance"), call. = FALSE)
+  }
 
   # ---- parametric bootstrap ---------------------------------------------------
   # Simulate responses from the FULL model (all vars -- the analogue of
@@ -870,6 +882,10 @@ print.maihda_pcv_importance <- function(x, digits = 4, ...) {
       "between-stratum variance; signed values are reported (no normalisation).\n")))
   }
   latent_caveat <- !is.na(x$family_name) && !identical(x$family_name, "gaussian")
+  if (isTRUE(x$dispersion_fixed)) {
+    cat(pal$warn(maihda_pcv_dispersion_note("pcv_importance")))
+    if (latent_caveat) cat("\n")
+  }
   if (maihda_pcv_show_ml_note(x)) {
     # The note opens with a blank line, and one more sets the latent-scale caveat apart
     # from it. pcv_importance() takes no estimation = "REML", so the note does not name
