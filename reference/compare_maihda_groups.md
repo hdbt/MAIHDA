@@ -79,7 +79,10 @@ compare_maihda_groups(
   [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
   a binary outcome is auto-detected once, over the rows of all groups
   together, and switched to "binomial" (with a warning) so every group
-  uses the same family.
+  uses the same family. A family or link without a VPC, such as
+  `Gamma(link = "log")`, is an error before any group is fitted
+  ([`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  lists those that have one).
 
 - shared_strata:
 

@@ -381,14 +381,14 @@ b <- maihda(Obese ~ Age + Gender + Race + (1 | Gender:Race),
 fixed <- maihda_table(b, include_fixed = TRUE)$fixed_effects
 cbind(fixed[c("model", "term")], exp(fixed[c("estimate", "conf.low", "conf.high")]))
 #>      model         term  estimate  conf.low conf.high
-#> 1     null  (Intercept) 0.4502766 0.3195766 0.6344301
+#> 1     null  (Intercept) 0.4502766 0.3195749 0.6344334
 #> 2     null          Age 1.0037311 0.9992129 1.0082698
-#> 3 adjusted  (Intercept) 0.7496707 0.5146058 1.0921100
-#> 4 adjusted          Age 1.0035637 0.9990399 1.0081080
-#> 5 adjusted   Gendermale 0.9089467 0.6904461 1.1965945
-#> 6 adjusted RaceHispanic 0.6629228 0.4132688 1.0633919
-#> 7 adjusted  RaceMexican 0.7981640 0.5164898 1.2334529
-#> 8 adjusted    RaceWhite 0.6509953 0.4540742 0.9333164
-#> 9 adjusted    RaceOther 0.2793742 0.1721439 0.4533994
+#> 3 adjusted  (Intercept) 0.7496810 0.5146108 1.0921293
+#> 4 adjusted          Age 1.0035635 0.9990397 1.0081078
+#> 5 adjusted   Gendermale 0.9089350 0.6904358 1.1965816
+#> 6 adjusted RaceHispanic 0.6629343 0.4132752 1.0634123
+#> 7 adjusted  RaceMexican 0.7981734 0.5164968 1.2334649
+#> 8 adjusted    RaceWhite 0.6510034 0.4540785 0.9333308
+#> 9 adjusted    RaceOther 0.2793763 0.1721458 0.4534013
 # }
 ```

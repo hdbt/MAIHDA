@@ -181,23 +181,36 @@ fit_maihda(
   and the number of rows: no model of it can be estimated. Under
   [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html),
   so is any outcome with one value on those rows. `engine = "lme4"`
-  leaves such an outcome to `glmer()`, which stops on it by default.
-  Although any valid family object is accepted for fitting, the MAIHDA
-  variance summaries
-  ([`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md),
-  VPC/ICC, PCV) are only defined for `gaussian("identity")`, the
-  binomial/Bernoulli families with a logit, probit, or complementary
-  log-log (`cloglog`) link (latent level-1 variance \\\pi^2/3\\, 1, and
-  \\\pi^2/6\\ respectively), `poisson("log")`, and the negative binomial
-  with a log link (level-1 variance `log(1 + 1/lambda + 1/theta)` at the
-  *marginal* expected count `lambda`; Nakagawa, Johnson & Schielzeth
-  2017 – see
+  leaves such an outcome to `glmer()`, which stops on it by default. A
+  VPC/ICC needs a level-1 variance on the scale of the stratum variance,
+  which is defined for `gaussian("identity")`, the binomial/Bernoulli
+  families with a logit, probit, or complementary log-log (`cloglog`)
+  link (latent level-1 variance \\\pi^2/3\\, 1, and \\\pi^2/6\\
+  respectively), the ordinal families (the same values: cumulative with
+  a logit or probit link, and brms's `sratio()`, `cratio()` and `acat()`
+  with any of the three links), `poisson("log")`, and the negative
+  binomial with a log link (level-1 variance
+  `log(1 + 1/lambda + 1/theta)` at the *marginal* expected count
+  `lambda`; Nakagawa, Johnson & Schielzeth 2017 – see
   [`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)
-  for how `lambda` is computed). Other families (for example
-  `Gamma(link = "log")`) will fit, but
-  [`summary()`](https://rdrr.io/r/base/summary.html) and the VPC/PCV
-  helpers will stop with an "not implemented" error because no level-1
-  variance is defined for them.
+  for how `lambda` is computed). `fit_maihda()` refuses any other link
+  of a cumulative or negative binomial model. It fits any other family
+  or link that the engine can, such as `Gamma(link = "log")`, after a
+  message: [`summary()`](https://rdrr.io/r/base/summary.html) stops on
+  that model, and so do the functions built on
+  [`summary()`](https://rdrr.io/r/base/summary.html), such as
+  [`compare_maihda`](https://hdbt.github.io/MAIHDA/reference/compare_maihda.md).
+  [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  refuse such a family before they fit anything.
+  [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
+  [`stepwise_pcv`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  compare stratum variances only and take it. (With `engine = "lme4"`
+  that needs lme4 2.1-0 or later for a Gamma, an inverse Gaussian or a
+  non-identity Gaussian model: an older one misestimates the stratum
+  variance, and the PCV can be far off.)
 
 - autobin:
 

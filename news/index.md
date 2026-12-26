@@ -353,6 +353,19 @@
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   without `bootstrap = TRUE` refuses an impossible `conf_level` before
   any fit; it fitted every group and reported each as a failed fit.
+- [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  refuse a family or link without a VPC, such as `Gamma(link = "log")`,
+  `binomial(link = "cauchit")` or `poisson(link = "sqrt")`, before any
+  fit and name those that have one;
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) fitted
+  its models first and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  reported every group as a failed fit.
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  still fits such a model and says before the fit that
+  [`summary()`](https://rdrr.io/r/base/summary.html) will stop on it
+  ([\#87](https://github.com/hdbt/MAIHDA/issues/87)).
 - [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   and
   [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)
