@@ -119,7 +119,9 @@
 #'   and the same resolved family is then used for the group comparison so all
 #'   models agree. An outcome with one value on every row the model fits is then an
 #'   error, and in the group comparison a group whose outcome has one value is skipped
-#'   with a warning, as in \code{\link{compare_maihda_groups}}.
+#'   with a warning, as in \code{\link{compare_maihda_groups}}. A family or link without
+#'   a VPC, such as \code{Gamma(link = "log")}, is an error before any model is fitted
+#'   (\code{\link{fit_maihda}} lists those that have one).
 #' @param decomposition How to decompose the intersectional inequality into additive
 #'   and interaction parts. \code{"two-model"} (default) is the classic MAIHDA
 #'   approach: a null model and an adjusted model (the dimensions' additive main
@@ -657,6 +659,13 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
            "\"brms\" for a contextual cross-classified cumulative model.",
            call. = FALSE)
     }
+  }
+
+  # The summaries of both models give a VPC, so a family without one is refused before the
+  # first fit. The WeMix and ordinal engines take fewer families, and fit_maihda() refuses
+  # the others before it fits.
+  if (!missing(family) && isTRUE(engine %in% c("lme4", "brms"))) {
+    maihda_check_vpc_family(maihda_resolve_family_spec(family), engine, "maihda()")
   }
 
   # estimation = "REML" exists for the two-model PCV only, and not on every engine.

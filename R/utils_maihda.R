@@ -6211,43 +6211,138 @@ maihda_count_marginal_mu_brms <- function(model,
   pmax(exp(eta + v / 2), .Machine$double.eps)
 }
 
+# ---- the families and links with a VPC ---------------------------------------
+
+# The binary and ordinal families, whose level-1 variance is that of the latent residual the
+# link implies (maihda_latent_level1_variance()).
+.maihda_latent_families <- c("binomial", "bernoulli", "quasibinomial", "cumulative", "sratio",
+                             "cratio", "acat")
+
+# The links under which a model of `family` has a level-1 variance on the scale of its
+# stratum variance, and so a VPC; character(0) for a family without one. `family` is a
+# canonical name (maihda_normalize_family_name()). The level-1 variance functions below, the
+# refusal of maihda() and compare_maihda_groups() before they fit (maihda_check_vpc_family())
+# and the note of fit_maihda() (maihda_note_no_vpc()) all read this function, so a family is
+# refused exactly where its VPC cannot be computed.
+maihda_vpc_links <- function(family) {
+  if (identical(family, "cumulative")) {
+    return(.maihda_ordinal_links)
+  }
+  if (family %in% .maihda_latent_families) {
+    return(c("logit", "probit", "cloglog"))
+  }
+  switch(family, gaussian = "identity", poisson = , negbinomial = "log", character(0))
+}
+
+# TRUE when a model of `fam`, a family object or a list with $family and $link, has a VPC.
+maihda_family_has_vpc <- function(fam) {
+  name <- maihda_normalize_family_name(fam$family)
+  is.character(name) && length(name) == 1L &&
+    isTRUE(fam$link %in% maihda_vpc_links(name))
+}
+
+# Why summary() has no VPC for a model of `fam`, and for which families and links it has one:
+# with engine = "brms" also those that brms alone fits.
+maihda_no_vpc_reason <- function(fam, engine = NULL) {
+  name <- maihda_normalize_family_name(fam$family)
+  # The residual variance of a Gaussian model is on the response scale and its stratum
+  # variance on the link scale, which are the same scale under the identity link only.
+  if (identical(name, "gaussian")) {
+    return(paste0(
+      "VPC/ICC is not available for a Gaussian model with a non-identity link ",
+      "(here '", fam$link, "'): the residual variance is on the response scale while ",
+      "the between-stratum variance is on the link scale, so their ratio is not a ",
+      "valid variance partition. Use the identity link, or transform the ",
+      "outcome and use gaussian(link = \"identity\")."))
+  }
+  is_brms <- identical(engine, "brms")
+  families <- c("gaussian", "binomial", if (is_brms) "bernoulli", "poisson",
+                "negbinomial", "cumulative", if (is_brms) c("sratio", "cratio", "acat"))
+  pairs <- vapply(families, function(f) {
+    paste0(f, "(", paste(maihda_vpc_links(f), collapse = ", "), ")")
+  }, character(1))
+  last <- length(pairs)
+  paste0("VPC residual variance is not implemented for ", if (is_brms) "brms ",
+         "family '", name, "' with link '", fam$link, "'. The VPC is available for ",
+         paste(pairs[-last], collapse = ", "), " and ", pairs[last], ".")
+}
+
+# Stop where the level-1 variance of a fitted model without a VPC is asked for.
+maihda_stop_no_vpc <- function(fam, engine = NULL) {
+  if (!maihda_family_has_vpc(fam)) {
+    stop(maihda_no_vpc_reason(fam, engine), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# maihda() and compare_maihda_groups() report the VPC of every model they fit, so `fn` stops
+# on a family without one before it fits any. The links fit_maihda() refuses itself come
+# first, in its words.
+maihda_check_vpc_family <- function(family, engine, fn) {
+  maihda_check_family_link(family)
+  if (!maihda_family_has_vpc(family)) {
+    stop(fn, ": ", maihda_no_vpc_reason(family, engine), " No model was fitted. ",
+         "fit_maihda() fits a model without a VPC, if ", engine, " can.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# fit_maihda() fits a model without a VPC and says so before the fit, which can take long: a
+# message, because a warning would be shown after it. The class lets the functions that need
+# no VPC leave the note out (maihda_without_vpc_note()).
+maihda_note_no_vpc <- function(family, engine) {
+  if (!maihda_family_has_vpc(family)) {
+    text <- paste0("fit_maihda(): summary() will stop on this model. ",
+                   maihda_no_vpc_reason(family, engine), "\n")
+    message(structure(class = c("maihda_no_vpc_note", "message", "condition"),
+                      list(message = text, call = NULL)))
+  }
+  invisible(NULL)
+}
+
+# Evaluate `expr`, a fit_maihda() call whose VPC is not read, without that note.
+maihda_without_vpc_note <- function(expr) {
+  withCallingHandlers(expr, maihda_no_vpc_note = function(m) {
+    invokeRestart("muffleMessage")
+  })
+}
+
+# The latent-scale level-1 variance of a binary or ordinal model: that of the logistic
+# (logit), standard normal (probit) or Gumbel (cloglog) distribution its link gives the
+# latent residual. pi^2 / 6 for cloglog is the standard value in the multilevel and
+# discrete-time survival literature. The between-stratum variance is estimated on the same
+# scale, so their ratio is a latent-scale VPC (maihda_vpc_response() maps the same effects
+# through the inverse link). NULL for any other family.
+maihda_latent_level1_variance <- function(fam) {
+  if (!fam$family %in% .maihda_latent_families) {
+    return(NULL)
+  }
+  switch(fam$link, logit = (pi^2) / 3, probit = 1, cloglog = (pi^2) / 6)
+}
+
+# The end of the level-1 variance functions, for a model no branch gave one: brms had no
+# residual SD to read, or the family is in maihda_vpc_links() without a branch of its own.
+maihda_stop_no_level1_variance <- function(fam) {
+  stop("The level-1 variance of family '", fam$family, "' with link '", fam$link,
+       "' could not be computed.", call. = FALSE)
+}
+
 maihda_residual_variance_lme4 <- function(model, vc = lme4::VarCorr(model),
                                           approximation = "lognormal") {
   fam <- maihda_family(model)
   if (is.null(fam)) {
     stop("Unable to determine model family for residual variance calculation.")
   }
+  maihda_stop_no_vpc(fam)
 
-  latent_families <- c("binomial", "bernoulli", "quasibinomial", "cumulative", "sratio", "cratio", "acat", "ordinal")
   if (fam$family == "gaussian") {
-    # Only the identity link yields a coherent VPC: attr(vc, "sc")^2 is the
-    # residual variance on the response scale, while the between-stratum variance
-    # is on the linear-predictor (link) scale. With a non-identity link (e.g.
-    # gaussian(link = "log")) the two live on different scales, so their ratio is
-    # not a valid variance partition.
-    maihda_stop_gaussian_non_identity_vpc(fam$link)
     return(maihda_gaussian_residual_variance_lme4(model, vc))
   }
-  if (fam$family %in% latent_families && fam$link == "logit") {
-    return((pi^2) / 3)
+  latent <- maihda_latent_level1_variance(fam)
+  if (!is.null(latent)) {
+    return(latent)
   }
-  if (fam$family %in% latent_families && fam$link == "probit") {
-    return(1)
-  }
-  if (fam$family %in% latent_families && fam$link == "cloglog") {
-    # The complementary log-log link places the latent residual on a Gumbel
-    # (extreme-value type I) distribution, whose variance is pi^2/6 -- the
-    # extreme-value analogue of the logistic's pi^2/3 (logit) and the normal's 1
-    # (probit). This is the standard latent-scale level-1 variance for cloglog in
-    # the multilevel / discrete-time-survival literature, and it is the scale on
-    # which the between-stratum variance is estimated, so their ratio is a valid
-    # latent-scale VPC. (maihda_vpc_response() maps the same effects through the
-    # cloglog inverse link and complements it on the response scale.) Cumulative
-    # (ordinal) cloglog never reaches here -- fit_maihda() rejects it up front via
-    # maihda_ordinal_check_family() -- so only the binomial-type families arrive.
-    return((pi^2) / 6)
-  }
-  if (fam$family == "poisson" && fam$link == "log") {
+  if (fam$family == "poisson") {
     # Stryhn et al. (2006) latent-scale level-1 variance approximation
     # log(1 + 1/lambda) by default, evaluated at the MARGINAL expected count
     # lambda = mean_i exp(x_i'beta + v_i/2) (see maihda_count_marginal_mu_lme4)
@@ -6265,7 +6360,7 @@ maihda_residual_variance_lme4 <- function(model, vc = lme4::VarCorr(model),
     return(maihda_count_level1_variance(mu, w = maihda_fit_prior_weights(model),
                                         approximation = approximation))
   }
-  if (fam$family == "negbinomial" && fam$link == "log") {
+  if (fam$family == "negbinomial") {
     # Negative-binomial analogue of the Poisson approximation above: the
     # lognormal latent-scale level-1 variance ln(1 + 1/lambda + 1/theta) of
     # Nakagawa, Johnson & Schielzeth (2017, J R Soc Interface 14:20170213),
@@ -6279,22 +6374,7 @@ maihda_residual_variance_lme4 <- function(model, vc = lme4::VarCorr(model),
                                         approximation = approximation))
   }
 
-  stop("VPC residual variance is not implemented for family '", fam$family,
-       "' with link '", fam$link, "'.")
-}
-
-# A Gaussian model with a non-identity link mixes a response-scale residual
-# variance with a link-scale between-stratum variance, so no valid VPC/ICC exists.
-# Raise one clear, shared error rather than silently returning an invalid ratio.
-maihda_stop_gaussian_non_identity_vpc <- function(link) {
-  if (identical(link, "identity")) {
-    return(invisible(NULL))
-  }
-  stop("VPC/ICC is not available for a Gaussian model with a non-identity link ",
-       "(here '", link, "'): the residual variance is on the response scale while ",
-       "the between-stratum variance is on the link scale, so their ratio is not a ",
-       "valid variance partition. Refit with the identity link, or transform the ",
-       "outcome and use gaussian(link = \"identity\").", call. = FALSE)
+  maihda_stop_no_level1_variance(fam)
 }
 
 maihda_residual_variance_brms <- function(model,
@@ -6303,12 +6383,9 @@ maihda_residual_variance_brms <- function(model,
   if (is.null(fam)) {
     stop("Unable to determine brms model family for residual variance calculation.")
   }
+  maihda_stop_no_vpc(fam, "brms")
 
-  latent_families <- c("binomial", "bernoulli", "quasibinomial", "cumulative", "sratio", "cratio", "acat", "ordinal")
   if (fam$family == "gaussian") {
-    # See maihda_residual_variance_lme4(): a non-identity Gaussian link mixes a
-    # response-scale residual with a link-scale random effect, so the VPC is invalid.
-    maihda_stop_gaussian_non_identity_vpc(fam$link)
     sigma_est <- tryCatch(stats::sigma(model), error = function(e) NA_real_)
     if (length(sigma_est) > 0 && is.finite(sigma_est[1])) {
       return(as.numeric(sigma_est[1]^2))
@@ -6319,19 +6396,11 @@ maihda_residual_variance_brms <- function(model,
       return(as.numeric(vc[[residual_name[1]]]$sd[1, "Estimate"]^2))
     }
   }
-  if (fam$family %in% latent_families && fam$link == "logit") {
-    return((pi^2) / 3)
+  latent <- maihda_latent_level1_variance(fam)
+  if (!is.null(latent)) {
+    return(latent)
   }
-  if (fam$family %in% latent_families && fam$link == "probit") {
-    return(1)
-  }
-  if (fam$family %in% latent_families && fam$link == "cloglog") {
-    # Gumbel (extreme-value) latent residual variance pi^2/6; see
-    # maihda_residual_variance_lme4() for the derivation. Cumulative cloglog is
-    # rejected at fit time, so only binomial-type families reach here.
-    return((pi^2) / 6)
-  }
-  if (fam$family == "poisson" && fam$link == "log") {
+  if (fam$family == "poisson") {
     # Stryhn et al. (2006) latent-scale level-1 variance approximation
     # log(1 + 1/lambda), at the MARGINAL expected count (posterior-mean fixed
     # part + lognormal RE-variance correction; see maihda_count_marginal_mu_brms
@@ -6341,7 +6410,7 @@ maihda_residual_variance_brms <- function(model,
     return(maihda_count_level1_variance(mu, w = maihda_fit_prior_weights(model),
                                         approximation = approximation))
   }
-  if (fam$family == "negbinomial" && fam$link == "log") {
+  if (fam$family == "negbinomial") {
     # Nakagawa, Johnson & Schielzeth (2017) lognormal latent-scale level-1
     # variance ln(1 + 1/lambda + 1/theta); brms's 'shape' parameter IS theta.
     # Evaluated at the marginal expected counts (posterior-mean plug-ins) and
@@ -6359,8 +6428,7 @@ maihda_residual_variance_brms <- function(model,
                                         approximation = approximation))
   }
 
-  stop("VPC residual variance is not implemented for brms family '", fam$family,
-       "' with link '", fam$link, "'.")
+  maihda_stop_no_level1_variance(fam)
 }
 
 # ---- brms VPC/ICC from posterior draws -------------------------------------
@@ -6556,14 +6624,10 @@ maihda_residual_variance_draws_brms <- function(model, draws,
   if (is.null(fam)) {
     stop("Unable to determine brms model family for residual variance calculation.")
   }
+  maihda_stop_no_vpc(fam, "brms")
 
   n <- nrow(draws)
-  latent_families <- c("binomial", "bernoulli", "quasibinomial", "cumulative",
-                       "sratio", "cratio", "acat", "ordinal")
-
   if (fam$family == "gaussian") {
-    # A non-identity Gaussian link mixes scales (see maihda_residual_variance_lme4()).
-    maihda_stop_gaussian_non_identity_vpc(fam$link)
     if ("sigma" %in% names(draws)) {
       return(as.numeric(draws[["sigma"]])^2)
     }
@@ -6573,19 +6637,12 @@ maihda_residual_variance_draws_brms <- function(model, draws,
     }
     stop("Could not extract residual SD draws ('sigma') from the gaussian brms model.")
   }
-  if (fam$family %in% latent_families && fam$link == "logit") {
-    return(rep((pi^2) / 3, n))
+  # A constant, the same in every draw.
+  latent <- maihda_latent_level1_variance(fam)
+  if (!is.null(latent)) {
+    return(rep(latent, n))
   }
-  if (fam$family %in% latent_families && fam$link == "probit") {
-    return(rep(1, n))
-  }
-  if (fam$family %in% latent_families && fam$link == "cloglog") {
-    # Gumbel (extreme-value) latent residual variance pi^2/6, constant across
-    # draws; see maihda_residual_variance_lme4(). Cumulative cloglog is rejected at
-    # fit time, so only binomial-type families reach here.
-    return(rep((pi^2) / 6, n))
-  }
-  if (fam$family == "poisson" && fam$link == "log") {
+  if (fam$family == "poisson") {
     # Per-draw marginal mean for the intercept-only VPC path (propagates
     # fixed-effect + RE-variance uncertainty); NULL means fall back to the
     # documented posterior-mean plug-in (random-slope / longitudinal structure).
@@ -6599,7 +6656,7 @@ maihda_residual_variance_draws_brms <- function(model, draws,
     return(rep(maihda_count_level1_variance(mu, w = w,
                                             approximation = approximation), n))
   }
-  if (fam$family == "negbinomial" && fam$link == "log") {
+  if (fam$family == "negbinomial") {
     # Nakagawa et al. (2017) ln(1 + 1/lambda + 1/theta), theta = brms 'shape'.
     # The shape draws are always propagated; lambda is computed per draw for the
     # intercept-only path and held at the posterior-mean plug-in otherwise (see
@@ -6622,8 +6679,7 @@ maihda_residual_variance_draws_brms <- function(model, draws,
                   numeric(1)))
   }
 
-  stop("VPC residual variance is not implemented for brms family '", fam$family,
-       "' with link '", fam$link, "'.")
+  maihda_stop_no_level1_variance(fam)
 }
 
 # Summarise a posterior VPC/ICC from per-draw variance components. var_stratum,

@@ -1869,12 +1869,14 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   # differ in fixed effects, so apply the requested variance-estimation basis first
   # (estimation = "ML" refits a REML lmer fit with ML; "fitted", the default, keeps
   # it -- see calculate_pcv()); a no-op for glmer/wemix/ordinal binary fits used for
-  # the DA trajectory below.
+  # the DA trajectory below. The PCV reads no level-1 variance, so fit_maihda()'s note
+  # that a family has no VPC is left out.
   null_fmla <- maihda_formula_with_stratum(outcome, as.character(covariates))
   null_mod <- maihda_pcv_apply_estimation(
-    fit_maihda(null_fmla, data, engine = engine,
-               family = family, context = context,
-               sampling_weights = sampling_weights), estimation)
+    maihda_without_vpc_note(
+      fit_maihda(null_fmla, data, engine = engine,
+                 family = family, context = context,
+                 sampling_weights = sampling_weights)), estimation)
   null_var <- maihda_pcv_between_variance(null_mod)
   # Track whether any model kept its REML fit because an ML refit was skipped at the
   # boundary or FAILED (see maihda_pcv_refit_ml()); under estimation = "ML" either makes
@@ -1970,9 +1972,10 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
 
     fmla <- maihda_formula_with_stratum(outcome, c(covariates, current_terms))
     mod <- maihda_pcv_apply_estimation(
-      fit_maihda(fmla, data, engine = engine,
-                 family = family, context = context,
-                 sampling_weights = sampling_weights), estimation)
+      maihda_without_vpc_note(
+        fit_maihda(fmla, data, engine = engine,
+                   family = family, context = context,
+                   sampling_weights = sampling_weights)), estimation)
 
     curr_var <- maihda_pcv_between_variance(mod)
     if (isTRUE(mod$ml_refit_skipped_boundary)) ml_refit_skipped <- TRUE

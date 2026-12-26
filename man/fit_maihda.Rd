@@ -146,17 +146,27 @@ the value and the number of rows: no model of it can be estimated. Under
 \code{brms::bernoulli()}, so is any outcome with one value on those rows.
 \code{engine = "lme4"} leaves such an outcome to \code{glmer()}, which stops on it
 by default.
-Although any valid family object is accepted for fitting, the MAIHDA variance
-summaries (\code{\link{summary.maihda_model}}, VPC/ICC, PCV) are only defined
-for \code{gaussian("identity")}, the binomial/Bernoulli families with a logit,
-probit, or complementary log-log (\code{cloglog}) link (latent level-1 variance
-\eqn{\pi^2/3}, 1, and \eqn{\pi^2/6} respectively), \code{poisson("log")}, and the negative binomial with a log
-link (level-1 variance \code{log(1 + 1/lambda + 1/theta)} at the
-\emph{marginal} expected count \code{lambda}; Nakagawa, Johnson & Schielzeth
-2017 -- see \code{\link{summary.maihda_model}} for how \code{lambda} is
-computed). Other families (for example \code{Gamma(link = "log")})
-will fit, but \code{summary()} and the VPC/PCV helpers will stop with an
-"not implemented" error because no level-1 variance is defined for them.}
+A VPC/ICC needs a level-1 variance on the scale of the stratum variance, which is
+defined for \code{gaussian("identity")}, the binomial/Bernoulli families with a
+logit, probit, or complementary log-log (\code{cloglog}) link (latent level-1
+variance \eqn{\pi^2/3}, 1, and \eqn{\pi^2/6} respectively), the ordinal families
+(the same values: cumulative with a logit or probit link, and \pkg{brms}'s
+\code{sratio()}, \code{cratio()} and \code{acat()} with any of the three links),
+\code{poisson("log")}, and the negative binomial with a log link (level-1 variance
+\code{log(1 + 1/lambda + 1/theta)} at the \emph{marginal} expected count
+\code{lambda}; Nakagawa, Johnson & Schielzeth 2017 -- see
+\code{\link{summary.maihda_model}} for how \code{lambda} is computed).
+\code{fit_maihda()} refuses any other link of a cumulative or negative binomial
+model. It fits any other family or link that the engine can, such as
+\code{Gamma(link = "log")}, after a message: \code{summary()} stops on that model,
+and so do the functions built on \code{summary()}, such as
+\code{\link{compare_maihda}}. \code{\link{maihda}} and
+\code{\link{compare_maihda_groups}} refuse such a family before they fit anything.
+\code{\link{calculate_pcv}}, \code{\link{stepwise_pcv}} and
+\code{\link{pcv_importance}} compare stratum variances only and take it. (With
+\code{engine = "lme4"} that needs \pkg{lme4} 2.1-0 or later for a Gamma, an inverse
+Gaussian or a non-identity Gaussian model: an older one misestimates the stratum
+variance, and the PCV can be far off.)}
 
 \item{autobin}{Logical indicating whether numeric variables used only for
 automatic strata creation should be binned by \code{\link{make_strata}}.
