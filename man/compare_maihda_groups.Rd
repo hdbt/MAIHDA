@@ -51,7 +51,9 @@ automatically for an ordinal family or an ordered-factor outcome).}
 
 \item{family}{Model family. Default "gaussian". As in \code{\link{fit_maihda}},
 a binary outcome is auto-detected once, over the rows of all groups together,
-and switched to "binomial" (with a warning) so every group uses the same family.}
+and switched to "binomial" (with a warning) so every group uses the same family.
+A family or link without a VPC, such as \code{Gamma(link = "log")}, is an error
+before any group is fitted (\code{\link{fit_maihda}} lists those that have one).}
 
 \item{shared_strata}{Logical. When TRUE (default) intersectional strata are
 defined once on the full data so that a stratum denotes the same combination

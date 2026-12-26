@@ -104,7 +104,9 @@ a binary outcome is auto-detected when \code{family} is left at the default,
 and the same resolved family is then used for the group comparison so all
 models agree. An outcome with one value on every row the model fits is then an
 error, and in the group comparison a group whose outcome has one value is skipped
-with a warning, as in \code{\link{compare_maihda_groups}}.}
+with a warning, as in \code{\link{compare_maihda_groups}}. A family or link without
+a VPC, such as \code{Gamma(link = "log")}, is an error before any model is fitted
+(\code{\link{fit_maihda}} lists those that have one).}
 
 \item{decomposition}{How to decompose the intersectional inequality into additive
 and interaction parts. \code{"two-model"} (default) is the classic MAIHDA

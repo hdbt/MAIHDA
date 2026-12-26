@@ -128,17 +128,27 @@
 #'   \code{brms::bernoulli()}, so is any outcome with one value on those rows.
 #'   \code{engine = "lme4"} leaves such an outcome to \code{glmer()}, which stops on it
 #'   by default.
-#'   Although any valid family object is accepted for fitting, the MAIHDA variance
-#'   summaries (\code{\link{summary.maihda_model}}, VPC/ICC, PCV) are only defined
-#'   for \code{gaussian("identity")}, the binomial/Bernoulli families with a logit,
-#'   probit, or complementary log-log (\code{cloglog}) link (latent level-1 variance
-#'   \eqn{\pi^2/3}, 1, and \eqn{\pi^2/6} respectively), \code{poisson("log")}, and the negative binomial with a log
-#'   link (level-1 variance \code{log(1 + 1/lambda + 1/theta)} at the
-#'   \emph{marginal} expected count \code{lambda}; Nakagawa, Johnson & Schielzeth
-#'   2017 -- see \code{\link{summary.maihda_model}} for how \code{lambda} is
-#'   computed). Other families (for example \code{Gamma(link = "log")})
-#'   will fit, but \code{summary()} and the VPC/PCV helpers will stop with an
-#'   "not implemented" error because no level-1 variance is defined for them.
+#'   A VPC/ICC needs a level-1 variance on the scale of the stratum variance, which is
+#'   defined for \code{gaussian("identity")}, the binomial/Bernoulli families with a
+#'   logit, probit, or complementary log-log (\code{cloglog}) link (latent level-1
+#'   variance \eqn{\pi^2/3}, 1, and \eqn{\pi^2/6} respectively), the ordinal families
+#'   (the same values: cumulative with a logit or probit link, and \pkg{brms}'s
+#'   \code{sratio()}, \code{cratio()} and \code{acat()} with any of the three links),
+#'   \code{poisson("log")}, and the negative binomial with a log link (level-1 variance
+#'   \code{log(1 + 1/lambda + 1/theta)} at the \emph{marginal} expected count
+#'   \code{lambda}; Nakagawa, Johnson & Schielzeth 2017 -- see
+#'   \code{\link{summary.maihda_model}} for how \code{lambda} is computed).
+#'   \code{fit_maihda()} refuses any other link of a cumulative or negative binomial
+#'   model. It fits any other family or link that the engine can, such as
+#'   \code{Gamma(link = "log")}, after a message: \code{summary()} stops on that model,
+#'   and so do the functions built on \code{summary()}, such as
+#'   \code{\link{compare_maihda}}. \code{\link{maihda}} and
+#'   \code{\link{compare_maihda_groups}} refuse such a family before they fit anything.
+#'   \code{\link{calculate_pcv}}, \code{\link{stepwise_pcv}} and
+#'   \code{\link{pcv_importance}} compare stratum variances only and take it. (With
+#'   \code{engine = "lme4"} that needs \pkg{lme4} 2.1-0 or later for a Gamma, an inverse
+#'   Gaussian or a non-identity Gaussian model: an older one misestimates the stratum
+#'   variance, and the PCV can be far off.)
 #' @param autobin Logical indicating whether numeric variables used only for
 #'   automatic strata creation should be binned by \code{\link{make_strata}}.
 #'   Default is TRUE.
@@ -991,26 +1001,15 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   family <- maihda_resolve_family_spec(family)
 
   # Recompute on the RESOLVED family (the handshake above peeked at the raw
-  # input) and validate the cumulative link: the latent-scale VPC is defined for
-  # logit and probit only. Reached for maihda_cumulative()/brms::cumulative()
-  # objects as well as the "ordinal"/"cumulative" strings.
+  # input), and refuse the links a cumulative or negative-binomial model does not take.
   is_ordinal <- maihda_family_is_ordinal(family)
-  if (is_ordinal) {
-    maihda_ordinal_check_family(family)
-  }
+  maihda_check_family_link(family)
 
   # Negative binomial in any accepted form: the "negbinomial" marker from the
   # string path, brms::negbinomial (function or object), or a fixed-theta
   # MASS::negative.binomial(theta) object, whose label "Negative Binomial(<theta>)"
-  # the normalizer maps to the canonical name. Only the log link is supported:
-  # the latent-scale level-1 variance underlying the VPC (log1p(1/mu + 1/theta))
-  # is derived for the log link, mirroring the poisson("log") restriction.
+  # the normalizer maps to the canonical name.
   is_negbin <- identical(maihda_normalize_family_name(family$family), "negbinomial")
-  if (is_negbin && !identical(family$link, "log")) {
-    stop("The negative-binomial family is only supported with the log link ",
-         "(the latent-scale level-1 variance behind the VPC/ICC is defined for ",
-         "it); this model uses link = '", family$link, "'.", call. = FALSE)
-  }
   # lme4::glmer.nb() chooses theta by maximising glmer's logLik(), which under adaptive
   # quadrature (nAGQ > 1) leaves out the saturated log-likelihood -- a term that
   # depends on theta. theta and the variance components then come out wrong without
@@ -1142,6 +1141,8 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     # mix() leaves a formula offset() out of the fit (see maihda_wemix_check_offset()).
     maihda_wemix_check_offset(formula)
   }
+
+  maihda_note_no_vpc(family, engine)
 
   # The factor levels and contrast matrices of the fitted design, kept for the engines
   # whose predictions rebuild that design by hand (wemix, ordinal; see
@@ -1998,6 +1999,24 @@ maihda_resolve_family_spec <- function(family) {
          call. = FALSE)
   }
   family
+}
+
+# The links a resolved family is refused with on every engine. A cumulative model takes
+# logit and probit, for which its latent-scale VPC is defined: maihda_cumulative() and
+# brms::cumulative() objects as well as the "ordinal" / "cumulative" strings. A
+# negative-binomial one, in any accepted form, takes log, the link its latent-scale level-1
+# variance log1p(1 / mu + 1 / theta) is derived for.
+maihda_check_family_link <- function(family) {
+  if (maihda_family_is_ordinal(family)) {
+    maihda_ordinal_check_family(family)
+  }
+  if (identical(maihda_normalize_family_name(family$family), "negbinomial") &&
+      !identical(family$link, "log")) {
+    stop("The negative-binomial family is only supported with the log link ",
+         "(the latent-scale level-1 variance behind the VPC/ICC is defined for ",
+         "it); this model uses link = '", family$link, "'.", call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 #' Print method for maihda_model

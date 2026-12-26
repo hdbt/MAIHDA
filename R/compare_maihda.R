@@ -416,6 +416,8 @@ plot.maihda_comparison <- function(x, ...) {
 #' @param family Model family. Default "gaussian". As in \code{\link{fit_maihda}},
 #'   a binary outcome is auto-detected once, over the rows of all groups together,
 #'   and switched to "binomial" (with a warning) so every group uses the same family.
+#'   A family or link without a VPC, such as \code{Gamma(link = "log")}, is an error
+#'   before any group is fitted (\code{\link{fit_maihda}} lists those that have one).
 #' @param shared_strata Logical. When TRUE (default) intersectional strata are
 #'   defined once on the full data so that a stratum denotes the same combination
 #'   in every group; this makes the stratum \emph{definitions} comparable across
@@ -965,6 +967,9 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   if (identical(engine, "wemix")) {
     maihda_wemix_check_family(fam_obj)
   }
+  # A group's row is its VPC, so a family without one is refused here: met inside the
+  # per-group fits it would report every group as a failed fit.
+  maihda_check_vpc_family(fam_obj, engine, "compare_maihda_groups()")
   # The model a group whose outcome has one value is skipped for, or NULL.
   constant_binary_model <- maihda_constant_binary_model(engine, fam_obj)
   # Under the automatic family, a group whose outcome has one value is skipped

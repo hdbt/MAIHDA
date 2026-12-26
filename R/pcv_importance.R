@@ -481,10 +481,12 @@ pcv_importance <- function(data, outcome, vars,
     terms_s <- model_terms[maihda_mask_bits(mask, k)]
     fmla <- maihda_formula_with_stratum(outcome, c(covariates, terms_s))
     mod <- tryCatch(
+      # The PCV reads no level-1 variance: no note that a family has no VPC.
       maihda_pcv_apply_estimation(
-        fit_maihda(fmla, data, engine = engine,
-                   family = family, context = context,
-                   sampling_weights = sampling_weights), estimation),
+        maihda_without_vpc_note(
+          fit_maihda(fmla, data, engine = engine,
+                     family = family, context = context,
+                     sampling_weights = sampling_weights)), estimation),
       error = function(e) {
         stop("pcv_importance(): the subset model {",
              paste(vars[maihda_mask_bits(mask, k)], collapse = ", "),
