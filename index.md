@@ -448,8 +448,7 @@ pcv_importance(data, "health_outcome", many_vars,
 [`glance()`](https://generics.r-lib.org/reference/glance.html) methods
 turn a fitted model or analysis into tidy data for tables (`gt`,
 `flextable`) and `ggplot2`, reading the quantities
-[`summary()`](https://rdrr.io/r/base/summary.html) already computes (no
-new statistics, no refit):
+[`summary()`](https://rdrr.io/r/base/summary.html) computes:
 
 ``` r
 
@@ -518,6 +517,8 @@ vignette("introduction", package = "MAIHDA")
   `sampling_weights`
 - ordinal - for cumulative link mixed models
 - MASS - for fixed-theta negative-binomial family objects
+- future - for running bootstrap refits in parallel
+  ([`?maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md))
 - shiny, bslib, DT, plotly, shinyjs, shinycssloaders, future, promises -
   for the interactive dashboard
   ([`run_maihda_app()`](https://hdbt.github.io/MAIHDA/reference/run_maihda_app.md))

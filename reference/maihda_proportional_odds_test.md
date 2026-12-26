@@ -19,7 +19,9 @@ maihda_proportional_odds_test(object, n_sim = 199, seed = NULL)
 
 - n_sim:
 
-  Number of parametric-bootstrap replicates (default 199).
+  Number of parametric-bootstrap replicates (default 199). The refits
+  can run in parallel; see
+  [`maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md).
 
 - seed:
 

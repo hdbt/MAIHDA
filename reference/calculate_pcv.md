@@ -46,7 +46,8 @@ calculate_pcv(
 
   Number of bootstrap samples if bootstrap = TRUE. Default is 1000. A
   value below about 200 warns that the interval's tail endpoints are
-  unstable (the hard minimum is 10).
+  unstable (the hard minimum is 10). The refits can run in parallel; see
+  [`maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md).
 
 - conf_level:
 

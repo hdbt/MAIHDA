@@ -94,7 +94,16 @@ needs the null+adjusted pair that only a <code>maihda_analysis</code> holds.</p>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Unused, for S3 consistency.</p></dd>
+<dd><p>For a fitted model, the options of <code><a href="summary.maihda_model.html">summary.maihda_model</a></code>:
+<code>bootstrap = TRUE</code> and <code>n_boot</code> give the VPC of an <span class="pkg">lme4</span> fit its
+interval, and <code>conf_level</code> (or <code>conf.level</code>, its name in broom) sets the
+level. An option that does not apply to this row is left out with a warning, and
+<code>bootstrap = TRUE</code> is an error for the other engines. The row of a
+<code>maihda_summary</code> or a <code>maihda_analysis</code> is computed already, so these
+options are an error there, except the <code>conf_level</code> it was computed with: give
+<code>bootstrap</code>, <code>n_boot</code> and <code>conf_level</code>, by these names, to
+<code><a href="summary.maihda_model.html">summary</a></code> or <code><a href="maihda.html">maihda</a></code>. Any other
+argument is ignored.</p></dd>
 
 </dl></div>
     <div class="section level2">

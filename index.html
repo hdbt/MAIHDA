@@ -379,7 +379,7 @@
 <div class="section level2">
 <h2 id="tidy-output-broom">Tidy output (<code>broom</code>)<a class="anchor" aria-label="anchor" href="#tidy-output-broom"></a>
 </h2>
-<p><code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code> and <code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code> methods turn a fitted model or analysis into tidy data for tables (<code>gt</code>, <code>flextable</code>) and <code>ggplot2</code>, reading the quantities <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> already computes (no new statistics, no refit):</p>
+<p><code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code> and <code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code> methods turn a fitted model or analysis into tidy data for tables (<code>gt</code>, <code>flextable</code>) and <code>ggplot2</code>, reading the quantities <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> computes:</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">analysis</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/maihda.html">maihda</a></span><span class="op">(</span><span class="va">BMI</span> <span class="op">~</span> <span class="va">Age</span> <span class="op">+</span> <span class="va">Gender</span> <span class="op">+</span> <span class="va">Race</span> <span class="op">+</span> <span class="va">Education</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">Gender</span><span class="op">:</span><span class="va">Race</span><span class="op">:</span><span class="va">Education</span><span class="op">)</span>,</span>
 <span>                   data <span class="op">=</span> <span class="va">maihda_health_data</span><span class="op">)</span></span>
@@ -437,6 +437,7 @@
 </li>
 <li>ordinal - for cumulative link mixed models</li>
 <li>MASS - for fixed-theta negative-binomial family objects</li>
+<li>future - for running bootstrap refits in parallel (<code><a href="reference/maihda_parallel.html">?maihda_parallel</a></code>)</li>
 <li>shiny, bslib, DT, plotly, shinyjs, shinycssloaders, future, promises - for the interactive dashboard (<code><a href="reference/run_maihda_app.html">run_maihda_app()</a></code>)</li>
 <li>haven - for uploading SPSS (.sav) / Stata (.dta) files in the dashboard</li>
 <li>knitr, rmarkdown - for building vignettes</li>

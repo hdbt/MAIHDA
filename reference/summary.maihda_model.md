@@ -60,7 +60,9 @@ summary(
 
 - n_boot:
 
-  Number of bootstrap samples if bootstrap = TRUE. Default is 1000.
+  Number of bootstrap samples if bootstrap = TRUE. Default is 1000. The
+  refits can run in parallel; see
+  [`maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md).
 
 - conf_level:
 

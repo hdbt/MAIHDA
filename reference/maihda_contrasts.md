@@ -65,7 +65,9 @@ maihda_contrasts(
 
 - n_boot:
 
-  Number of bootstrap draws if `bootstrap = TRUE`. Default 1000.
+  Number of bootstrap draws if `bootstrap = TRUE`. Default 1000. The
+  refits can run in parallel; see
+  [`maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md).
 
 ## Value
 

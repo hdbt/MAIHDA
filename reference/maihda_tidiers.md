@@ -2,9 +2,10 @@
 
 [`tidy`](https://generics.r-lib.org/reference/tidy.html) methods that
 return the MAIHDA estimates as a tidy `tibble`, ready for downstream
-tables (`gt`, `flextable`) and `ggplot2`. They read the slots that
-[`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)
-already computes and add no new statistics.
+tables (`gt`, `flextable`) and `ggplot2`. The estimates are those of
+[`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md),
+which [`tidy()`](https://generics.r-lib.org/reference/tidy.html) calls
+first for a fitted model.
 
 ## Usage
 
@@ -44,7 +45,8 @@ tidy(
   :   (default) the stratum (intersection) random-effect estimates – one
       row per stratum, with `estimate`, `std.error` and
       `conf.low`/`conf.high`, plus the human-readable intersectional
-      `label` when available.
+      `label` when available. The limits are 95% limits, unless
+      `conf_level` is given for a fitted model.
 
   `"variance"`
 
@@ -68,7 +70,22 @@ tidy(
 
 - ...:
 
-  Unused, for S3 consistency.
+  For a fitted model, the options of
+  [`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md):
+  `conf_level` (or `conf.level`, its name in broom) for all limits,
+  `df_method` for the fixed effects, `bootstrap` for the intervals of
+  the variance components, and `n_boot` for the number of refits. An
+  option that does not apply to the table asked for is left out with a
+  warning, and one the engine does not support there is an error (only
+  lme4 fits have the bootstraps). The estimates of a `maihda_summary` or
+  a `maihda_analysis` are computed already, so these options are an
+  error there, except the `conf_level` the limits have: give them to
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html) on the
+  fitted model. Table functions may ask for 95% limits themselves, as
+  `modelsummary()` does with `statistic = "conf.int"`: for an analysis
+  made with `conf_level = 0.9`, give them `conf_level = 0.9` too.
+  `exponentiate = TRUE` is always an error, as the estimates are on the
+  scale of the model's link. Any other argument is ignored.
 
 - which:
 

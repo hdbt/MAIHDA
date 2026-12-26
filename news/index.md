@@ -41,6 +41,11 @@
   level and the kind of each interval (`conf.level`, `conf.method`), and
   [`print()`](https://rdrr.io/r/base/print.html) shows the models side
   by side ([\#78](https://github.com/hdbt/MAIHDA/issues/78)).
+- The refits of every parametric bootstrap run in parallel under a
+  [`future::plan()`](https://future.futureverse.org/reference/plan.html)
+  with two or more workers, with the same results as without one
+  ([`?maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md),
+  [\#75](https://github.com/hdbt/MAIHDA/issues/75)).
 
 ### API changes
 
@@ -281,6 +286,18 @@
   such as `n_stratum = 3`; it ignored them all.
   [`summary()`](https://rdrr.io/r/base/summary.html) on an analysis
   refuses these options under a shortened name too.
+- [`tidy()`](https://generics.r-lib.org/reference/tidy.html) and
+  [`glance()`](https://generics.r-lib.org/reference/glance.html) on a
+  fitted model apply the options of
+  [`summary()`](https://rdrr.io/r/base/summary.html), and `conf_level`
+  (or broom’s `conf.level`) sets the level of the stratum limits as
+  well; an option that does not apply to the table asked for, such as
+  `bootstrap = TRUE` for the strata, is left out with a warning. On a
+  summary or a
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
+  analysis they stop on these options, except on the level the limits
+  already have. `tidy(exponentiate = TRUE)` stops. They ignored them
+  all: `tidy(m, "fixed", conf.level = 0.8)` gave 95% limits.
 
 ### Bug fixes
 
@@ -345,6 +362,18 @@
   [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   says in `$strata_note` and in print why no strata are ranked when
   their predictions cannot be computed.
+- A glmer refit that stops half way (an interrupt, `options(warn = 2)`,
+  a restart that fails) leaves a model fitted with `offset =` as it was
+  and, under `na.action = na.fail` or `na.pass`, the offset column of
+  the data; it changed them, and later draws, summaries and predictions
+  were wrong without a message.
+- A time limit
+  ([`setTimeLimit()`](https://rdrr.io/r/base/setTimeLimit.html),
+  `R.utils::withTimeout()`) stops a bootstrap, the fit of a growth model
+  and a call of
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) or
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md);
+  it was taken for a refit, a PCV or a group that failed.
 
 ### Documentation
 

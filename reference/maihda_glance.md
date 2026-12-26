@@ -31,7 +31,19 @@ glance(x, ...)
 
 - ...:
 
-  Unused, for S3 consistency.
+  For a fitted model, the options of
+  [`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md):
+  `bootstrap = TRUE` and `n_boot` give the VPC of an lme4 fit its
+  interval, and `conf_level` (or `conf.level`, its name in broom) sets
+  the level. An option that does not apply to this row is left out with
+  a warning, and `bootstrap = TRUE` is an error for the other engines.
+  The row of a `maihda_summary` or a `maihda_analysis` is computed
+  already, so these options are an error there, except the `conf_level`
+  it was computed with: give `bootstrap`, `n_boot` and `conf_level`, by
+  these names, to
+  [`summary`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)
+  or [`maihda`](https://hdbt.github.io/MAIHDA/reference/maihda.md). Any
+  other argument is ignored.
 
 ## Value
 

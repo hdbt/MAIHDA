@@ -57,6 +57,8 @@ read, plot and report its result.
   : Simulated Longitudinal Data for MAIHDA
 - [`maihda_mor()`](https://hdbt.github.io/MAIHDA/reference/maihda_mor.md)
   : Median Odds Ratio (MOR) for a logistic MAIHDA model
+- [`maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md)
+  : Run the bootstrap refits in parallel
 - [`maihda_proportional_odds_test()`](https://hdbt.github.io/MAIHDA/reference/maihda_proportional_odds_test.md)
   : Parametric-bootstrap proportional-odds test for a cumulative MAIHDA
   fit
