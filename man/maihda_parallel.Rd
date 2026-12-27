@@ -49,8 +49,10 @@ start the plan again. Unless they are forks of your session (a \code{multicore} 
 workers have neither the functions and objects of your workspace nor the packages you
 attached. The refits of a growth model evaluate its formula again, so write
 \code{splines::ns(age, 3)} there, not \code{ns(age, 3)}; an optimiser of your own, named in
-\code{control}, is out of reach for any model. Refits that a worker cannot do as your
-session does run in your session instead, and a message says why.
+\code{control}, is out of reach for the refits that use it, which are those of a growth
+model and of any model that \code{lme4::refit()} refits (see
+\code{\link{summary.maihda_model}}, argument \code{bootstrap}). Refits that a worker cannot
+do as your session does run in your session instead, and a message says why.
 
 \strong{Workers in use.} Only free workers get refits, and with fewer than two the refits
 run in your session, also with a message. A worker that has done a future of yours is free

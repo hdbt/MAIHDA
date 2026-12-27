@@ -1289,15 +1289,13 @@ maihda_growth_restarts_apply <- function(fit_fun, longitudinal_info, dot_vals) {
 # linear growth with Poisson outcomes), that refit ended more than 0.01 above 2 of them (by
 # 1.80 and 0.23), and of 87 responses simulated from them it stopped more than 0.01 short of
 # the maximum of 13 and at minqa's limit of evaluations on 19, 13 of them within 0.001 of the
-# maximum, where the refit of a bootstrap draw (maihda_refit_growth_draw()) keeps it and
-# counts it as not converged. Such a fit is therefore refitted once more from its estimates
-# by the second stage of the call's own control (maihda_glmer_finish()), as other glmer fits
-# are. Refitted by Nelder-Mead, none of the 29 rose by more than 2e-9, refit() from them
-# moved none by more than 3e-5, and no draw's refit was counted as not converged. Nelder-Mead
-# from the fit stopped short of the maximum of 80 of the 87 responses (15 by more than 1), as
-# it does from any glmer fit that records it; the refits above took each draw to its maximum
-# all the same, in about 1.2 to 1.4 times the time. The pass added a median 5% to the
-# fitting time, and up to about a quarter.
+# maximum. Such a fit is therefore refitted once more from its estimates by the second stage
+# of the call's own control (maihda_glmer_finish()), as other glmer fits are. Refitted by
+# Nelder-Mead, none of the 29 rose by more than 2e-9, and refit() from them moved none by more
+# than 3e-5. On the 87 responses Nelder-Mead from the fit stopped short of the maximum of 80
+# (15 by more than 1), as it does from any glmer fit that records it; the bootstraps refit a
+# draw by a search of their own (maihda_refit_glmer_draw()), whatever optimiser the fit
+# records. The pass added a median 5% to the fitting time, and up to about a quarter.
 
 # Whether fit_maihda() makes an lme4 fit by maihda_fit_glmer_growth(): a growth model
 # fitted by glmer() or glmer.nb(), without starting values of the user's own.

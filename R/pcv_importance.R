@@ -279,12 +279,12 @@ maihda_dominance_tables <- function(v, k, var_names) {
 #'
 #' \strong{Bootstrap.} With \code{bootstrap = TRUE} the whole attribution is
 #' bootstrapped: responses are simulated from the full model and every subset
-#' model is refit per draw (\code{lme4::refit}), giving percentile intervals
+#' model is refit per draw, giving percentile intervals
 #' per contribution -- \code{n_boot} times \code{n_fits} refits, so gate it by
 #' cost. Available for \code{engine = "lme4"} with exact attribution (any
 #' \code{method}); the Monte-Carlo approximation already carries its own
 #' sampling error and is not combined with the bootstrap. As in
-#' \code{\link{calculate_pcv}}, \code{refit()} holds a \code{glmer.nb}
+#' \code{\link{calculate_pcv}}, the refits hold a \code{glmer.nb}
 #' dispersion parameter fixed at its original estimate.
 #'
 #' @section Reproducibility:

@@ -246,11 +246,12 @@ test_that("a Poisson growth draw stopped short reaches its maximum; one at it ke
   skip_slow_test()
   # Time in days, 100 draws simulated with seed 11 from the fit's estimates as lme4 2.1-0 makes
   # them on Windows, written out: the fit's near-zero entry (5e-4) moves with the platform and the
-  # lme4 version, and 2e-3 there changes 97 of draw 99's 576 counts. Refitted once from those
-  # estimates, draw 99 stopped 1.88 below its maximum in log-likelihood, -2 logLik 2208.2049 (the
-  # best of the refit, a second refit, the refit across a bound, the two restarts and the same
-  # fits in waves and weeks; 61 searches from random starts found none lower); draw 4 was at its
-  # maximum, 2156.0861. Where the fit's estimates are others, the refits start elsewhere.
+  # lme4 version, and 2e-3 there changes 97 of draw 99's 576 counts. Refitted by lme4::refit()
+  # from those estimates, draw 99 stopped 1.88 below its maximum in log-likelihood, across a
+  # variance bound from it: -2 logLik 2208.2049 (the best of the refit, a second refit, the refit
+  # across a bound, the two restarts and the same fits in waves and weeks; 61 searches from random
+  # starts found none lower); draw 4 was at its maximum, 2156.0861. Where the fit's estimates are
+  # others, the refits start elsewhere. maihda_refit_draw() searches without a bound.
   m <- quiet(fit_maihda(n ~ wave + (1 | A:B:C:D), data = growth_design(2, 365), id = "id",
                         time = "wave", family = "poisson"))
   expect_identical(m$longitudinal_info$time_scale, 1000)
@@ -261,11 +262,13 @@ test_that("a Poisson growth draw stopped short reaches its maximum; one at it ke
   same_start <- isTRUE(all.equal(unname(lme4::getME(m$model, "theta")), estimates$theta,
                                  tolerance = 1e-8))
   spec <- maihda_lme4_growth_spec(m$model, m$longitudinal_info)
-  old <- quiet(maihda_refit_draw(m$model, sim[[99]]))
-  new <- quiet(maihda_refit_growth_draw(m$model, sim[[99]], spec))
   if (same_start) {
+    old <- quiet(lme4::refit(m$model, sim[[99]]))
     expect_gt(maihda_glmer_criterion(old) - 2208.2049, 3.5)
   }
+  once <- maihda_refit_draw(m$model, sim[[99]])
+  expect_lt(abs(maihda_glmer_criterion(once) - 2208.2049), 0.01)
+  new <- quiet(maihda_refit_growth_draw(m$model, sim[[99]], spec))
   expect_lt(abs(maihda_glmer_criterion(new) - 2208.2049), 0.01)
   # Draw 4: the refit is kept, bit for bit, at its maximum; a refit replaces it only from lower.
   old <- quiet(maihda_refit_draw(m$model, sim[[4]]))

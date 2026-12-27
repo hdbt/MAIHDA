@@ -151,16 +151,24 @@ maihda_tag_role <- function(s, role) {
 #'   FALSE. Supported for lme4
 #'   models only; \code{brms} models always return a posterior credible interval
 #'   (see Details), so \code{bootstrap = TRUE} is rejected for them.
-#'   Each simulated response is refitted from the fitted model's estimates
-#'   (\code{lme4::refit()}), except that under the \code{nloptwrap} (the \code{lmer}
+#'   Each simulated response is refitted from the fitted model's estimates. A Gaussian
+#'   model, and a \code{glmer} fit with \code{nAGQ = 0} or a \code{diag()}, \code{cs()}
+#'   or \code{ar1()} block, is refitted by
+#'   \code{lme4::refit()}, except that under the \code{nloptwrap} (the \code{lmer}
 #'   default) and \code{bobyqa} optimisers a random-effect standard deviation below 0.01
 #'   (of the residual one for a Gaussian model) starts at zero, as their first step from
-#'   just above zero is too small to leave it; for a growth fit
-#'   (\code{fit_maihda(id =, time =)}) it is then refitted as \code{fit_maihda()} fits
-#'   the model, from the further starting
-#'   values and, for a \code{glmer} fit, across a variance bound (see
-#'   \code{\link{fit_maihda}}, arguments \code{time} and \code{stratum_slope}), and
-#'   the best fit is kept, at two to five times the time of one refit.
+#'   just above zero is too small to leave it. Any other \code{glmer} fit, such as a
+#'   binomial or count model, is refitted by a search with the \code{bobyqa} algorithm
+#'   whose first steps are in proportion to the standard errors of the fixed effects,
+#'   whatever optimiser fitted the model. A growth fit
+#'   (\code{fit_maihda(id =, time =)}) is then refitted as \code{fit_maihda()} fits the
+#'   model, from the further starting values and, for a \code{glmer} fit, across a variance
+#'   bound (see \code{\link{fit_maihda}}, arguments \code{time} and
+#'   \code{stratum_slope}), and the best fit is kept, at two to five times the time of one
+#'   refit for a Gaussian model and ten to thirty times for a binomial or count one.
+#'   A draw of a crossed-dimensions model that estimates the between-strata variance at
+#'   zero has no additive and interaction share, and is left out of their intervals, which
+#'   are \code{NA} when too few other draws remain.
 #'   For a negative-binomial model (\code{glmer.nb}) the bootstrap refits hold
 #'   the dispersion parameter theta fixed at its original estimate, as
 #'   \code{lme4::refit()} does, so the interval is conditional on the estimated
@@ -368,8 +376,8 @@ maihda_tag_role <- function(s, role) {
 #' It costs \code{n_boot} refits \emph{per tested coefficient} -- a \eqn{k}-level
 #' factor costs \eqn{k - 1} blocks -- and is separate from the
 #' \code{bootstrap = TRUE} VPC interval. A Gaussian refit takes milliseconds, a
-#' binomial one about a second at \eqn{n = 1000} and tens of seconds at
-#' \eqn{n = 6000}, so \code{n_boot = 199} is the usual choice for a GLMM.
+#' binomial one up to about a second at \eqn{n = 1000} and up to about four
+#' seconds at \eqn{n = 6000}, so \code{n_boot = 199} is the usual choice for a GLMM.
 #' \code{summary()} warns when the draws are too few for the requested level; the
 #' check is level-aware: 99, 199 and 999 are the smallest counts that put ten
 #' draws beyond the cut-off at the 10\%, 5\% and 1\% levels.
@@ -1640,7 +1648,8 @@ maihda_pair_median_draws <- function(Z, max_cells = 1e6) {
 #'   non-count family.
 #' @return A list with \code{vpc}, \code{additive_share}, \code{interaction_share}
 #'   (and \code{context_vpc} when \code{ctx_vars} is non-empty), each a length-2
-#'   interval carrying \code{n_ok}/\code{mc_se} attributes, and
+#'   interval carrying \code{n_ok}/\code{mc_se} attributes (the shares' are \code{NA},
+#'   without attributes, when too few draws have shares), and
 #'   \code{component_draws}: for the refits that formed the VPC interval, each
 #'   variance of the components table, one column per row label.
 #' @keywords internal
@@ -1678,12 +1687,40 @@ bootstrap_cc <- function(model, cc, n_boot, conf_level, ctx_vars = character(0),
   reliable <- maihda_report_nonconvergence(
     n_nonconv, sum(is.finite(vpc_boot)), "crossed-dimensions decomposition")
 
+  # Stops when too many of the refits failed.
+  vpc_ci <- maihda_bootstrap_ci(vpc_boot, n_boot, conf_level, "VPC")
+
+  # The shares split the between-strata variance, so a draw that puts all of it at zero has
+  # none. It is left out of their intervals, as calculate_pcv() leaves out a draw with a null
+  # variance of zero, and is no failed refit. The warning starts at the same proportion of the
+  # draws as the one of maihda_bootstrap_ci() for failed refits. Where the other draws are fewer
+  # than that function forms an interval from, the shares have none and the VPC keeps its own.
+  n_undefined <- sum(is.finite(vpc_boot) & !is.finite(additive_boot))
+  n_shares <- sum(is.finite(additive_boot))
+  too_few <- n_shares < max(10, (n_boot - n_undefined) / 2)
+  zero <- sprintf(paste0(
+    "%d of %d bootstrap draws estimated a zero between-strata variance; the additive and ",
+    "interaction shares are undefined there, so these draws are left out of the shares' ",
+    "intervals"), n_undefined, n_boot)
+  if (too_few) {
+    warning(zero, ", and the other ", n_shares, " are too few to form them. Increase n_boot.",
+            call. = FALSE)
+  } else if (n_undefined > n_boot * 0.25) {
+    warning(zero, ", which are conditional on a positive between-strata variance. So many ",
+            "draws at zero signal weak between-strata variation -- interpret the shares and ",
+            "their intervals cautiously.", call. = FALSE)
+  }
+  share_ci <- function(values, what) {
+    if (too_few) {
+      return(c(NA_real_, NA_real_))
+    }
+    maihda_bootstrap_ci(values, n_boot, conf_level, what, n_excluded = n_undefined)
+  }
+
   out <- list(
-    vpc = maihda_bootstrap_ci(vpc_boot, n_boot, conf_level, "VPC"),
-    additive_share = maihda_bootstrap_ci(additive_boot, n_boot, conf_level,
-                                         "additive share"),
-    interaction_share = maihda_bootstrap_ci(interaction_boot, n_boot, conf_level,
-                                            "interaction share")
+    vpc = vpc_ci,
+    additive_share = share_ci(additive_boot, "additive share"),
+    interaction_share = share_ci(interaction_boot, "interaction share")
   )
   if (length(ctx_vars) > 0) {
     out$context_vpc <- maihda_bootstrap_ci(context_boot, n_boot, conf_level,
@@ -2239,21 +2276,21 @@ maihda_growth_draw_call <- function(model, newresp) {
 # Refit the growth fit `model` on the bootstrap draw `newresp`: from the fitted model's
 # estimates (maihda_refit_draw()), and then, with that refit as the first fit, as
 # fit_maihda() fits the model (maihda_refit_growth_call()) -- from further starts and, for
-# glmer, across a variance bound -- keeping the best. Refitted once from the fitted model,
-# 12 to 19 of 100 Poisson growth draws per time unit stopped more than 0.01 short of their
-# maximum (up to 1.9 in log-likelihood), an adjusted model's draw in 20 of 20, and an lmer
-# draw on the wrong side of the stratum block's boundary; none was recorded as failed. As at
-# fit time, a refit replaces the first fit when lower by more than 1e-4: an lmer draw at its
-# optimum keeps its refit, while for glmer that tolerance is within the optimiser's noise,
-# so most draws keep a restart less than 0.01 in log-likelihood above the refit (their
-# VPC(t) moved by a median of 6e-5). `spec` is maihda_lme4_growth_spec() of the model; NULL,
-# or a call that cannot be replayed (maihda_growth_draw_call()), gives the refit alone.
+# glmer, across a variance bound -- keeping the best. Refitted once by lme4::refit() from the
+# fitted model, 12 to 19 of 100 Poisson growth draws per time unit stopped more than 0.01
+# short of their maximum (up to 1.9 in log-likelihood), an adjusted model's draw in 20 of 20,
+# and an lmer draw on the wrong side of the stratum block's boundary; none was recorded as
+# failed. As at fit time, a refit replaces the first fit when lower by more than 1e-4: an lmer
+# draw at its optimum keeps its refit, while for glmer that tolerance is within the precision
+# of its penalised least squares, so a draw can keep a restart less than 0.01 in
+# log-likelihood above the refit. `spec` is maihda_lme4_growth_spec() of the model; NULL, or a
+# call that cannot be replayed (maihda_growth_draw_call()), gives the refit alone.
 maihda_refit_growth_draw <- function(model, newresp, spec) {
   if (is.null(spec)) {
-    return(maihda_refit_draw(model, newresp))
+    return(maihda_refit_draw(model, newresp, vcov = TRUE))
   }
-  first <- maihda_eval_holding_conditions(quote(maihda_refit_draw(model, newresp)),
-                                          environment())
+  first <- maihda_eval_holding_conditions(
+    quote(maihda_refit_draw(model, newresp, vcov = TRUE)), environment())
   replay <- tryCatch(maihda_growth_draw_call(model, newresp), error = function(e) NULL)
   if (is.null(replay)) {
     maihda_signal_conditions(first$conditions)
