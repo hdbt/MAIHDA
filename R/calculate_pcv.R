@@ -52,6 +52,10 @@
 #'   \item{reml_available}{Logical; \code{TRUE} when \code{estimation = "REML"} would
 #'     compare REML-type variances for these two models (binomial or Poisson
 #'     \code{glmer} fits it accepts)}
+#'   \item{dispersion_fixed}{Present, and \code{TRUE}, when \pkg{lme4} estimated a compared
+#'     variance with the model's dispersion held at 1, so that the PCV can be far off (see
+#'     Details). The function warns, and \code{print()} repeats the warning in place of its
+#'     note on \code{ml_variances}}
 #'   \item{pcv_fitted, var_model1_fitted, var_model2_fitted}{Present when
 #'     \code{estimation_used} is \code{"REML"}: the PCV and the two variances as fitted
 #'     by maximum likelihood, the values \code{estimation = "fitted"} returns}
@@ -160,6 +164,14 @@
 #' add one). The count families' level-1 variance is not a fixed constant, but
 #' as with any non-identity link the same non-collapsibility logic applies in
 #' attenuated form. Gaussian identity-link PCVs are not subject to this.
+#'
+#' \strong{Families with a dispersion parameter.} A Gamma, an inverse Gaussian or a
+#' non-identity Gaussian model has a dispersion (for the Gaussian, the residual variance) to
+#' estimate beside the between-stratum variance. An \pkg{lme4} older than 2.1-0 holds the
+#' dispersion at 1 while it estimates that variance: the further the dispersion is from 1,
+#' the further off the variance and the PCV can be. The function warns about such a fit, and
+#' says the same where it stops because model1's variance is zero: refit the models with
+#' \pkg{lme4} 2.1-0 or later.
 #'
 #' When bootstrap = TRUE, the function uses a parametric bootstrap: it simulates
 #' new responses from model2 and refits both models with \code{lme4::refit()} for
@@ -312,9 +324,13 @@ calculate_pcv <- function(model1, model2, bootstrap = FALSE,
     }
   }
 
+  # Whether lme4 misestimated model1's variance: a zero then says little about the strata.
+  dispersion_fixed1 <- maihda_glmer_dispersion_fixed(model1$model)
   if (var1 <= 0) {
     stop("Between-stratum variance in model1 is zero or negative. PCV cannot be calculated. ",
-         "This may indicate a singular fit or no between-stratum variation.")
+         maihda_pcv_zero_variance_text(
+           dispersion_fixed1,
+           "This may indicate a singular fit or no between-stratum variation."))
   }
   # A strictly positive but boundary-level variance (an effectively singular
   # fit, e.g. 1e-9 after the ML refit) passes the check above yet makes the
@@ -327,7 +343,7 @@ calculate_pcv <- function(model1, model2, bootstrap = FALSE,
     maihda_variance_at_boundary(variance, stats::sigma(model$model)^2)
   }
   if (at_boundary(model1, var1)) {
-    maihda_pcv_degenerate_null_stop("model1")
+    maihda_pcv_degenerate_null_stop("model1", dispersion_fixed1)
   }
 
   # A singular ADJUSTED fit -- model2's between-stratum variance on the boundary --
@@ -374,6 +390,12 @@ calculate_pcv <- function(model1, model2, bootstrap = FALSE,
     } else {
       NA_real_
     }
+  }
+  # Set only where it holds, so the result of any other pair has no such element. The two
+  # fits may come from different versions of lme4.
+  if (dispersion_fixed1 || maihda_glmer_dispersion_fixed(model2$model)) {
+    result$dispersion_fixed <- TRUE
+    warning(maihda_pcv_dispersion_text(), call. = FALSE)
   }
 
   # Bootstrap confidence intervals if requested
@@ -499,7 +521,8 @@ maihda_pcv_series_basis <- function(x) {
   estimation_used <- attr(x, "estimation_used")
   if (is.null(estimation) && is.null(estimation_used)) return(NULL)
   list(estimation = estimation, estimation_used = estimation_used,
-       ml_variances = attr(x, "ml_variances"))
+       ml_variances = attr(x, "ml_variances"),
+       dispersion_fixed = attr(x, "dispersion_fixed"))
 }
 
 # TRUE for a maihda_model holding a glmer fit (a generalised linear mixed model on the
@@ -840,12 +863,16 @@ maihda_pcv_null_at_boundary <- function(model) {
 # Standard error for a degenerate (effectively singular) PCV denominator, shared
 # by every PCV entry point so the guidance is identical wherever the boundary is
 # hit. `subject` names the offending model in the message (e.g. "model1" for the
-# reference model of a two-model comparison, or "the null model").
-maihda_pcv_degenerate_null_stop <- function(subject) {
+# reference model of a two-model comparison, or "the null model"). The other two arguments are
+# those of maihda_pcv_zero_variance_text().
+maihda_pcv_degenerate_null_stop <- function(subject, dispersion_fixed = FALSE,
+                                            rerun = NULL) {
   stop("Between-stratum variance in ", subject, " is at the zero boundary (an ",
        "effectively singular fit), so the PCV denominator is degenerate and the ",
-       "ratio is not meaningful. This indicates no usable between-stratum ",
-       "variation.", call. = FALSE)
+       "ratio is not meaningful. ",
+       maihda_pcv_zero_variance_text(
+         dispersion_fixed, "This indicates no usable between-stratum variation.", rerun),
+       call. = FALSE)
 }
 
 #' Extract Between-Stratum Variance
@@ -1343,6 +1370,9 @@ print.pcv_result <- function(x, ...) {
   if (isTRUE(x$adjusted_at_boundary)) {
     cat(pal$muted(maihda_pcv_boundary_note("Model 2")))
   }
+  if (isTRUE(x$dispersion_fixed)) {
+    cat(pal$warn(maihda_pcv_dispersion_note()))
+  }
   if (maihda_pcv_show_ml_note(x)) {
     # estimation = "REML" gives no bootstrap interval for a glmer pair, so a result
     # that carries one is not pointed to it.
@@ -1366,9 +1396,12 @@ maihda_pcv_fitted_line <- function(x) {
 
 # TRUE when a PCV result should carry the maximum-likelihood note: the default basis,
 # on fits whose variances are maximum-likelihood estimates. An explicit
-# estimation = "ML" is labelled as such on the basis line instead.
+# estimation = "ML" is labelled as such on the basis line instead. Variances estimated with
+# the dispersion held at 1 can be off by far more than the bias the note describes, and in
+# either direction: maihda_pcv_dispersion_note() takes its place.
 maihda_pcv_show_ml_note <- function(x) {
-  isTRUE(x$ml_variances) && identical(x$estimation, "fitted")
+  isTRUE(x$ml_variances) && identical(x$estimation, "fitted") &&
+    !isTRUE(x$dispersion_fixed)
 }
 
 # The maximum-likelihood caveat. Shared by print.pcv_result() and the two-model branch
@@ -1389,6 +1422,36 @@ maihda_pcv_ml_note <- function(reml_available = FALSE, width = 84) {
     })
   lines <- gsub(arg_word, arg, strwrap(txt, width = width), fixed = TRUE)
   paste0("\n", paste(lines, collapse = "\n"), "\n")
+}
+
+# The caveat on variances that lme4 estimated with the dispersion held at 1
+# (maihda_glmer_dispersion_fixed()): the one warning of calculate_pcv(), stepwise_pcv() and
+# pcv_importance(), which their print methods repeat as a note, and, with another `lead`, the
+# end of the error where they stop on a variance of zero. The last two fit the models
+# themselves with the lme4 loaded, so they name the call to repeat (`rerun`).
+maihda_pcv_dispersion_text <- function(rerun = NULL, lead = "The PCV can be far off") {
+  paste0(lead, ": lme4 estimated the between-stratum variance with the model's dispersion ",
+         "held at 1, as versions before 2.1-0 do. ",
+         if (is.null(rerun)) {
+           "Refit the models with lme4 2.1-0 or later."
+         } else {
+           paste0("Update lme4 to 2.1-0 or later and run ", rerun, "() again.")
+         })
+}
+
+maihda_pcv_dispersion_note <- function(rerun = NULL, width = 84) {
+  txt <- paste("Note:", maihda_pcv_dispersion_text(rerun))
+  paste0("\n", paste(strwrap(txt, width = width), collapse = "\n"), "\n")
+}
+
+# How the error on a between-stratum variance of zero ends: with `reading`, what a zero says
+# about the strata, or, where lme4 misestimated that variance, with the caveat in its place.
+maihda_pcv_zero_variance_text <- function(dispersion_fixed, reading, rerun = NULL) {
+  if (dispersion_fixed) {
+    maihda_pcv_dispersion_text(rerun, lead = "The strata may still vary")
+  } else {
+    reading
+  }
 }
 
 # The "adjusted fit is at the singularity boundary" caveat. Shared by
@@ -1767,6 +1830,10 @@ maihda_pcv_null_subject <- function(covariates) {
 #'   compared variances are maximum-likelihood estimates (\code{glmer}, wemix or
 #'   ordinal fits, or \code{lmer} fits refitted by maximum likelihood); \code{print()}
 #'   notes it under the default \code{estimation}, as \code{\link{calculate_pcv}} does.
+#'   With \code{engine = "lme4"} and an \pkg{lme4} older than 2.1-0, a Gamma, an inverse
+#'   Gaussian or a non-identity Gaussian model gives a warning that the PCV can be far off
+#'   (see \code{\link{calculate_pcv}}), which \code{print()} repeats, and a
+#'   \code{"dispersion_fixed"} attribute that is \code{TRUE}.
 #'
 #'   \code{Step_PCV} is \code{NA} for any step whose \emph{preceding} model has a
 #'   between-stratum variance at the singularity boundary: that variance is the step's
@@ -1887,6 +1954,9 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   # Whether the compared variances are maximum-likelihood estimates, as calculate_pcv()
   # records it, so print() can say so.
   ml_variances <- maihda_pcv_ml_variances(null_mod)
+  # Every model here is fitted by the lme4 loaded, under one family, so the null model tells
+  # whether their variances were estimated with the dispersion held at 1.
+  dispersion_fixed <- maihda_glmer_dispersion_fixed(null_mod$model)
 
   # Every Total_PCV divides by null_var and the first Step_PCV divides by it too,
   # so a boundary-level (effectively singular) null variance -- a strictly
@@ -1895,7 +1965,8 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   # up front with the same lme4 singularity guard calculate_pcv() applies to its
   # reference model, rather than tabulating a degenerate denominator.
   if (maihda_pcv_null_at_boundary(null_mod)) {
-    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates))
+    maihda_pcv_degenerate_null_stop(maihda_pcv_null_subject(covariates), dispersion_fixed,
+                                    "stepwise_pcv")
   }
 
   # Discriminatory-accuracy trajectory (binary outcomes only): read the AUC and MOR
@@ -2066,6 +2137,11 @@ stepwise_pcv <- function(data, outcome, vars, engine = "lme4", family = "gaussia
   attr(results, "undefined_step_pcv") <- undefined_step_pcv
   # Set only when covariates are held, so a table without them carries no such attribute.
   attr(results, "covariates") <- covariates
+  # Likewise set only where it holds.
+  if (dispersion_fixed) {
+    attr(results, "dispersion_fixed") <- TRUE
+    warning(maihda_pcv_dispersion_text("stepwise_pcv"), call. = FALSE)
+  }
   class(results) <- c("maihda_stepwise", "data.frame")
   return(results)
 }
@@ -2105,6 +2181,9 @@ print.maihda_stepwise <- function(x, ...) {
     if (maihda_pcv_show_ml_note(basis)) {
       cat(maihda_palette()$muted(maihda_pcv_ml_note()))
     }
+  }
+  if (isTRUE(attr(x, "dispersion_fixed"))) {
+    cat(maihda_palette()$warn(maihda_pcv_dispersion_note("stepwise_pcv")))
   }
   bstep <- attr(x, "boundary_steps")
   if (length(bstep) > 0) {

@@ -689,6 +689,17 @@ maihda_glmer_has_scale <- function(fit) {
     error = function(e) FALSE))
 }
 
+# TRUE when lme4 estimated the random-effect variances of `fit`, a glmer fit of such a family,
+# with the dispersion held at 1: any fit by an lme4 before 2.1-0, and one by a later lme4 under
+# glmerControl(disp_method = "old/buggy"). The further the dispersion is from 1, the further off
+# those variances can be. A later lme4 records a dispersion it estimated as dispProfile = 1 in
+# the fit's devcomp$dims. A fit holds the estimate it was made with (theta), so this depends on
+# the lme4 that made it, not on the one loaded.
+maihda_glmer_dispersion_fixed <- function(fit) {
+  maihda_glmer_has_scale(fit) &&
+    !isTRUE(tryCatch(fit@devcomp$dims[["dispProfile"]] == 1, error = function(e) FALSE))
+}
+
 # TRUE when the glmer fit `fit` was made by an lme4 that includes the normalising
 # constants in the deviance under adaptive quadrature (nAGQ > 1), so that its logLik() is
 # the complete likelihood. lme4 2.1-0 and later do, and they write dispProfile into a

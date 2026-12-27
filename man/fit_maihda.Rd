@@ -166,7 +166,7 @@ and so do the functions built on \code{summary()}, such as
 \code{\link{pcv_importance}} compare stratum variances only and take it. (With
 \code{engine = "lme4"} that needs \pkg{lme4} 2.1-0 or later for a Gamma, an inverse
 Gaussian or a non-identity Gaussian model: an older one misestimates the stratum
-variance, and the PCV can be far off.)}
+variance, and these functions warn that the PCV can be far off.)}
 
 \item{autobin}{Logical indicating whether numeric variables used only for
 automatic strata creation should be binned by \code{\link{make_strata}}.

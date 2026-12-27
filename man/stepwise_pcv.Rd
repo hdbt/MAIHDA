@@ -103,6 +103,10 @@ A data.frame (class \code{maihda_stepwise}) showing the sequential
   compared variances are maximum-likelihood estimates (\code{glmer}, wemix or
   ordinal fits, or \code{lmer} fits refitted by maximum likelihood); \code{print()}
   notes it under the default \code{estimation}, as \code{\link{calculate_pcv}} does.
+  With \code{engine = "lme4"} and an \pkg{lme4} older than 2.1-0, a Gamma, an inverse
+  Gaussian or a non-identity Gaussian model gives a warning that the PCV can be far off
+  (see \code{\link{calculate_pcv}}), which \code{print()} repeats, and a
+  \code{"dispersion_fixed"} attribute that is \code{TRUE}.
 
   \code{Step_PCV} is \code{NA} for any step whose \emph{preceding} model has a
   between-stratum variance at the singularity boundary: that variance is the step's

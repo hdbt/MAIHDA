@@ -124,6 +124,10 @@ An object of class \code{maihda_pcv_importance}: a list with
     the conditional dominance matrix (variables x adjustment-set size) and
     the pairwise complete-dominance matrix.}
   \item{covariates}{The covariates held in every model (\code{NULL} when none).}
+  \item{dispersion_fixed}{Present, and \code{TRUE}, for a Gamma, an inverse Gaussian or
+    a non-identity Gaussian model fitted by an \pkg{lme4} older than 2.1-0: the PCV can
+    then be far off (see \code{\link{calculate_pcv}}). The function warns, and
+    \code{print()} repeats the warning.}
   \item{method, approx, n_perm, n_fits, n_obs, engine, family, context,
     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
     interval_reliable, estimation, estimation_used, ml_variances}{Metadata;
