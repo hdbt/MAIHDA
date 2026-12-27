@@ -275,6 +275,12 @@ Default <code>NULL</code> (none).</p></dd>
   <dt>covariates</dt>
 <dd><p>The covariates held in every model (<code>NULL</code> when none).</p></dd>
 
+  <dt>dispersion_fixed</dt>
+<dd><p>Present, and <code>TRUE</code>, for a Gamma, an inverse Gaussian or
+    a non-identity Gaussian model fitted by an <span class="pkg">lme4</span> older than 2.1-0: the PCV can
+    then be far off (see <code><a href="calculate_pcv.html">calculate_pcv</a></code>). The function warns, and
+    <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> repeats the warning.</p></dd>
+
   <dt>method, approx, n_perm, n_fits, n_obs, engine, family, context,
     bootstrap, conf_level, n_boot_ok, n_boot_boundary, n_boot_nonconverged,
     interval_reliable, estimation, estimation_used, ml_variances</dt>
@@ -347,12 +353,12 @@ flags a suppressor-style variable whose inclusion tends to <em>raise</em> the
 between-stratum variance.</p>
 <p><strong>Bootstrap.</strong> With <code>bootstrap = TRUE</code> the whole attribution is
 bootstrapped: responses are simulated from the full model and every subset
-model is refit per draw (<code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit</a></code>), giving percentile intervals
+model is refit per draw, giving percentile intervals
 per contribution – <code>n_boot</code> times <code>n_fits</code> refits, so gate it by
 cost. Available for <code>engine = "lme4"</code> with exact attribution (any
 <code>method</code>); the Monte-Carlo approximation already carries its own
 sampling error and is not combined with the bootstrap. As in
-<code><a href="calculate_pcv.html">calculate_pcv</a></code>, <code>refit()</code> holds a <code>glmer.nb</code>
+<code><a href="calculate_pcv.html">calculate_pcv</a></code>, the refits hold a <code>glmer.nb</code>
 dispersion parameter fixed at its original estimate.</p>
     </div>
     <div class="section level2">

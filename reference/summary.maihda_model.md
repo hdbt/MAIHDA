@@ -34,21 +34,31 @@ summary(
   Default is FALSE. Supported for lme4 models only; `brms` models always
   return a posterior credible interval (see Details), so
   `bootstrap = TRUE` is rejected for them. Each simulated response is
-  refitted from the fitted model's estimates
-  ([`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html)), except
+  refitted from the fitted model's estimates. A Gaussian model, and a
+  `glmer` fit with `nAGQ = 0` or a
+  [`diag()`](https://rdrr.io/r/base/diag.html), `cs()` or `ar1()` block,
+  is refitted by
+  [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html), except
   that under the `nloptwrap` (the `lmer` default) and `bobyqa`
   optimisers a random-effect standard deviation below 0.01 (of the
   residual one for a Gaussian model) starts at zero, as their first step
-  from just above zero is too small to leave it; for a growth fit
-  (`fit_maihda(id =, time =)`) it is then refitted as
+  from just above zero is too small to leave it. Any other `glmer` fit,
+  such as a binomial or count model, is refitted by a search with the
+  `bobyqa` algorithm whose first steps are in proportion to the standard
+  errors of the fixed effects, whatever optimiser fitted the model. A
+  growth fit (`fit_maihda(id =, time =)`) is then refitted as
   [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
   fits the model, from the further starting values and, for a `glmer`
   fit, across a variance bound (see
   [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
   arguments `time` and `stratum_slope`), and the best fit is kept, at
-  two to five times the time of one refit. For a negative-binomial model
-  (`glmer.nb`) the bootstrap refits hold the dispersion parameter theta
-  fixed at its original estimate, as
+  two to five times the time of one refit for a Gaussian model and ten
+  to thirty times for a binomial or count one. A draw of a
+  crossed-dimensions model that estimates the between-strata variance at
+  zero has no additive and interaction share, and is left out of their
+  intervals, which are `NA` when too few other draws remain. For a
+  negative-binomial model (`glmer.nb`) the bootstrap refits hold the
+  dispersion parameter theta fixed at its original estimate, as
   [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html) does, so
   the interval is conditional on the estimated theta (theta's own
   sampling uncertainty is not propagated). The `ordinal` (clmm) engine
@@ -373,9 +383,9 @@ Carlo error. No `n_boot` makes the test exact.
 
 It costs `n_boot` refits *per tested coefficient* – a \\k\\-level factor
 costs \\k - 1\\ blocks – and is separate from the `bootstrap = TRUE` VPC
-interval. A Gaussian refit takes milliseconds, a binomial one about a
-second at \\n = 1000\\ and tens of seconds at \\n = 6000\\, so
-`n_boot = 199` is the usual choice for a GLMM.
+interval. A Gaussian refit takes milliseconds, a binomial one up to
+about a second at \\n = 1000\\ and up to about four seconds at \\n =
+6000\\, so `n_boot = 199` is the usual choice for a GLMM.
 [`summary()`](https://rdrr.io/r/base/summary.html) warns when the draws
 are too few for the requested level; the check is level-aware: 99, 199
 and 999 are the smallest counts that put ten draws beyond the cut-off at

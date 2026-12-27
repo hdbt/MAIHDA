@@ -210,7 +210,7 @@ fit_maihda(
   compare stratum variances only and take it. (With `engine = "lme4"`
   that needs lme4 2.1-0 or later for a Gamma, an inverse Gaussian or a
   non-identity Gaussian model: an older one misestimates the stratum
-  variance, and the PCV can be far off.)
+  variance, and these functions warn that the PCV can be far off.)
 
 - autobin:
 

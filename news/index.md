@@ -298,6 +298,18 @@
   analysis they stop on these options, except on the level the limits
   already have. `tidy(exponentiate = TRUE)` stops. They ignored them
   all: `tidy(m, "fixed", conf.level = 0.8)` gave 95% limits.
+- The parametric bootstraps refit a binomial, count or other `glmer`
+  model to each draw by a search of the package’s own, in place of
+  [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html), which
+  often stopped short of the maximum of the likelihood: on five draws of
+  a model of obesity in `maihda_health_data` it ended 0.4 to 2.5 above
+  the lowest deviance after 3,000 to 9,800 evaluations, and the search
+  reaches it in fewer than 200. The bootstrap intervals and p-values of
+  such models change, most where the stratum variance is estimated near
+  zero; a model of large counts, whose refits could all fail, gets its
+  intervals; and lme4’s notes and warnings on single draws (a singular
+  fit, a gradient above its tolerance) no longer appear
+  ([\#83](https://github.com/hdbt/MAIHDA/issues/83)).
 
 ### Bug fixes
 
@@ -366,6 +378,14 @@
   still fits such a model and says before the fit that
   [`summary()`](https://rdrr.io/r/base/summary.html) will stop on it
   ([\#87](https://github.com/hdbt/MAIHDA/issues/87)).
+- [`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
+  [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  warn that the PCV can be far off for a Gamma, inverse Gaussian or
+  non-identity Gaussian model fitted by an lme4 older than 2.1-0, which
+  misestimates the between-stratum variance; where they stop because
+  that variance is zero, the error says so.
 - [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   and
   [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)
@@ -387,6 +407,12 @@
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) or
   [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md);
   it was taken for a refit, a PCV or a group that failed.
+- `summary(bootstrap = TRUE)` on a crossed-dimensions model leaves a
+  draw with a zero between-strata variance, where the additive and
+  interaction shares are undefined, out of the shares’ intervals, with a
+  warning when more than a quarter of the draws are such, and gives the
+  shares no interval when too few other draws remain; it counted them as
+  failed refits and stopped when they were more than half.
 
 ### Documentation
 

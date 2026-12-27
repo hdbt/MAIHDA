@@ -118,6 +118,14 @@ A list containing:
   variances for these two models (binomial or Poisson `glmer` fits it
   accepts)
 
+- dispersion_fixed:
+
+  Present, and `TRUE`, when lme4 estimated a compared variance with the
+  model's dispersion held at 1, so that the PCV can be far off (see
+  Details). The function warns, and
+  [`print()`](https://rdrr.io/r/base/print.html) repeats the warning in
+  place of its note on `ml_variances`
+
 - pcv_fitted, var_model1_fitted, var_model2_fitted:
 
   Present when `estimation_used` is `"REML"`: the PCV and the two
@@ -271,11 +279,20 @@ constant, but as with any non-identity link the same non-collapsibility
 logic applies in attenuated form. Gaussian identity-link PCVs are not
 subject to this.
 
+**Families with a dispersion parameter.** A Gamma, an inverse Gaussian
+or a non-identity Gaussian model has a dispersion (for the Gaussian, the
+residual variance) to estimate beside the between-stratum variance. An
+lme4 older than 2.1-0 holds the dispersion at 1 while it estimates that
+variance: the further the dispersion is from 1, the further off the
+variance and the PCV can be. The function warns about such a fit, and
+says the same where it stops because model1's variance is zero: refit
+the models with lme4 2.1-0 or later.
+
 When bootstrap = TRUE, the function uses a parametric bootstrap: it
-simulates new responses from model2 and refits both models with
-[`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html) for each
-simulated response to obtain confidence intervals for the PCV estimate.
-For negative-binomial models (`glmer.nb`) `refit()` holds the dispersion
+simulates new responses from model2 and refits both models to each, as
+[`summary(bootstrap = TRUE)`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)
+refits one, to obtain confidence intervals for the PCV estimate. For
+negative-binomial models (`glmer.nb`) the refits hold the dispersion
 parameter theta fixed at its original estimate, so the interval is
 conditional on the estimated theta.
 

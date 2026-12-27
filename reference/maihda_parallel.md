@@ -64,9 +64,12 @@ forks of your session (a `multicore` plan), the workers have neither the
 functions and objects of your workspace nor the packages you attached.
 The refits of a growth model evaluate its formula again, so write
 `splines::ns(age, 3)` there, not `ns(age, 3)`; an optimiser of your own,
-named in `control`, is out of reach for any model. Refits that a worker
-cannot do as your session does run in your session instead, and a
-message says why.
+named in `control`, is out of reach for the refits that use it, which
+are those of a growth model and of any model that
+[`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html) refits (see
+[`summary.maihda_model`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md),
+argument `bootstrap`). Refits that a worker cannot do as your session
+does run in your session instead, and a message says why.
 
 **Workers in use.** Only free workers get refits, and with fewer than
 two the refits run in your session, also with a message. A worker that

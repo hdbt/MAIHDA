@@ -130,7 +130,7 @@ intersection random intercept, and fits the single model:
 cc$formula
 #> BMI ~ Age + (1 | Gender) + (1 | Race) + (1 | Education) + (1 | 
 #>     stratum)
-#> <environment: 0x55b0a2c418a0>
+#> <environment: 0x5630363d16a8>
 ```
 
 The partition is on `cc$decomposition` (and printed above):

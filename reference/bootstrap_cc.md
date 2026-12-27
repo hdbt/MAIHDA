@@ -52,6 +52,7 @@ bootstrap_cc(
 
 A list with `vpc`, `additive_share`, `interaction_share` (and
 `context_vpc` when `ctx_vars` is non-empty), each a length-2 interval
-carrying `n_ok`/`mc_se` attributes, and `component_draws`: for the
-refits that formed the VPC interval, each variance of the components
+carrying `n_ok`/`mc_se` attributes (the shares' are `NA`, without
+attributes, when too few draws have shares), and `component_draws`: for
+the refits that formed the VPC interval, each variance of the components
 table, one column per row label.

@@ -192,7 +192,11 @@ dimensions <code><a href="make_strata.html">make_strata</a></code> built the str
   shown by <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>. An <code>"ml_variances"</code> attribute is <code>TRUE</code> when the
   compared variances are maximum-likelihood estimates (<code>glmer</code>, wemix or
   ordinal fits, or <code>lmer</code> fits refitted by maximum likelihood); <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>
-  notes it under the default <code>estimation</code>, as <code><a href="calculate_pcv.html">calculate_pcv</a></code> does.</p>
+  notes it under the default <code>estimation</code>, as <code><a href="calculate_pcv.html">calculate_pcv</a></code> does.
+  With <code>engine = "lme4"</code> and an <span class="pkg">lme4</span> older than 2.1-0, a Gamma, an inverse
+  Gaussian or a non-identity Gaussian model gives a warning that the PCV can be far off
+  (see <code><a href="calculate_pcv.html">calculate_pcv</a></code>), which <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> repeats, and a
+  <code>"dispersion_fixed"</code> attribute that is <code>TRUE</code>.</p>
 <p><code>Step_PCV</code> is <code>NA</code> for any step whose <em>preceding</em> model has a
   between-stratum variance at the singularity boundary: that variance is the step's
   denominator, and at the boundary it carries only optimizer noise, so the ratio is

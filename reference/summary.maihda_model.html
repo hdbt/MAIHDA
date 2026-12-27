@@ -88,16 +88,24 @@ components (see the section Intervals for the variance components). Default is
 FALSE. Supported for lme4
 models only; <code>brms</code> models always return a posterior credible interval
 (see Details), so <code>bootstrap = TRUE</code> is rejected for them.
-Each simulated response is refitted from the fitted model's estimates
-(<code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code>), except that under the <code>nloptwrap</code> (the <code>lmer</code>
+Each simulated response is refitted from the fitted model's estimates. A Gaussian
+model, and a <code>glmer</code> fit with <code>nAGQ = 0</code> or a <code><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag()</a></code>, <code>cs()</code>
+or <code>ar1()</code> block, is refitted by
+<code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code>, except that under the <code>nloptwrap</code> (the <code>lmer</code>
 default) and <code>bobyqa</code> optimisers a random-effect standard deviation below 0.01
 (of the residual one for a Gaussian model) starts at zero, as their first step from
-just above zero is too small to leave it; for a growth fit
-(<code>fit_maihda(id =, time =)</code>) it is then refitted as <code><a href="fit_maihda.html">fit_maihda()</a></code> fits
-the model, from the further starting
-values and, for a <code>glmer</code> fit, across a variance bound (see
-<code><a href="fit_maihda.html">fit_maihda</a></code>, arguments <code>time</code> and <code>stratum_slope</code>), and
-the best fit is kept, at two to five times the time of one refit.
+just above zero is too small to leave it. Any other <code>glmer</code> fit, such as a
+binomial or count model, is refitted by a search with the <code>bobyqa</code> algorithm
+whose first steps are in proportion to the standard errors of the fixed effects,
+whatever optimiser fitted the model. A growth fit
+(<code>fit_maihda(id =, time =)</code>) is then refitted as <code><a href="fit_maihda.html">fit_maihda()</a></code> fits the
+model, from the further starting values and, for a <code>glmer</code> fit, across a variance
+bound (see <code><a href="fit_maihda.html">fit_maihda</a></code>, arguments <code>time</code> and
+<code>stratum_slope</code>), and the best fit is kept, at two to five times the time of one
+refit for a Gaussian model and ten to thirty times for a binomial or count one.
+A draw of a crossed-dimensions model that estimates the between-strata variance at
+zero has no additive and interaction share, and is left out of their intervals, which
+are <code>NA</code> when too few other draws remain.
 For a negative-binomial model (<code>glmer.nb</code>) the bootstrap refits hold
 the dispersion parameter theta fixed at its original estimate, as
 <code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code> does, so the interval is conditional on the estimated
@@ -395,8 +403,8 @@ Carlo resolution, not that approximation: the p-value lies on a grid of step
 <p>It costs <code>n_boot</code> refits <em>per tested coefficient</em> – a \(k\)-level
 factor costs \(k - 1\) blocks – and is separate from the
 <code>bootstrap = TRUE</code> VPC interval. A Gaussian refit takes milliseconds, a
-binomial one about a second at \(n = 1000\) and tens of seconds at
-\(n = 6000\), so <code>n_boot = 199</code> is the usual choice for a GLMM.
+binomial one up to about a second at \(n = 1000\) and up to about four
+seconds at \(n = 6000\), so <code>n_boot = 199</code> is the usual choice for a GLMM.
 <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> warns when the draws are too few for the requested level; the
 check is level-aware: 99, 199 and 999 are the smallest counts that put ten
 draws beyond the cut-off at the 10%, 5% and 1% levels.</p>

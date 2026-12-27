@@ -207,6 +207,15 @@ An object of class `maihda_pcv_importance`: a list with
 
   The covariates held in every model (`NULL` when none).
 
+- dispersion_fixed:
+
+  Present, and `TRUE`, for a Gamma, an inverse Gaussian or a
+  non-identity Gaussian model fitted by an lme4 older than 2.1-0: the
+  PCV can then be far off (see
+  [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)).
+  The function warns, and [`print()`](https://rdrr.io/r/base/print.html)
+  repeats the warning.
+
 - method, approx, n_perm, n_fits, n_obs, engine, family, context,
   bootstrap, conf_level, n_boot_ok, n_boot_boundary,
   n_boot_nonconverged, interval_reliable, estimation, estimation_used,
@@ -287,15 +296,13 @@ between-stratum variance.
 
 **Bootstrap.** With `bootstrap = TRUE` the whole attribution is
 bootstrapped: responses are simulated from the full model and every
-subset model is refit per draw
-([`lme4::refit`](https://rdrr.io/pkg/lme4/man/refit.html)), giving
-percentile intervals per contribution – `n_boot` times `n_fits` refits,
-so gate it by cost. Available for `engine = "lme4"` with exact
-attribution (any `method`); the Monte-Carlo approximation already
-carries its own sampling error and is not combined with the bootstrap.
-As in
+subset model is refit per draw, giving percentile intervals per
+contribution – `n_boot` times `n_fits` refits, so gate it by cost.
+Available for `engine = "lme4"` with exact attribution (any `method`);
+the Monte-Carlo approximation already carries its own sampling error and
+is not combined with the bootstrap. As in
 [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
-`refit()` holds a `glmer.nb` dispersion parameter fixed at its original
+the refits hold a `glmer.nb` dispersion parameter fixed at its original
 estimate.
 
 ## Reproducibility

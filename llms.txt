@@ -526,10 +526,8 @@ vignette("introduction", package = "MAIHDA")
   dashboard
 - knitr, rmarkdown - for building vignettes
 
-Bootstrap confidence intervals use a parametric bootstrap via
-`lme4::simulate()` /
-[`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html); no external
-bootstrap package is required.
+Bootstrap confidence intervals use a parametric bootstrap built on lme4;
+no external bootstrap package is required.
 
 ## References
 

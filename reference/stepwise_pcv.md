@@ -147,7 +147,12 @@ fits refitted by maximum likelihood);
 [`print()`](https://rdrr.io/r/base/print.html) notes it under the
 default `estimation`, as
 [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)
-does.
+does. With `engine = "lme4"` and an lme4 older than 2.1-0, a Gamma, an
+inverse Gaussian or a non-identity Gaussian model gives a warning that
+the PCV can be far off (see
+[`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)),
+which [`print()`](https://rdrr.io/r/base/print.html) repeats, and a
+`"dispersion_fixed"` attribute that is `TRUE`.
 
 `Step_PCV` is `NA` for any step whose *preceding* model has a
 between-stratum variance at the singularity boundary: that variance is

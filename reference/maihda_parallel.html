@@ -98,8 +98,10 @@ start the plan again. Unless they are forks of your session (a <code>multicore</
 workers have neither the functions and objects of your workspace nor the packages you
 attached. The refits of a growth model evaluate its formula again, so write
 <code>splines::ns(age, 3)</code> there, not <code>ns(age, 3)</code>; an optimiser of your own, named in
-<code>control</code>, is out of reach for any model. Refits that a worker cannot do as your
-session does run in your session instead, and a message says why.</p>
+<code>control</code>, is out of reach for the refits that use it, which are those of a growth
+model and of any model that <code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code> refits (see
+<code><a href="summary.maihda_model.html">summary.maihda_model</a></code>, argument <code>bootstrap</code>). Refits that a worker cannot
+do as your session does run in your session instead, and a message says why.</p>
 <p><strong>Workers in use.</strong> Only free workers get refits, and with fewer than two the refits
 run in your session, also with a message. A worker that has done a future of yours is free
 once you have asked for its value. After an interrupt or a time limit
