@@ -420,15 +420,15 @@ table is returned in <code>$strata</code>; <code><a href="https://rdrr.io/r/base
 <span class="r-in"><span><span class="va">fixed</span> <span class="op">&lt;-</span> <span class="fu">maihda_table</span><span class="op">(</span><span class="va">b</span>, include_fixed <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">fixed_effects</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">fixed</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"model"</span>, <span class="st">"term"</span><span class="op">)</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">fixed</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimate"</span>, <span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      model         term  estimate  conf.low conf.high</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     null  (Intercept) 0.4502766 0.3195749 0.6344334</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     null  (Intercept) 0.4502766 0.3195766 0.6344301</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2     null          Age 1.0037311 0.9992129 1.0082698</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 adjusted  (Intercept) 0.7496810 0.5146108 1.0921293</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 adjusted          Age 1.0035635 0.9990397 1.0081078</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5 adjusted   Gendermale 0.9089350 0.6904358 1.1965816</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 adjusted RaceHispanic 0.6629343 0.4132752 1.0634123</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7 adjusted  RaceMexican 0.7981734 0.5164968 1.2334649</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8 adjusted    RaceWhite 0.6510034 0.4540785 0.9333308</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9 adjusted    RaceOther 0.2793763 0.1721458 0.4534013</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 adjusted  (Intercept) 0.7496707 0.5146058 1.0921100</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 adjusted          Age 1.0035637 0.9990399 1.0081080</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 adjusted   Gendermale 0.9089467 0.6904461 1.1965945</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 adjusted RaceHispanic 0.6629228 0.4132688 1.0633919</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 adjusted  RaceMexican 0.7981640 0.5164898 1.2334529</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8 adjusted    RaceWhite 0.6509953 0.4540742 0.9333164</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9 adjusted    RaceOther 0.2793742 0.1721439 0.4533994</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
