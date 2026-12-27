@@ -24,16 +24,24 @@ components (see the section Intervals for the variance components). Default is
 FALSE. Supported for lme4
 models only; \code{brms} models always return a posterior credible interval
 (see Details), so \code{bootstrap = TRUE} is rejected for them.
-Each simulated response is refitted from the fitted model's estimates
-(\code{lme4::refit()}), except that under the \code{nloptwrap} (the \code{lmer}
+Each simulated response is refitted from the fitted model's estimates. A Gaussian
+model, and a \code{glmer} fit with \code{nAGQ = 0} or a \code{diag()}, \code{cs()}
+or \code{ar1()} block, is refitted by
+\code{lme4::refit()}, except that under the \code{nloptwrap} (the \code{lmer}
 default) and \code{bobyqa} optimisers a random-effect standard deviation below 0.01
 (of the residual one for a Gaussian model) starts at zero, as their first step from
-just above zero is too small to leave it; for a growth fit
-(\code{fit_maihda(id =, time =)}) it is then refitted as \code{fit_maihda()} fits
-the model, from the further starting
-values and, for a \code{glmer} fit, across a variance bound (see
-\code{\link{fit_maihda}}, arguments \code{time} and \code{stratum_slope}), and
-the best fit is kept, at two to five times the time of one refit.
+just above zero is too small to leave it. Any other \code{glmer} fit, such as a
+binomial or count model, is refitted by a search with the \code{bobyqa} algorithm
+whose first steps are in proportion to the standard errors of the fixed effects,
+whatever optimiser fitted the model. A growth fit
+(\code{fit_maihda(id =, time =)}) is then refitted as \code{fit_maihda()} fits the
+model, from the further starting values and, for a \code{glmer} fit, across a variance
+bound (see \code{\link{fit_maihda}}, arguments \code{time} and
+\code{stratum_slope}), and the best fit is kept, at two to five times the time of one
+refit for a Gaussian model and ten to thirty times for a binomial or count one.
+A draw of a crossed-dimensions model that estimates the between-strata variance at
+zero has no additive and interaction share, and is left out of their intervals, which
+are \code{NA} when too few other draws remain.
 For a negative-binomial model (\code{glmer.nb}) the bootstrap refits hold
 the dispersion parameter theta fixed at its original estimate, as
 \code{lme4::refit()} does, so the interval is conditional on the estimated
@@ -294,8 +302,8 @@ Carlo resolution, not that approximation: the p-value lies on a grid of step
 It costs \code{n_boot} refits \emph{per tested coefficient} -- a \eqn{k}-level
 factor costs \eqn{k - 1} blocks -- and is separate from the
 \code{bootstrap = TRUE} VPC interval. A Gaussian refit takes milliseconds, a
-binomial one about a second at \eqn{n = 1000} and tens of seconds at
-\eqn{n = 6000}, so \code{n_boot = 199} is the usual choice for a GLMM.
+binomial one up to about a second at \eqn{n = 1000} and up to about four
+seconds at \eqn{n = 6000}, so \code{n_boot = 199} is the usual choice for a GLMM.
 \code{summary()} warns when the draws are too few for the requested level; the
 check is level-aware: 99, 199 and 999 are the smallest counts that put ten
 draws beyond the cut-off at the 10\%, 5\% and 1\% levels.

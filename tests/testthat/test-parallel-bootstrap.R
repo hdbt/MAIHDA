@@ -467,6 +467,14 @@ test_that("a refit that stops half way leaves a model fitted with `offset =` as 
   y <- pb_with_seed(1, maihda_simulate_lme4(m, 1))[[1]]
   refit <- function() lme4::fixef(pb_quiet(maihda_refit_draw(m, y)))
   before <- refit()
+  # The search of the refit stops after an evaluation, and then the model's own optimiser does,
+  # which lme4::refit() runs in its place.
+  whole <- maihda_refit_glmer_search
+  testthat::local_mocked_bindings(maihda_refit_glmer_search = function(model, deviance) {
+    if (!isTRUE(getOption("pb.halt"))) return(whole(model, deviance))
+    deviance(c(lme4::getME(model, "theta"), lme4::fixef(model)) + 0.1)
+    stop("half way")
+  }, .package = "MAIHDA")
   old <- options(pb.halt = TRUE)
   on.exit(options(old), add = TRUE)
   expect_error(refit(), "half way", fixed = TRUE)
@@ -739,6 +747,20 @@ test_that("each step that a refit may do without lets a time limit through", {
   expect_error(search(pb_time_limit()), conditionMessage(pb_time_limit()), fixed = TRUE)
   expect_lt(abs(search(simpleError("PIRLS"))$deviance -
                   maihda_glmer_search(counts, "estimates")$deviance), 1e-3)
+
+  # The refit of a binomial or count draw, and any point of its search.
+  y <- pb_with_seed(1, maihda_simulate_lme4(counts, 1))[[1]]
+  struck(function() maihda_refit_draw(counts, y), "maihda_refit_glmer_draw")
+  struck(function() maihda_refit_draw(counts, y), "maihda_refit_glmer_search")
+  from <- c(lme4::getME(counts, "theta"), lme4::fixef(counts))
+  for (at in c(1L, 5L)) {
+    n <- 0L
+    expect_error(maihda_refit_glmer_search(counts, function(p) {
+      n <<- n + 1L
+      if (n == at) stop(pb_time_limit())
+      sum((p - from)^2)
+    }), conditionMessage(pb_time_limit()), fixed = TRUE)
+  }
 })
 
 test_that("a time limit stops maihda() and compare_maihda_groups()", {
@@ -1367,10 +1389,10 @@ test_that("the other lme4 bootstraps are the same in batches", {
   skip_if_not_installed("future")
   pb_sequential_plan()
   d <- pb_data()
-  # lme4's singular-fit messages come with the draws, beside the warning on a low n_boot.
+  # Only the warning on a low n_boot: lme4 is not heard on the refit of a binomial draw.
   binary <- pb_fit(yb ~ x + (1 | g:r:e), data = d, family = "binomial")
   boot <- pb_expect_same(function() summary(binary, bootstrap = TRUE, n_boot = 12))
-  expect_gt(length(boot$conditions), 1L)
+  expect_length(boot$conditions, 1L)
   counts <- pb_fit(cnt ~ x + offset(log(time)) + (1 | g:r:e), data = d, family = "poisson")
   pb_expect_same(function() summary(counts, bootstrap = TRUE, n_boot = 12))
 
@@ -1379,7 +1401,9 @@ test_that("the other lme4 bootstraps are the same in batches", {
   expect_true(all(is.finite(boot$value$context$vpc_context_total_ci)))
   crossed <- pb_quiet(maihda(y ~ x + (1 | g:r:e), data = d,
                              decomposition = "crossed-dimensions"))$model
-  pb_expect_same(function() summary(crossed, bootstrap = TRUE, n_boot = 12))
+  boot <- pb_expect_same(function() summary(crossed, bootstrap = TRUE, n_boot = 12))
+  # lme4's singular-fit messages come with the draws, beside that warning.
+  expect_gt(length(boot$conditions), 1L)
 
   # Two coefficients, so two bootstraps of two batches.
   two <- pb_fit(y ~ x + w + (1 | g:r:e), data = d)

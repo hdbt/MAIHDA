@@ -38,6 +38,7 @@
 * A variable taken out of the formula with `-`, as `pid` in `y ~ x - pid`, drops no row: a row with a missing `pid` was left out of the auto-bin cut-points and, with a ready-made `stratum` column, out of the fit, so that `maihda()` gave no PCV, and out of a growth model's time centring. Fits other than brms store the formula without it.
 * `maihda_table()` on a `maihda()` analysis stops on the options of `summary()` that it cannot apply there (`conf_level`, `df_method`, `bootstrap`, `n_boot`, `response_vpc`, `seed`) and on any other argument it does not have, such as `n_stratum = 3`; it ignored them all. `summary()` on an analysis refuses these options under a shortened name too.
 * `tidy()` and `glance()` on a fitted model apply the options of `summary()`, and `conf_level` (or broom's `conf.level`) sets the level of the stratum limits as well; an option that does not apply to the table asked for, such as `bootstrap = TRUE` for the strata, is left out with a warning. On a summary or a `maihda()` analysis they stop on these options, except on the level the limits already have. `tidy(exponentiate = TRUE)` stops. They ignored them all: `tidy(m, "fixed", conf.level = 0.8)` gave 95% limits.
+* The parametric bootstraps refit a binomial, count or other `glmer` model to each draw by a search of the package's own, in place of `lme4::refit()`, which often stopped short of the maximum of the likelihood: on five draws of a model of obesity in `maihda_health_data` it ended 0.4 to 2.5 above the lowest deviance after 3,000 to 9,800 evaluations, and the search reaches it in fewer than 200. The bootstrap intervals and p-values of such models change, most where the stratum variance is estimated near zero; a model of large counts, whose refits could all fail, gets its intervals; and lme4's notes and warnings on single draws (a singular fit, a gradient above its tolerance) no longer appear (#83).
 
 ## Bug fixes
 
@@ -56,6 +57,7 @@
 * `maihda_table()` and `maihda_interactions()` warn, as `summary()` does, about a saved binomial analysis fitted with WeMix's internal centring, and `maihda_table()` says in `$strata_note` and in print why no strata are ranked when their predictions cannot be computed.
 * A glmer refit that stops half way (an interrupt, `options(warn = 2)`, a restart that fails) leaves a model fitted with `offset =` as it was and, under `na.action = na.fail` or `na.pass`, the offset column of the data; it changed them, and later draws, summaries and predictions were wrong without a message.
 * A time limit (`setTimeLimit()`, `R.utils::withTimeout()`) stops a bootstrap, the fit of a growth model and a call of `maihda()` or `compare_maihda_groups()`; it was taken for a refit, a PCV or a group that failed.
+* `summary(bootstrap = TRUE)` on a crossed-dimensions model leaves a draw with a zero between-strata variance, where the additive and interaction shares are undefined, out of the shares' intervals, with a warning when more than a quarter of the draws are such, and gives the shares no interval when too few other draws remain; it counted them as failed refits and stopped when they were more than half.
 
 ## Documentation
 

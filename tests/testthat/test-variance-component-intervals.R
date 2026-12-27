@@ -4,9 +4,10 @@
 # carries an interval at conf_level in `lower` / `upper`:
 #   lme4, bootstrap = TRUE: the alpha / 2 and 1 - alpha / 2 quantiles (type 7) of the
 #     row's value over the parametric-bootstrap refits that form the VPC interval
-#     (stats::simulate() from the fit, lme4::refit() per draw from the fit's estimates,
-#     under nloptwrap or bobyqa a standard deviation below 0.01 of the residual one from
-#     zero), so no refit is added;
+#     (stats::simulate() from the fit; a Gaussian draw refitted by lme4::refit() from the
+#     fit's estimates, under nloptwrap or bobyqa a standard deviation below 0.01 of the
+#     residual one from zero; a binomial or count draw at the maximum of its likelihood), so
+#     no refit is added;
 #   brms: the same quantiles of the posterior draws whose median (a growth model: mean)
 #     the row reports.
 # No interval for the Total row, nor for a level-1 variance the model does not estimate:
@@ -113,6 +114,22 @@ vci_ref_refits <- function(fit, n_boot, seed) {
     }, numeric(length(nm)))
     matrix(v, nrow = n_boot, byrow = TRUE, dimnames = list(NULL, nm))
   })
+}
+
+# The stratum variances of the same draws of a binomial or count fit with an intercept and
+# strata only, each at the maximum of the draw's likelihood: stats::nlminb() on glmer's
+# deviance function, from a start that does not come from the fit.
+vci_ref_maxima <- function(fit, n_boot, seed) {
+  sims <- vci_with_seed(seed, stats::simulate(fit, nsim = n_boot))
+  d <- fit@frame
+  vapply(sims, function(y) {
+    d$draw <- y
+    deviance <- suppressMessages(lme4::glmer(
+      draw ~ 1 + (1 | stratum), data = d, family = stats::family(fit), devFunOnly = TRUE,
+      control = lme4::glmerControl(tolPwrss = 1e-12)))
+    stats::nlminb(c(1, 0), deviance, lower = c(0, -Inf),
+                  control = list(rel.tol = 1e-13))$par[1]^2
+  }, numeric(1), USE.NAMES = FALSE)
 }
 
 # summary(bootstrap = TRUE) under a seed; returns the summary and its warnings.
@@ -299,8 +316,9 @@ test_that("binomial and Poisson lme4 bootstraps leave the level-1 row without an
   bb <- vci_boot_summary(mb, 30, 9)
   expect_identical(sum(grepl("n_boot = 30 is low", bb$warnings, fixed = TRUE)), 1L)
   vc <- bb$value$variance_components
-  ref <- vci_ref_refits(mb$model, 30, 9)
-  expect_equal(c(vc$lower[1], vc$upper[1]), vci_q(ref[, "stratum"]), tolerance = 1e-10)
+  ref <- vci_ref_maxima(mb$model, 30, 9)
+  expect_gt(max(ref), 0.1)
+  expect_equal(c(vc$lower[1], vc$upper[1]), vci_q(ref), tolerance = 1e-3)
   expect_identical(vc$component[2], "Within-stratum (residual)")
   expect_true(is.na(vc$lower[2]) && is.na(vc$upper[2]))
   expect_true(is.na(vc$lower[3]) && is.na(vc$upper[3]))
@@ -311,8 +329,9 @@ test_that("binomial and Poisson lme4 bootstraps leave the level-1 row without an
   bp <- vci_boot_summary(mp, 30, 10)
   expect_identical(sum(grepl("n_boot = 30 is low", bp$warnings, fixed = TRUE)), 1L)
   vcp <- bp$value$variance_components
-  refp <- vci_ref_refits(mp$model, 30, 10)
-  expect_equal(c(vcp$lower[1], vcp$upper[1]), vci_q(refp[, "stratum"]), tolerance = 1e-10)
+  refp <- vci_ref_maxima(mp$model, 30, 10)
+  expect_gt(max(refp), 0.1)
+  expect_equal(c(vcp$lower[1], vcp$upper[1]), vci_q(refp), tolerance = 1e-3)
   expect_true(is.na(vcp$lower[2]) && is.na(vcp$upper[2]))
 })
 

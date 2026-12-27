@@ -338,8 +338,8 @@ vignette("introduction", package = "MAIHDA")
 - haven - for uploading SPSS (.sav) / Stata (.dta) files in the dashboard
 - knitr, rmarkdown - for building vignettes
 
-Bootstrap confidence intervals use a parametric bootstrap via `lme4::simulate()` /
-`lme4::refit()`; no external bootstrap package is required.
+Bootstrap confidence intervals use a parametric bootstrap built on lme4; no external bootstrap
+package is required.
 
 ## References
 

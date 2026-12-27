@@ -174,9 +174,10 @@
 #' \pkg{lme4} 2.1-0 or later.
 #'
 #' When bootstrap = TRUE, the function uses a parametric bootstrap: it simulates
-#' new responses from model2 and refits both models with \code{lme4::refit()} for
-#' each simulated response to obtain confidence intervals for the PCV estimate.
-#' For negative-binomial models (\code{glmer.nb}) \code{refit()} holds the
+#' new responses from model2 and refits both models to each, as
+#' \code{\link[=summary.maihda_model]{summary(bootstrap = TRUE)}} refits one, to obtain
+#' confidence intervals for the PCV estimate.
+#' For negative-binomial models (\code{glmer.nb}) the refits hold the
 #' dispersion parameter theta fixed at its original estimate, so the interval is
 #' conditional on the estimated theta.
 #'
