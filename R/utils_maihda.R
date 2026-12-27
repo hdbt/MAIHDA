@@ -2032,16 +2032,15 @@ maihda_adequacy_checks <- function(model, longitudinal_info = NULL) {
     vc_all <- tryCatch(lme4::VarCorr(model), error = function(e) NULL)
     for (grp in names(re_res)) {
       df_g <- re_res[[grp]]
-      pv <- attr(df_g, "postVar")
+      pv <- tryCatch(maihda_lme4_ranef_var(model, re_res, grp), error = function(e) NULL)
       vc_g <- if (is.null(vc_all)) NULL else vc_all[[grp]]
-      if (is.null(pv) || length(dim(pv)) != 3 || is.null(vc_g)) next
+      if (is.null(pv) || is.null(vc_g)) next
       found <- NULL
       for (ki in seq_along(colnames(df_g))) {
         term <- colnames(df_g)[ki]
         kv <- match(term, rownames(vc_g))
-        if (is.na(kv) || ki > dim(pv)[1]) next
-        z <- maihda_re_standardize(df_g[[ki]], as.numeric(pv[ki, ki, ]),
-                                   as.numeric(vc_g[kv, kv]))
+        if (is.na(kv)) next
+        z <- maihda_re_standardize(df_g[[ki]], pv[, ki], as.numeric(vc_g[kv, kv]))
         if (length(z) < th$re_min_levels) next
         st <- maihda_re_normality_stat(z)
         if (is.null(st)) next
@@ -5373,6 +5372,31 @@ maihda_stop_stratum_ranef_slopes <- function(group, offending) {
        "predictions return the per-stratum trajectory.", call. = FALSE)
 }
 
+# Variances of the random effects of `group` in an lme4 fit given its fixed effects: a matrix
+# with a row per level and a column per effect, like the data frame of `group` in `re`, the
+# value of lme4::ranef(model, condVar = TRUE). NULL when several terms share the factor. They
+# are the ones `re` holds, except for a fit whose factors hold the dispersion already
+# (maihda_lme4_factor_scale()): lme4 2.1-0 multiplies by it once more
+# (https://github.com/lme4/lme4/issues/1071), so there they are computed from the factors.
+maihda_lme4_ranef_var <- function(model, re, group) {
+  effects <- ncol(re[[group]])
+  cond_var <- attr(re[[group]], "postVar")
+  if (length(dim(cond_var)) != 3L) {
+    return(NULL)
+  }
+  if (identical(maihda_lme4_factor_scale(model), stats::sigma(model))) {
+    return(matrix(unlist(lapply(seq_len(effects), function(k) cond_var[k, k, ])),
+                  ncol = effects))
+  }
+  flist <- lme4::getME(model, "flist")
+  ends <- lme4::getME(model, "Gp")
+  term <- which(attr(flist, "assign") == match(group, names(flist)))
+  rows <- seq(ends[term] + 1L, ends[term + 1L])
+  own <- Matrix::sparseMatrix(i = rows, j = seq_along(rows), x = 1,
+                              dims = c(ends[length(ends)], length(rows)))
+  matrix(maihda_lme4_combination_var(model, own), ncol = effects, byrow = TRUE)
+}
+
 # allow_slope_columns: the LONGITUDINAL summary legitimately reads the intercept
 # column of a slope-carrying growth block (its trajectory table reports the
 # slopes separately), so it opts out explicitly; every other caller -- notably
@@ -5399,11 +5423,11 @@ maihda_stratum_ranef_lme4 <- function(model, group = "stratum",
   }
 
   effect_idx <- match(intercept_name[1], effect_names)
-  cond_var <- attr(group_re, "postVar")
-  if (is.array(cond_var) && length(dim(cond_var)) == 3) {
-    se <- sqrt(cond_var[effect_idx, effect_idx, ])
+  cond_var <- maihda_lme4_ranef_var(model, re, group)
+  se <- if (is.null(cond_var)) {
+    rep(NA_real_, nrow(group_re))
   } else {
-    se <- rep(NA_real_, nrow(group_re))
+    sqrt(cond_var[, effect_idx])
   }
 
   random_effect <- group_re[[effect_idx]]
@@ -5484,18 +5508,21 @@ maihda_gaussian_residual_variance_lme4 <- function(model, vc = lme4::VarCorr(mod
 }
 
 # Prior (precision) weights to use when SIMULATING responses from an lme4 fit, or
-# NULL when lme4's own simulate() is already correct. Returns a numeric vector only
-# for a Gaussian LMM whose USABLE (finite, positive) prior weights are not all 1;
-# a GLMM, an unweighted LMM, and a fit with no usable weight at all yield NULL.
+# NULL when lme4's own simulate() is to draw them. Returns a numeric vector for an
+# inverse Gaussian fit, and for a Gaussian one, whatever its link, whose USABLE
+# (finite, positive) prior weights are not all 1; any other fit, and one with no
+# usable weight at all, yields NULL.
 # The vector is returned verbatim, unusable entries included -- lmer does accept a
 # zero weight, and dropping the whole correction because one row carries one would
 # silently return that fit to the equal-variance bug. maihda_simulate_lme4() gives
 # those rows lme4's own sigma; maihda_gaussian_residual_variance_lme4() likewise
 # ignores them rather than the fit.
 maihda_lme4_simulation_weights <- function(model) {
-  # GLMM families already receive `wts` in lme4:::.simulateFun(), so only the LMM
-  # branch -- which draws sigma * rnorm(n) for every row -- needs correcting.
-  if (!inherits(model, "merMod") || !isTRUE(lme4::isLMM(model))) {
+  if (!inherits(model, "merMod")) {
+    return(NULL)
+  }
+  family <- stats::family(model)$family
+  if (!family %in% c("gaussian", "inverse.gaussian")) {
     return(NULL)
   }
   w <- tryCatch(maihda_fit_rows_weights(model), error = function(e) NULL)
@@ -5508,8 +5535,9 @@ maihda_lme4_simulation_weights <- function(model) {
     return(NULL)
   }
   # Every usable weight is 1, so the residual sd is sigma on every row anyway
-  # (unusable rows fall back to sigma too) -- lme4's draws are already right.
-  if (isTRUE(all(abs(w[usable] - 1) < sqrt(.Machine$double.eps)))) {
+  # (unusable rows fall back to sigma too) -- lme4's Gaussian draws are already right.
+  if (family == "gaussian" &&
+      isTRUE(all(abs(w[usable] - 1) < sqrt(.Machine$double.eps)))) {
     return(NULL)
   }
   w
@@ -5527,13 +5555,15 @@ maihda_lme4_simulation_weights <- function(model) {
 # equal-variance noise and refitting under 1/w_i weights inflates the bootstrap
 # residual variance by roughly mean(w) (a factor of ~12 for weights of 1 vs 25, and
 # a factor of c even for a CONSTANT weight c != 1), so intervals built that way do
-# not surround their own point estimate.
+# not surround their own point estimate. It does the same, with a warning, for a glmer
+# fit with a Gaussian outcome and another link. An inverse Gaussian outcome it draws
+# with the variance mu^3 sigma / w_i in place of mu^3 sigma^2 / w_i, 7 times too large
+# at a dispersion of 0.02 (https://github.com/lme4/lme4/issues/1059).
 #
-# For such a fit we therefore ask lme4 for the fixed + random predictor with no
-# conditional noise (cond.sim = FALSE) and add the correctly scaled residual
-# ourselves, leaving lme4's random-effect simulation untouched. Unweighted (or
-# all-weights-1) LMMs and every GLMM take the plain stats::simulate() path, so
-# those draws stay bit-identical to before.
+# For such a fit we therefore ask lme4 for the mean of every row given its random
+# effects (cond.sim = FALSE) and draw the outcome around it ourselves, leaving lme4's
+# random-effect simulation untouched. Every other fit takes the plain
+# stats::simulate() path.
 #
 # simulate.merMod() both READS and WRITES on the ORIGINAL input rows under
 # na.action = na.exclude, and only the writing half can be repaired afterwards.
@@ -5599,10 +5629,27 @@ maihda_simulate_lme4 <- function(model, nsim) {
   usable <- is.finite(w) & w > 0
   sd_i <- rep(sigma_hat, length(w))
   sd_i[usable] <- sigma_hat / sqrt(w[usable])
+  inverse_gaussian <- identical(stats::family(model)$family, "inverse.gaussian")
   for (i in seq_len(ncol(sim))) {
-    sim[[i]] <- sim[[i]] + stats::rnorm(length(w), mean = 0, sd = sd_i)
+    sim[[i]] <- if (inverse_gaussian) {
+      maihda_rinvgauss(sim[[i]], sd_i^2)
+    } else {
+      sim[[i]] + stats::rnorm(length(w), mean = 0, sd = sd_i)
+    }
   }
   sim
+}
+
+# One draw from each inverse Gaussian distribution with a mean in `mean` and the variance
+# mean^3 * dispersion, by the method of Michael, Schucany and Haas (1976). `r` is the smaller
+# root of their quadratic equation as a share of the mean, written so that no digits cancel,
+# and 1 / r the larger. NA for a mean that is not positive, which some links allow.
+maihda_rinvgauss <- function(mean, dispersion) {
+  mean[!(mean > 0)] <- NA
+  n <- length(mean)
+  y <- mean * dispersion * stats::rnorm(n)^2 / 2
+  r <- 1 / (1 + y + sqrt(y * (y + 2)))
+  mean * ifelse(stats::runif(n) <= 1 / (1 + r), r, 1 / r)
 }
 
 # Refit `model` on one bootstrap draw. Every MAIHDA bootstrap refit goes through
@@ -5801,7 +5848,7 @@ maihda_refit_glmer_search <- function(model, deviance) {
   design <- lme4::getME(model, "X")
   reach <- function(steps) apply(abs(design %*% steps), 2L, max)
   fixed_steps <- function(RX) {
-    steps <- stats::sigma(model) * backsolve(RX, diag(length(beta)))
+    steps <- maihda_lme4_factor_scale(model) * backsolve(RX, diag(length(beta)))
     sweep(steps, 2L, pmax(reach(steps), 1), "/")
   }
   errors <- fixed_steps(lme4::getME(model, "RX"))

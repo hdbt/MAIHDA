@@ -700,6 +700,17 @@ maihda_glmer_dispersion_fixed <- function(fit) {
     !isTRUE(tryCatch(fit@devcomp$dims[["dispProfile"]] == 1, error = function(e) FALSE))
 }
 
+# What the factors of an lme4 fit (L, RZX and RX of lme4::getME()) are multiplied by to give
+# standard errors: sigma or, for a glmer fit with a dispersion that lme4 estimated together with
+# the variances (2.1-0 and later), 1. The working weights of such a fit are divided by the
+# dispersion, so its factors hold it already.
+maihda_lme4_factor_scale <- function(fit) {
+  if (maihda_glmer_has_scale(fit) && !maihda_glmer_dispersion_fixed(fit)) {
+    return(1)
+  }
+  stats::sigma(fit)
+}
+
 # TRUE when the glmer fit `fit` was made by an lme4 that includes the normalising
 # constants in the deviance under adaptive quadrature (nAGQ > 1), so that its logLik() is
 # the complete likelihood. lme4 2.1-0 and later do, and they write dispProfile into a

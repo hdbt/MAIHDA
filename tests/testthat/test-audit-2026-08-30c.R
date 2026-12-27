@@ -34,7 +34,7 @@ audit_0830c_fit <- function(w) {
   ))
 }
 
-test_that("only a weighted Gaussian LMM is diverted off lme4's simulate()", {
+test_that("a weighted LMM is diverted off lme4's simulate(), a binomial GLMM is not", {
   skip_on_cran()
   n <- 240L
   ones <- rep(1, n)
@@ -50,7 +50,7 @@ test_that("only a weighted Gaussian LMM is diverted off lme4's simulate()", {
   expect_equal(MAIHDA:::maihda_lme4_simulation_weights(audit_0830c_fit(w_const)),
                w_const)
 
-  # A GLMM is left alone: lme4:::.simulateFun() already hands `wts` to the
+  # A binomial GLMM is left alone: lme4:::.simulateFun() hands `wts` to the
   # family's simulation function, so correcting it here would double-count.
   set.seed(9)
   db <- data.frame(g = factor(rep(1:8, each = 20)), x = stats::rnorm(160))

@@ -1176,14 +1176,16 @@ maihda_delta_interval <- function(m, se, scale = c("identity", "logit", "log"),
 # the joint covariance of (b, beta) from Henderson's mixed-model equations, written
 # with lme4's factorisation (Bates et al. 2015) as C = sigma^2 M'M,
 #   M = [ L^-1 P Lambdat                 0      ]
-#       [ -RX'^-1 RZX' L^-1 P Lambdat    RX'^-1 ].
+#       [ -RX'^-1 RZX' L^-1 P Lambdat    RX'^-1 ],
+# or C = M'M where the factors hold sigma^2 already (maihda_lme4_factor_scale()). Without
+# `Dbeta` the fixed effects are taken as known, and only the first row of M enters.
 # P is the sparse factor's fill-reducing permutation, which is not the identity once a
 # fit has several grouping terms (crossed dimensions, a context, an individual). For a
 # glmer fit C is the Laplace approximation at the working weights stored with the
 # factor, those of lme4's last weight update. Columns are taken in blocks so memory
 # stays bounded when every row is its own combination.
-maihda_lme4_combination_var <- function(model, Db, Dbeta, block = 2000L) {
-  k <- ncol(Dbeta)
+maihda_lme4_combination_var <- function(model, Db, Dbeta = NULL, block = 2000L) {
+  k <- ncol(Db)
   out <- numeric(k)
   if (k == 0L) {
     return(out)
@@ -1192,15 +1194,19 @@ maihda_lme4_combination_var <- function(model, Db, Dbeta, block = 2000L) {
   RX <- lme4::getME(model, "RX")
   RZX <- lme4::getME(model, "RZX")
   Lambdat <- lme4::getME(model, "Lambdat")
-  s2 <- stats::sigma(model)^2
+  s2 <- maihda_lme4_factor_scale(model)^2
   for (start in seq(1L, k, by = block)) {
     idx <- start:min(k, start + block - 1L)
     U <- Matrix::solve(L, Matrix::solve(L, Lambdat %*% Db[, idx, drop = FALSE],
                                         system = "P"),
                        system = "L")
-    V <- backsolve(RX, as.matrix(Dbeta[, idx, drop = FALSE] - Matrix::crossprod(RZX, U)),
-                   transpose = TRUE)
-    out[idx] <- s2 * (Matrix::colSums(U^2) + colSums(V^2))
+    v <- Matrix::colSums(U^2)
+    if (!is.null(Dbeta)) {
+      V <- backsolve(RX, as.matrix(Dbeta[, idx, drop = FALSE] - Matrix::crossprod(RZX, U)),
+                     transpose = TRUE)
+      v <- v + colSums(V^2)
+    }
+    out[idx] <- s2 * v
   }
   out
 }
