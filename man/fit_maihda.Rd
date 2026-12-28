@@ -412,6 +412,11 @@ internally without keeping the centring constants, so predictions could not
 reproduce the fit. Centre covariates in \code{data} before fitting instead.
 It likewise rejects an \code{offset()} term in the formula (see
 \code{sampling_weights}).
+The lme4 engine rejects a \code{control} that makes lme4 scale the covariates
+(\code{autoscale = TRUE}, or a \code{check.scaleX} that rescales): lme4 leaves such
+a fit on the scaled covariates, which the predictions, contrasts and plots do not
+allow for. Rescale covariates in the formula or in \code{data} instead, for
+example \code{I(income / 1000)} or \code{scale(income)}, which also centres.
 The lme4-style \code{weights} (precision weights),
 \code{subset}, and \code{offset} arguments are honoured only by the
 \code{lme4} engine, which applies them directly. The \code{wemix},

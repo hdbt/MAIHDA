@@ -384,6 +384,11 @@
 #'   reproduce the fit. Centre covariates in \code{data} before fitting instead.
 #'   It likewise rejects an \code{offset()} term in the formula (see
 #'   \code{sampling_weights}).
+#'   The lme4 engine rejects a \code{control} that makes lme4 scale the covariates
+#'   (\code{autoscale = TRUE}, or a \code{check.scaleX} that rescales): lme4 leaves such
+#'   a fit on the scaled covariates, which the predictions, contrasts and plots do not
+#'   allow for. Rescale covariates in the formula or in \code{data} instead, for
+#'   example \code{I(income / 1000)} or \code{scale(income)}, which also centres.
 #'   The lme4-style \code{weights} (precision weights),
 #'   \code{subset}, and \code{offset} arguments are honoured only by the
 #'   \code{lme4} engine, which applies them directly. The \code{wemix},
@@ -798,6 +803,7 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
     }
     maihda_refuse_engine_dots(engine, dot_vals)
   }
+  maihda_refuse_lme4_scaling(engine, dot_vals)
   # A brms response addition term other than trials() / weights() -- se(), rate(),
   # cens(), trunc(), mi(), ... -- changes the model in ways the VPC, predictions and
   # summaries do not follow; refused here, before any data work (see
@@ -1619,7 +1625,9 @@ maihda_lme4_call_control <- function(control, env) {
 
 # The value of `expr`, a fit, with the warnings and messages it raised held back, in the order
 # raised: a value / conditions pair as maihda_eval_holding_conditions() returns. When the fit
-# stops with an error, what it had raised until then is signalled before the error passes.
+# stops with an error, what it had raised until then is signalled before the error passes;
+# lme4's error about covariates on very different scales (check.scaleX = "stop") passes
+# without the advice its warning gives too (maihda_drop_autoscale_advice()).
 maihda_hold_fit_conditions <- function(expr) {
   held <- list()
   hold <- function(restart) {
@@ -1632,7 +1640,14 @@ maihda_hold_fit_conditions <- function(expr) {
     expr,
     warning = hold("muffleWarning"),
     message = hold("muffleMessage"),
-    error = function(e) maihda_signal_conditions(held))
+    error = function(e) {
+      maihda_signal_conditions(held)
+      text <- conditionMessage(e)
+      kept <- maihda_drop_autoscale_advice(text)
+      if (!identical(kept, text)) {
+        stop(kept, call. = FALSE)
+      }
+    })
   list(value = value, conditions = held)
 }
 
@@ -2063,6 +2078,12 @@ print.maihda_model <- function(x, ...) {
   maihda_print_fit_diagnostics(x$diagnostics, cc_info = x$cc_info)
   maihda_print_interactions_line(x$interactions)
   cat("Underlying model:\n")
-  print(x$model, ...)
+  if (inherits(x$model, "merMod")) {
+    # lme4 prints its warning about covariates on very different scales with the fit.
+    shown <- paste(utils::capture.output(print(x$model, ...)), collapse = "\n")
+    cat(maihda_drop_autoscale_advice(shown), "\n", sep = "")
+  } else {
+    print(x$model, ...)
+  }
   invisible(x)
 }

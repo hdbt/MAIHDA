@@ -3338,6 +3338,58 @@ maihda_refuse_engine_dots <- function(engine, dot_vals) {
        paste(unsupported, collapse = ", "), ". ", advice, call. = FALSE)
 }
 
+# Refuse the lme4 control settings that fit the model on scaled covariates: autoscale =
+# TRUE and the values of check.scaleX that rescale. lme4 leaves such a fit on the scaled
+# design and has only some of its methods convert to the units of the data, so whatever
+# multiplies a design by the coefficients (predictions, contrasts, views, simulated outcomes,
+# the marginal mean behind the VPC of a count model) would mix the two. Nor is the fit always
+# the one asked for: autoscale centres the columns of a design without an intercept, which is
+# another model, and glmer.nb() restarts its search at the converted coefficients and can miss
+# the maximum. Shared by fit_maihda() and compare_maihda_groups(), as
+# maihda_refuse_engine_dots() is. A no-op for the other engines, whose `control` is their own.
+maihda_refuse_lme4_scaling <- function(engine, dot_vals) {
+  if (!identical(engine, "lme4")) {
+    return(invisible(TRUE))
+  }
+  control <- maihda_resolve_dot_names(dot_vals, lme4::lmer, c("formula", "data"),
+                                      watch = "control")[["control"]]
+  # lmer() takes a plain list as the arguments of lmerControl(). glmer() stops on any, with
+  # an error that does not say why: read as those of glmerControl(), it gets the reason given
+  # below. A list that neither function takes is left to lme4's own error.
+  if (is.list(control) && !inherits(control, "merControl")) {
+    read_by <- function(make) {
+      tryCatch(suppressWarnings(do.call(make, control)), error = function(e) NULL)
+    }
+    as_lmer <- read_by(lme4::lmerControl)
+    control <- if (is.null(as_lmer)) read_by(lme4::glmerControl) else as_lmer
+  }
+  checks <- if (is.list(control)) control$checkControl
+  scale_x <- checks$check.scaleX
+  setting <- if (isTRUE(as.logical(checks$autoscale))) {
+    "autoscale = TRUE"
+  } else if (isTRUE(scale_x %in% c("silent.rescale", "message+rescale", "warn+rescale"))) {
+    paste0("check.scaleX = \"", scale_x, "\"")
+  }
+  if (is.null(setting)) {
+    return(invisible(TRUE))
+  }
+  stop("lme4's ", setting, " is not supported: it leaves the fitted model on scaled ",
+       "covariates, which predictions, contrasts and plots made from it do not allow for. ",
+       "Rescale covariates in the formula or in 'data' instead, for example ",
+       "scale(income) or I(income / 1000).", call. = FALSE)
+}
+
+# `text`, what an lme4 fit raises or prints, without the advice to set autoscale = TRUE that
+# lme4's warning about covariates on very different scales ends with, which
+# maihda_refuse_lme4_scaling() refuses. The advice to rescale them stays. Any other text
+# comes back untouched, whatever its encoding.
+maihda_drop_autoscale_advice <- function(text) {
+  if (!isTRUE(grepl("autoscale = TRUE", text, fixed = TRUE, useBytes = TRUE))) {
+    return(text)
+  }
+  sub("\\s*You may also use \\(g\\)lmerControl\\(autoscale = TRUE\\)[^\n]*", "", text)
+}
+
 # Design weights and lme4 PRECISION weights are different things and may not be
 # combined. Shared by fit_maihda() and compare_maihda_groups() (whose per-group fits
 # would otherwise each report this).
@@ -7635,6 +7687,28 @@ maihda_fitted_offset <- function(model) {
 maihda_mermod_has_external_offset <- function(model) {
   mf <- tryCatch(maihda_model_frame(model), error = function(e) NULL)
   !is.null(mf) && "(offset)" %in% names(mf)
+}
+
+# TRUE when a raw lme4 fit holds its fixed-effects design scaled (autoscale = TRUE, or a
+# check.scaleX that rescales; fit_maihda() refuses both), so that a design built from new
+# rows does not go with the covariance factor of its coefficients nor, for some designs, with
+# the coefficients. lme4 records the scaling on the design, and loses the record where it
+# drops columns of a rank-deficient one: that design is compared with the one lme4 makes of
+# the formula on the fitted rows. Columns are taken by position, since two can have one name.
+maihda_mermod_has_scaled_design <- function(model) {
+  X <- lme4::getME(model, "X")
+  if (!is.null(attr(X, "scaled:scale"))) {
+    return(TRUE)
+  }
+  dropped <- attr(X, "col.dropped")
+  if (is.null(dropped)) {
+    return(FALSE)
+  }
+  given <- tryCatch(
+    stats::model.matrix(stats::formula(model, fixed.only = TRUE), stats::model.frame(model),
+                        contrasts.arg = attr(X, "contrasts"))[, -dropped, drop = FALSE],
+    error = function(e) NULL)
+  !is.null(given) && !isTRUE(all.equal(given, X, check.attributes = FALSE))
 }
 
 # The EXTERNAL offset= contribution only -- the "(offset)" model-frame column, per fitted
