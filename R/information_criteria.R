@@ -700,6 +700,25 @@ maihda_glmer_dispersion_fixed <- function(fit) {
     !isTRUE(tryCatch(fit@devcomp$dims[["dispProfile"]] == 1, error = function(e) FALSE))
 }
 
+# TRUE when the lme4 loaded, given `family` and `control`, estimates a dispersion together with
+# the variances: what the two functions above read from a fit, known before there is one.
+# gaussian() with the identity link is no such model: lmer() fits it. Where lme4 does not know
+# the name of a family, it holds the dispersion that the family object gives as a number and
+# estimates any other. The weights of a model without a dispersion count rows, so that their
+# unit matters.
+maihda_glmer_estimates_dispersion <- function(family, control = NULL) {
+  name <- family$family
+  estimated <- if (name %in% c("Gamma", "inverse.gaussian", "gaussian")) {
+    name != "gaussian" || !identical(family$link, "identity")
+  } else {
+    !name %in% c("binomial", "poisson") && !grepl("^neg.*bin", name, ignore.case = TRUE) &&
+      !isTRUE(is.finite(family$dispersion))
+  }
+  method <- if (is.list(control)) control$disp_method
+  estimated && "disp_method" %in% names(formals(lme4::glmerControl)) &&
+    (is.null(method) || identical(method, "moment"))
+}
+
 # What the factors of an lme4 fit (L, RZX and RX of lme4::getME()) are multiplied by to give
 # standard errors: sigma or, for a glmer fit with a dispersion that lme4 estimated together with
 # the variances (2.1-0 and later), 1. The working weights of such a fit are divided by the
@@ -821,8 +840,7 @@ maihda_ic_delta_issues <- function(models) {
   # calculate_pcv() hard-errors on and compare_maihda() warns about; PRIOR
   # (precision) weights live on the fitted object, SAMPLING (design) weights on
   # the maihda_model wrapper.
-  weight_keys <- vapply(models, function(m) maihda_weight_fingerprint(m$model),
-                        character(1))
+  weight_keys <- maihda_weight_fingerprints(models)
   sampling_keys <- vapply(models, maihda_sampling_weight_fingerprint, character(1))
 
   issues <- character(0)
