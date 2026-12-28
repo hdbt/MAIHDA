@@ -461,7 +461,11 @@ A maihda_model object containing:
     control instead, bound in the formula's environment, and both stop on it: a
     draw refitted from the fit with those steps can stop short of its maximum. A
     control whose optimiser is a function is named the same way, as
-    \code{lme4::refit()} does not take one}
+    \code{lme4::refit()} does not take one. The standard errors that \code{vcov()}
+    and \code{summary()} give for a binomial or count lme4 fit itself can be wrong
+    when a covariate is far from zero, such as a calendar year, or in large or very
+    small units; \code{\link[=summary.maihda_model]{summary()}} of the
+    \code{maihda_model} gives the right ones}
   \item{engine}{The engine used ("lme4", "brms", "wemix", or "ordinal")}
   \item{sampling_weights}{The sampling-weight column name when supplied,
     NULL otherwise}
