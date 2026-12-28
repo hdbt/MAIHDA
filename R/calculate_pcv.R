@@ -805,10 +805,10 @@ maihda_pcv_refit_ml <- function(model) {
 # intercept term (its scaled SD parameter sd_stratum / sd_residual below `tol`),
 # applied uniformly across engines so the wemix and ordinal boundary tests use the
 # same rule as lme4. `residual_var` is the level-1 / latent residual VARIANCE on the
-# same scale as `stratum_var`: sigma^2 for a Gaussian fit, pi^2/3 on the logit latent
-# scale, 1 on the probit latent scale. With no usable residual scale, falls back to an
-# absolute near-zero test. A non-finite or non-positive stratum variance counts as the
-# boundary (calculate_pcv()'s own zero-variance guard then surfaces it).
+# same scale as `stratum_var`: sigma^2 for a Gaussian fit with an identity link, pi^2/3
+# on the logit latent scale, 1 on the probit latent scale. With no usable residual scale,
+# falls back to an absolute near-zero test. A non-finite or non-positive stratum variance
+# counts as the boundary (calculate_pcv()'s own zero-variance guard then surfaces it).
 maihda_variance_at_boundary <- function(stratum_var, residual_var, tol = 1e-4) {
   if (!is.finite(stratum_var) || stratum_var <= 0) return(TRUE)
   if (!is.finite(residual_var) || residual_var <= 0) {
@@ -817,18 +817,37 @@ maihda_variance_at_boundary <- function(stratum_var, residual_var, tol = 1e-4) {
   sqrt(stratum_var) / sqrt(residual_var) < tol
 }
 
+# The `residual_var` of that test for an lme4 fit, on the scale of its random effects:
+# sigma^2 for an lmer fit, and 1 (glmer's sigma) for a glmer family without a scale
+# parameter. In a family with one (maihda_glmer_has_scale()) sigma^2 is on the scale of the
+# outcome, and the random effects are on that of the link. There it is the variance of the
+# working residuals, (y - mu) d eta / d mu: the mean of their squares, weighted by the
+# working weights. From lme4 2.0-1 on, that gives the same answer in every unit of the
+# outcome (an older lme4 reports these variances times sigma^2); lme4::isSingular(), a test
+# of theta, does so under a log link at best. It does not read sigma(), which lme4 2.1-0
+# can leave at 1 in a refit. NA when the fit cannot be read.
+maihda_boundary_residual_variance_lme4 <- function(model) {
+  tryCatch({
+    if (maihda_glmer_has_scale(model)) {
+      stats::weighted.mean(maihda_fit_rows_residuals(model, type = "working")^2,
+                           maihda_fit_rows_weights(model, type = "working"))
+    } else {
+      stats::sigma(model)^2
+    }
+  }, error = function(e) NA_real_)
+}
+
 # TRUE when the stratum random-intercept variance of an lme4 fit sits on the lower
 # boundary (effectively zero), via the shared relative tolerance above with the
-# residual variance sigma^2. Used by maihda_pcv_refit_ml() to decide whether an ML
-# refit is worthwhile -- it is not when the stratum is itself at zero, but it IS when
+# level-1 variance on the same scale. Used by maihda_pcv_refit_ml() to decide whether an
+# ML refit is worthwhile -- it is not when the stratum is itself at zero, but it IS when
 # only another grouping factor is on the boundary. Returns TRUE (skip the refit) if the
 # stratum variance cannot be read at all.
 maihda_stratum_at_boundary_lme4 <- function(model, tol = 1e-4) {
   stratum_var <- tryCatch(maihda_stratum_variance_lme4(model),
                           error = function(e) NA_real_)
-  sigma_resid <- tryCatch(stats::sigma(model), error = function(e) NA_real_)
-  residual_var <- if (is.na(sigma_resid)) NA_real_ else sigma_resid^2
-  maihda_variance_at_boundary(stratum_var, residual_var, tol = tol)
+  maihda_variance_at_boundary(stratum_var, maihda_boundary_residual_variance_lme4(model),
+                              tol = tol)
 }
 
 # TRUE when a maihda_model's between-stratum (PCV denominator) variance sits on the
