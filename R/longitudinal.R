@@ -1117,8 +1117,15 @@ maihda_eval_holding_conditions <- function(call, env) {
   list(value = value, conditions = conditions)
 }
 
+# Signal held warnings and messages, lme4's warning about covariates on very different
+# scales without its advice to set autoscale = TRUE (maihda_drop_autoscale_advice()).
 maihda_signal_conditions <- function(conditions) {
   for (cnd in conditions) {
+    text <- conditionMessage(cnd)
+    kept <- maihda_drop_autoscale_advice(text)
+    if (!identical(kept, text)) {
+      cnd$message <- kept
+    }
     if (inherits(cnd, "warning")) {
       warning(cnd)
     } else if (inherits(cnd, "message")) {

@@ -719,6 +719,15 @@ maihda_prediction_panel_fitted <- function(model, data, type, fitted_data = FALS
            "... + offset(log(exposure))), or omit 'data' to use the fitted rows.",
            call. = FALSE)
     }
+    # A fit lme4 holds on scaled covariates: the covariance factor behind the bars is not in
+    # the units of `data`, and for some designs the coefficients are not either.
+    if (maihda_mermod_has_scaled_design(model)) {
+      stop("lme4 fitted this model on scaled covariates (autoscale = TRUE, or a ",
+           "check.scaleX that rescales), so the predictions and intervals for the rows of ",
+           "'data' cannot be computed from it. Omit 'data' to use the fitted rows, or ",
+           "refit with covariates rescaled in the formula, for example scale(income) or ",
+           "I(income / 1000).", call. = FALSE)
+    }
     # The grouping columns go to lme4 as factors in the fitted level order, as in
     # predict_maihda() (maihda_lme4_grouping_newdata()): a character stratum in 'data'
     # was given other strata's random effects.

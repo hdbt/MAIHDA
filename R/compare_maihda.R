@@ -866,6 +866,7 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     }
     maihda_refuse_engine_dots(engine, dot_vals)
   }
+  maihda_refuse_lme4_scaling(engine, dot_vals)
   # A brms response addition term fit_maihda() refuses (se(), rate(), cens(), ...):
   # refused once, here, rather than as a failed fit in every group.
   if (identical(engine, "brms") && !maihda_family_is_ordinal(

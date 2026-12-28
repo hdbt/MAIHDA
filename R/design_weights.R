@@ -286,9 +286,18 @@ maihda_fit_wemix <- function(formula, data, family, sampling_weights, dot_vals) 
   # with an error about a matrix, and so does a likelihood evaluation at which more than
   # half of the stratum effects are exactly zero; say what happened instead (see
   # maihda_wemix_boundary_error() and maihda_wemix_zero_modes()). Any other error leaves
-  # as WeMix raised it.
+  # as WeMix raised it. mix() has lme4 build its design, and lme4's warning about covariates
+  # on very different scales passes without the advice to set a control, which mix() does not
+  # take (maihda_drop_autoscale_advice()).
   model <- withCallingHandlers(
     do.call(WeMix::mix, c(args, dot_vals)),
+    warning = function(w) {
+      text <- conditionMessage(w)
+      if (!identical(maihda_drop_autoscale_advice(text), text)) {
+        maihda_signal_conditions(list(w))
+        invokeRestart("muffleWarning")
+      }
+    },
     error = function(e) {
       if (maihda_wemix_boundary_error(e, family)) {
         stop(maihda_wemix_boundary_message(e), call. = FALSE)
