@@ -5,7 +5,11 @@
 #'
 #' @param object A maihda_model object from \code{fit_maihda()}.
 #' @param newdata Optional data frame for making predictions. If NULL, uses the
-#'   original data from model fitting.
+#'   original data from model fitting. A number that a formula term takes from the
+#'   data, such as the mean in \code{I((age - mean(age))^2)}, is that of the fitted
+#'   data. A term whose value in a row depends on the other rows in another way, such
+#'   as \code{rank(age)}, is an error for rows other than the fitted ones: compute it
+#'   as a column of the data before fitting.
 #' @param type Character string specifying prediction type:
 #'   \itemize{
 #'     \item "individual": Individual-level predictions including random effects
@@ -158,6 +162,7 @@ predict_maihda <- function(object, newdata = NULL,
       # random effects whenever its text order differs from the fitted order.
       newdata <- maihda_lme4_grouping_newdata(model, newdata,
                                               isTRUE(dots$allow.new.levels))
+      model <- maihda_with_fitted_constants(model, newdata)
       predictions <- do.call(stats::predict,
                              c(list(model, newdata = newdata, type = scale), dots))
       return(predictions)
@@ -233,6 +238,7 @@ predict_maihda <- function(object, newdata = NULL,
       # lme4's allow.new.levels.
       dots <- maihda_dots_default(list(...), "allow_new_levels",
                                   isTRUE(allow_new_levels))
+      object$model <- maihda_with_fitted_constants(model, newdata)
       predictions <- maihda_brms_individual_prediction(object, newdata, scale,
                                                        allow_new_levels, dots)
       return(predictions)

@@ -464,13 +464,17 @@ maihda_prediction_panel_row_trials <- function(model, data, frame, resp = NULL) 
 
 # The observed response of each row of `data` as the model's formula defines it: a
 # column of `data`, or the fitted expression -- cbind(s, f), I(y > 3) -- evaluated on
-# its rows (maihda_response_from_frame()). NULL when `data` cannot supply it.
+# its rows (maihda_response_from_frame()), a constant it takes from the data, as in
+# I(y > median(y)), being the fitted one. NULL when `data` cannot supply it.
 maihda_prediction_panel_row_response <- function(model, data) {
   f <- tryCatch(stats::formula(model), error = function(e) NULL)
   if (is.null(f)) {
     return(NULL)
   }
-  r <- tryCatch(maihda_response_from_frame(data, f), error = function(e) NULL)
+  r <- maihda_outcome_for_rows(model, data)
+  if (is.null(r)) {
+    r <- tryCatch(maihda_response_from_frame(data, f), error = function(e) NULL)
+  }
   if (is.null(r)) {
     return(NULL)
   }
@@ -1425,7 +1429,10 @@ maihda_prediction_panel_attach_ci <- function(df, aggregated, strat_ci,
 #'   \code{lmer()}, \code{MASS::polr()}, ...) -- or else from the fitted row with
 #'   the same row name and prediction (a \code{fit_maihda()} model stores its
 #'   weights as values). If any plotted row's weight cannot be found, every row is
-#'   weighted equally, with a warning.
+#'   weighted equally, with a warning. The formula's terms are evaluated on these rows
+#'   as in \code{\link{predict_maihda}}; a \pkg{WeMix} or \pkg{glmmTMB} fit made
+#'   outside \code{\link{fit_maihda}}, and an expression inside a smooth of \pkg{mgcv},
+#'   as in \code{s(age / max(age))}, take numbers such as a mean from these rows.
 #' @param type Model type: "auto" (default), "gaussian", "poisson", "binomial", or "ordinal".
 #' @param ordinal_mode For ordinal models: "surprise" (default, based on observation probability) or "expected_score".
 #' @param top_n_labels Number of points to label on the plot. The ranking metric
@@ -1515,6 +1522,10 @@ plot_prediction_deviation_panels <- function(model, data = NULL,
     maihda_brms_newdata(maihda_obj, data)
   } else {
     data
+  }
+  # brms predicts its own rows from `pred_data` as new data too.
+  if (data_supplied || inherits(model, "brmsfit")) {
+    model <- maihda_with_fitted_constants(model, pred_data)
   }
 
   # Auto-detect model type if requested

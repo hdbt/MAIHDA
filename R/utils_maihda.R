@@ -4342,14 +4342,21 @@ maihda_lme4_unpadded_fit <- function(model) {
 # be the analytic rows the engine fitted; the ordinal and WeMix engines both store
 # exactly those in `object$data` (both subset to complete cases before fitting). An lme4
 # fit needs none of this -- terms(model, fixed.only = TRUE) already carries predvars.
+# With `newdata`, the rows to be predicted where these are not `data` itself, the constants
+# that R leaves to be worked out again, as in I(scale(x)^2), are the fitted ones too
+# (maihda_terms_for_rows()).
 # The factor levels are deliberately NOT read off this frame: it keeps every level
 # declared on the stored data, whereas the engines fit with unused levels dropped, and a
 # factor's contrasts are set by whatever options were in force at fit time. Both come
 # from the coding recorded with the fit (maihda_object_fixed_coding()).
-maihda_fitted_predict_terms <- function(formula, data) {
+maihda_fitted_predict_terms <- function(formula, data, newdata = NULL) {
   tt <- stats::delete.response(stats::terms(maihda_nobars(formula)))
   mf <- stats::model.frame(tt, data)
-  list(terms = stats::terms(mf))
+  tt <- stats::terms(mf)
+  if (!is.null(newdata) && !identical(newdata, data)) {
+    tt <- maihda_terms_for_rows(tt, newdata, data, mf)
+  }
+  list(terms = tt)
 }
 
 # The factor CODING of a fitted fixed-effect design -- the levels each factor was fitted
@@ -7780,14 +7787,14 @@ maihda_fitted_offset_external <- function(model) {
 # covariates at observed or representative values), so a frozen offset would mis-place
 # every count / link-scale trajectory. offset() itself is a no-op wrapper (identity), so
 # it is bound to identity in a private evaluation frame; the raw variables resolve from
-# `newdata`, everything else from the formula's environment. An offset term whose raw
-# variables are NOT all present in `newdata` cannot be re-evaluated: the model frame
-# stores such a term only under its derived "offset(...)" column -- e.g. offset(logE)
-# where logE is not otherwise a predictor -- and it is necessarily time-invariant (a
-# time-referencing term would find its time column on these grids). It falls back to the
-# fit's stored per-row values instead: as-is when `newdata` aligns with the fitted rows
-# (fallback = "rows", the marginalizing VPC(t) grid), or their mean for a
-# representative-profile grid (fallback = "mean", the fixed trajectory).
+# `newdata`, everything else from the formula's environment. An offset term that needs a
+# column of the data that `newdata` lacks (maihda_grid_has()) cannot be re-evaluated: the
+# model frame stores such a term only under its derived "offset(...)" column -- e.g.
+# offset(logE) where logE is not otherwise a predictor -- and it is taken to be
+# time-invariant (the time column is on these grids). It falls back to the fit's stored
+# per-row values instead: as-is when `newdata` aligns with the fitted rows (fallback =
+# "rows", the marginalizing VPC(t) grid), or their mean for a representative-profile grid
+# (fallback = "mean", the fixed trajectory).
 maihda_lme4_formula_offset_at <- function(model, newdata,
                                           fallback = c("rows", "mean")) {
   fallback <- match.arg(fallback)
@@ -7801,10 +7808,11 @@ maihda_lme4_formula_offset_at <- function(model, newdata,
   off_env <- new.env(parent = if (is.null(env)) baseenv() else env)
   off_env$offset <- function(x) x
   mf <- maihda_model_frame(model)
+  given <- maihda_fit_data(model)
   n <- nrow(newdata)
   vals <- lapply(off_idx, function(i) {
     expr <- varlist[[i + 1L]]
-    if (all(all.vars(expr) %in% names(newdata))) {
+    if (maihda_grid_has(expr, newdata, given, off_env)) {
       v <- as.numeric(eval(expr, newdata, off_env))
       return(if (length(v) == 1L) rep(v, n) else v)
     }
@@ -7819,6 +7827,17 @@ maihda_lme4_formula_offset_at <- function(model, newdata,
     if (identical(fallback, "mean")) rep(mean(stored, na.rm = TRUE), n) else stored
   })
   Reduce(`+`, vals)
+}
+
+# Whether the call `e` of a fit's formula can be evaluated on the rows of `grid`, a grid built
+# from the model frame: every name in it is a column there, or it has a value on them without
+# a column that they lack of `given`, the data of the fit (NULL where these cannot be found:
+# then every name may be one). The centre of I((wave - centre)^2) or the knots of
+# ns(wave, knots = k) can be numbers held in a variable.
+maihda_grid_has <- function(e, grid, given, env) {
+  vars <- maihda_call_vars(e)
+  all(vars %in% names(grid)) ||
+    maihda_has_value(e, grid, if (is.null(given)) vars else names(given), env)
 }
 
 # The name model.frame() gives a variable's column: the deparsed expression, at the
@@ -7883,20 +7902,19 @@ maihda_stored_term_value <- function(stored, n, fallback, label) {
 # effect design directly, excluding the offset from the model matrix (model.matrix()
 # never adds an offset column), and add the caller-supplied offset. The model's terms
 # object is used (not a rebuilt formula) so predvars-dependent terms such as poly()
-# evaluate on the fitted basis; a formula offset()'s raw variable is filled with a
-# harmless dummy where absent (it never enters the model matrix). Matches
-# predict(., re.form = NA, type = "link") exactly for a no-offset fit. `offset` is a
-# per-row vector (recycled if scalar) or NULL.
+# evaluate on the fitted basis; a formula offset() is not evaluated (it never enters the
+# model matrix). Matches predict(., re.form = NA, type = "link") exactly for a no-offset
+# fit. `offset` is a per-row vector (recycled if scalar) or NULL.
 #
 # A MODEL-MATRIX term can be un-evaluable for the same reason an offset term can: those
 # grids are built FROM the model frame, which stores a transformed term only under its
 # derived name -- "scale(z)", "poly(z, 2)", "ns(z, 3)" -- and never as the raw z, so a
 # covariate appearing only inside a transformation has no column to evaluate against and
-# model.frame() would stop with "object 'z' not found". Such a term is necessarily
-# time-invariant on these grids (a time-referencing term finds its time column, which
-# maihda_longitudinal_set_time() writes), so the fit's own stored values are the right
-# ones; `fallback` says how to place them -- see maihda_stored_term_value(). A grid that
-# carries every raw variable never reaches this path and is unaffected.
+# model.frame() would stop with "object 'z' not found". Such a term (maihda_grid_has()) is
+# taken to be time-invariant on these grids (which carry the time column, written by
+# maihda_longitudinal_set_time()), so the fit's own stored values are the right ones;
+# `fallback` says how to place them -- see maihda_stored_term_value(). A grid that carries
+# every raw variable never reaches this path and is unaffected.
 maihda_lme4_fixed_link <- function(model, newdata, offset = NULL,
                                    fallback = c("rows", "mean")) {
   fallback <- match.arg(fallback)
@@ -7906,45 +7924,28 @@ maihda_lme4_fixed_link <- function(model, newdata, offset = NULL,
   # maihda_fitted_predict_terms()). fixed.only = TRUE already drops the random-effect
   # bars, so maihda_nobars() is not needed.
   tt <- stats::delete.response(stats::terms(model, fixed.only = TRUE))
-  varlist <- attr(tt, "variables")
+  variables <- as.list(attr(tt, "variables"))[-1L]
+  calls <- if (is.null(attr(tt, "predvars"))) variables else as.list(attr(tt, "predvars"))[-1L]
   off_idx <- attr(tt, "offset")
-  if (is.null(off_idx)) off_idx <- integer(0)
-  # The variables `newdata` GENUINELY carries, recorded before any dummy is written.
-  # Both tests below must use this rather than names(newdata): the offset fill runs
-  # first, so a variable shared between an offset() and a model-matrix term -- as in
-  # cnt ~ scale(z) + offset(log(z)) -- would otherwise be dummy-filled and then make
-  # scale(z) look present, silently evaluating it on the dummy instead of falling back
-  # to the fitted values.
-  have <- names(newdata)
-  if (length(off_idx) > 0) {
-    off_vars <- unlist(lapply(off_idx, function(i) all.vars(varlist[[i + 1L]])))
-    for (v in setdiff(off_vars, have)) newdata[[v]] <- 1
-  }
   mfr <- maihda_model_frame(model)
 
-  # Model-matrix terms whose raw variable(s) `newdata` does not carry.
-  stale <- Filter(
-    function(i) !all(all.vars(varlist[[i + 1L]]) %in% have),
-    setdiff(seq_len(length(varlist) - 1L), off_idx))
-  stale_labels <- character(0)
-  if (length(stale) > 0) {
-    stale_labels <- vapply(stale, function(i) maihda_frame_label(varlist[[i + 1L]]),
-                           character(1))
-    absent <- setdiff(stale_labels, names(mfr))
-    if (length(absent) > 0 || is.null(mfr)) {
-      stop("Cannot evaluate the fixed-effect term(s) '",
-           paste(absent, collapse = "', '"), "' on the prediction grid: their raw ",
-           "variable(s) are absent from the data and the fit stored no column for ",
-           "them.", call. = FALSE)
-    }
-    # A dummy lets model.frame() evaluate the term; the value is overwritten below and
-    # never reaches the model matrix. Safe for a data-dependent basis precisely because
-    # predvars fixes its centre / knots / coefficients, so a constant column is fine.
-    for (v in setdiff(unlist(lapply(stale, function(i) all.vars(varlist[[i + 1L]]))),
-                      have)) {
-      newdata[[v]] <- 1
-    }
+  # Model-matrix terms that need a raw variable `newdata` does not carry.
+  stale <- setdiff(
+    which(!vapply(calls, maihda_grid_has, logical(1), grid = newdata,
+                  given = maihda_fit_data(model), env = environment(tt))),
+    off_idx)
+  stale_labels <- vapply(variables[stale], maihda_frame_label, character(1))
+  absent <- setdiff(stale_labels, names(mfr))
+  if (length(absent) > 0) {
+    stop("Cannot evaluate the fixed-effect term(s) '",
+         paste(absent, collapse = "', '"), "' on the prediction grid: their raw ",
+         "variable(s) are absent from the data and the fit stored no column for ",
+         "them.", call. = FALSE)
   }
+  # Such a term is given its stored values below, and an offset never reaches the model
+  # matrix: zeros hold their places in the frame.
+  calls[c(stale, off_idx)] <- list(numeric(nrow(newdata)))
+  attr(tt, "predvars") <- as.call(c(list(quote(list)), calls))
 
   term_vars <- all.vars(tt)
   fac <- names(mfr)[vapply(mfr, is.factor, logical(1))]
@@ -8627,7 +8628,8 @@ maihda_stratum_predictions_brms <- function(object, summary_obj, scale = c("resp
     stop("'stratum' variable not found in fitted model data.")
   }
 
-  model <- object$model
+  # brms predicts the fitted rows from `data` as new data.
+  model <- maihda_with_fitted_constants(object$model, data)
   fam <- maihda_family(model)
   linkinv <- maihda_linkinv(fam)
   prior_w <- maihda_prediction_weights(object)

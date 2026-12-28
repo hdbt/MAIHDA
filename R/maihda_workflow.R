@@ -1581,9 +1581,9 @@ plot.maihda_analysis <- function(x, type = "all", highlight_interactions = FALSE
       plots <- list(
         vpc_trajectory = plot(x$model, type = "vpc_trajectory",
                               summary_obj = x$summary, ...),
-        trajectories = tryCatch(plot(x$model, type = "trajectories",
-                                     summary_obj = x$summary, select = select, ...),
-                                error = function(e) NULL),
+        trajectories = maihda_try_optional(
+          plot(x$model, type = "trajectories", summary_obj = x$summary, select = select, ...),
+          "Plot panel 'trajectories'"),
         pcv_trajectory = tryCatch(plot_pcv_trajectory(x$pcv),
                                   error = function(e) NULL)
       )

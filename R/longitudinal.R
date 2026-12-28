@@ -2474,10 +2474,15 @@ maihda_longitudinal_resid_grid_lme4 <- function(model, time_term, t_c, v_t,
   off_ext <- maihda_fitted_offset_external(model)
   has_formula_off <- !is.null(
     attr(stats::terms(maihda_nobars(stats::formula(model))), "offset"))
+  frame_at <- function(t) {
+    maihda_longitudinal_set_time(frame, time_term, t, orig_time = orig_time,
+                                 center = center, scale = scale)
+  }
+  # A frame set to one time has that time as its mean and no spread, so a term such as
+  # I((wave - mean(wave))^2) takes the constants of the fitted data.
+  model <- maihda_with_fitted_constants(model, frame_at(t_c[1L]))
   vapply(seq_along(t_c), function(j) {
-    nd <- maihda_longitudinal_set_time(frame, time_term, t_c[j],
-                                       orig_time = orig_time, center = center,
-                                       scale = scale)
+    nd <- frame_at(t_c[j])
     off_j <- off_ext
     if (has_formula_off) {
       fo <- maihda_lme4_formula_offset_at(model, nd)
@@ -2505,6 +2510,7 @@ maihda_longitudinal_resid_at_brms <- function(model, draws, time_term, t_c, v_t,
                                               approximation = "lognormal") {
   nd <- maihda_longitudinal_set_time(model$data, time_term, t_c,
                                      orig_time = orig_time, center = center)
+  model <- maihda_with_fitted_constants(model, nd)
   eta <- maihda_brms_linpred_mean(model, newdata = nd, re_formula = NA)
   mu <- pmax(exp(eta + v_t / 2), .Machine$double.eps)
   w <- maihda_fit_prior_weights(model)
@@ -2831,8 +2837,9 @@ maihda_longitudinal_summary_brms <- function(object, conf_level = 0.95) {
       v_t_draws <- var_at(sig_s, t_c) + var_at(sig_i, t_c)
       nd <- maihda_longitudinal_set_time(model$data, time_term, t_c,
                                          orig_time = lng$time, center = center)
+      model_at <- maihda_with_fitted_constants(model, nd)
       eta_link <- tryCatch(
-        as.matrix(brms::posterior_linpred(model, newdata = nd, re_formula = NA)),
+        as.matrix(brms::posterior_linpred(model_at, newdata = nd, re_formula = NA)),
         error = function(e) NULL)
       if (!is.null(eta_link) && length(dim(eta_link)) == 2L &&
           nrow(eta_link) == n_draws && length(v_t_draws) == n_draws) {

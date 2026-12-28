@@ -26,7 +26,10 @@ the column a bare model's \code{weights =} argument names (\code{glm()},
 \code{lmer()}, \code{MASS::polr()}, ...) -- or else from the fitted row with
 the same row name and prediction (a \code{fit_maihda()} model stores its
 weights as values). If any plotted row's weight cannot be found, every row is
-weighted equally, with a warning.}
+weighted equally, with a warning. The formula's terms are evaluated on these rows
+as in \code{\link{predict_maihda}}; a \pkg{WeMix} or \pkg{glmmTMB} fit made
+outside \code{\link{fit_maihda}}, and an expression inside a smooth of \pkg{mgcv},
+as in \code{s(age / max(age))}, take numbers such as a mean from these rows.}
 
 \item{type}{Model type: "auto" (default), "gaussian", "poisson", "binomial", or "ordinal".}
 
