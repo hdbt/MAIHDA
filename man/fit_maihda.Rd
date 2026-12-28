@@ -419,12 +419,17 @@ allow for. Rescale covariates in the formula or in \code{data} instead, for
 example \code{I(income / 1000)} or \code{scale(income)}, which also centres.
 The lme4-style \code{weights} (precision weights),
 \code{subset}, and \code{offset} arguments are honoured only by the
-\code{lme4} engine, which applies them directly. The \code{wemix},
-\code{ordinal}, and \code{brms} engines reject them: none takes them as a
-top-level fitting argument (brms in particular expects weighting/offset as
-formula addition terms, \code{weights(.)} / \code{offset(.)}, and design
-weights via \code{sampling_weights}). Prefilter \code{data} instead of using
-\code{subset} on those engines.
+\code{lme4} engine, which applies them directly. The exception is a model whose
+dispersion \pkg{lme4} estimates, as 2.1-0 and later do by default for a
+\code{Gamma()}, an \code{inverse.gaussian()} or a non-identity \code{gaussian()}
+family: its weights are divided by their mean over the fitted rows. Only their ratios
+then matter: they are not counts of rows, and a row that stands for several has to be
+repeated. The dispersion, \code{sigma(fit$model)^2}, is that of a row of average
+weight. The \code{wemix}, \code{ordinal}, and \code{brms} engines reject all three
+arguments: none takes them as a top-level fitting argument (brms in particular
+expects weighting/offset as formula addition terms, \code{weights(.)} /
+\code{offset(.)}, and design weights via \code{sampling_weights}). Prefilter
+\code{data} instead of using \code{subset} on those engines.
 On \code{engine = "brms"} the response may carry the \code{trials()} and
 \code{weights()} addition terms (\code{y | trials(n)}, \code{y | weights(w)});
 any other -- \code{se()}, \code{rate()}, \code{cens()}, \code{trunc()},

@@ -1056,8 +1056,7 @@ validate_pcv_models <- function(model1, model2) {
   # Prior weights change the variance estimates, so a PCV across fits that used
   # different weights would compare incomparable quantities. (An unweighted fit and
   # an explicit weights = rep(1, n) fit are treated as equal.)
-  if (!identical(maihda_weight_fingerprint(model1$model),
-                 maihda_weight_fingerprint(model2$model))) {
+  if (length(unique(maihda_weight_fingerprints(list(model1, model2)))) > 1L) {
     stop("PCV requires both models to use the same prior weights; the two models ",
          "were fit with different weights.", call. = FALSE)
   }

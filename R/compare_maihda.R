@@ -154,9 +154,7 @@ compare_maihda <- function(..., model_names = NULL, bootstrap = FALSE,
     # Prior weights change the variance estimates, so VPCs from differently
     # weighted fits are not comparable even on the same rows/strata. (Unweighted
     # and explicit unit-weight fits map to the same "unit" key.)
-    weight_keys <- vapply(models, function(m) {
-      maihda_weight_fingerprint(m$model)
-    }, character(1))
+    weight_keys <- maihda_weight_fingerprints(models)
     # Likewise for SAMPLING weights (design-weighted fits): the prior-weight
     # fingerprint above does not see them (it degrades to "unit" for wemix and
     # leaves brms's weights(.maihda_sw) to this key), so differing design weights

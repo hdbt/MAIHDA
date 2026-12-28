@@ -3431,6 +3431,39 @@ maihda_normalize_precision_weights <- function(weights_value, n, engine, fn) {
   weights_value
 }
 
+# The precision weights in `dot_vals`, the engine arguments of the lme4 fit that `fit_call` makes
+# in `fit_env`, divided by their mean over the rows of the fit where lme4 estimates a dispersion
+# with them (maihda_glmer_estimates_dispersion()). lme4 divides the deviance by the sum of the
+# weights where the number of rows belongs (https://github.com/lme4/lme4/issues/1061). Weights
+# that average c make the dispersion about c times too small and each row about c times too
+# informative: the stratum variances and the PCV move, the standard errors of the strata shrink,
+# and with a sum below the rank of the design the estimates break down. Weights that average 1
+# add up to the number of rows. Only the ratios of precision weights say anything about the rows,
+# so nothing is lost, and the dispersion becomes that of a row of average weight. Weights that
+# average 1 already, and those of every other model, come back as they are.
+maihda_scale_precision_weights <- function(dot_vals, fit_call, fit_env, family) {
+  weights <- dot_vals[["weights"]]
+  control <- maihda_resolve_dot_names(dot_vals, lme4::glmer, c("formula", "data", "family"),
+                                      watch = "control")[["control"]]
+  # lme4 reads text and a time span as numbers too. It refuses a factor and a list, and TRUE
+  # and FALSE need no scaling: they average 1 over the rows that count.
+  as_numbers <- is.numeric(weights) || is.character(weights) || inherits(weights, "difftime")
+  if (!as_numbers || !maihda_glmer_estimates_dispersion(family, control)) {
+    return(weights)
+  }
+  # The rows are those of lme4's own model frame. What building it raises, the fit raises again.
+  fit_call[[1L]] <- quote(lme4::glFormula)
+  frame <- tryCatch(suppressMessages(suppressWarnings(eval(fit_call, fit_env)))$fr,
+                    error = function(e) NULL)
+  fitted <- suppressWarnings(as.numeric(stats::model.weights(frame)))
+  # A row with a weight of 0 does not count; only text and a time span still have one here.
+  average <- mean(fitted[fitted > 0])
+  if (!is.finite(average) || abs(average - 1) <= sqrt(.Machine$double.eps)) {
+    return(weights)
+  }
+  suppressWarnings(as.numeric(weights)) / average
+}
+
 # Logical keep-mask over `n` rows reproducing the row selection lme4/brms apply
 # before fitting: an (already-evaluated) `subset` value -- logical (recycled,
 # NA -> drop), positive/negative numeric indices, or character row names -- the
@@ -4594,8 +4627,9 @@ maihda_response_fingerprint <- function(model) {
 # explicit weights = rep(1, n) fit both map to "unit", so they compare as equal. A
 # brms fit's weights are its response's weights() addition term (see
 # maihda_brms_addition_values()); engines where prior weights are not recoverable
-# (wemix) degrade to "unit" rather than erroring.
-maihda_weight_fingerprint <- function(model) {
+# (wemix) degrade to "unit" rather than erroring. `relative` takes the weights by their
+# ratios (see maihda_weight_fingerprints()).
+maihda_weight_fingerprint <- function(model, relative = FALSE, digits = 12) {
   w <- tryCatch(maihda_fit_rows_weights(model), error = function(e) NULL)
   if (is.null(w) || length(w) == 0) {
     w <- maihda_brms_addition_values(model, "weights", maihda_model_frame(model))
@@ -4604,13 +4638,32 @@ maihda_weight_fingerprint <- function(model) {
     return("unit")
   }
   w <- as.numeric(w)
+  if (relative) {
+    w <- w / mean(w)
+  }
   if (all(is.finite(w)) && isTRUE(all(abs(w - 1) < sqrt(.Machine$double.eps)))) {
     return("unit")
   }
   # Prior weights returned by weights() align to the model frame's rows; key the
   # fingerprint on those row names so a reordered-but-identical fit compares equal.
   w <- maihda_order_by_ids(w, maihda_row_ids(model))
-  paste(formatC(w, format = "g", digits = 12), collapse = "\r")
+  paste(formatC(w, format = "g", digits = digits), collapse = "\r")
+}
+
+# The fingerprints of the prior weights of several `models` (wrappers), to compare. A fit whose
+# dispersion lme4 estimated holds its weights divided by their mean
+# (maihda_scale_precision_weights()). Beside one of another kind -- an lmer fit, or one that
+# held the dispersion at 1, such as a stored fit by an earlier lme4 -- the same weights are the
+# same ratios. The division can move the last digits, so that the same weights in two units
+# would now and then differ in the twelfth.
+maihda_weight_fingerprints <- function(models) {
+  scaled <- vapply(models, function(m) {
+    maihda_glmer_has_scale(m$model) && !maihda_glmer_dispersion_fixed(m$model)
+  }, logical(1))
+  vapply(models, function(m) {
+    maihda_weight_fingerprint(m$model, relative = any(scaled) && !all(scaled),
+                              digits = if (any(scaled)) 8 else 12)
+  }, character(1))
 }
 
 maihda_row_ids <- function(model) {
