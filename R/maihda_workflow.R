@@ -894,8 +894,9 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
                                      time_degree = time_degree,
                                      stratum_slope = stratum_slope)
 
-    summary_obj <- summary(null_model, bootstrap = bootstrap, n_boot = n_boot,
-                           conf_level = conf_level)
+    # A level without events that the null model has too is named once, for the adjusted.
+    summary_obj <- maihda_without_separation_warning(
+      summary(null_model, bootstrap = bootstrap, n_boot = n_boot, conf_level = conf_level))
     summary_adj <- summary(adjusted_model, bootstrap = bootstrap, n_boot = n_boot,
                            conf_level = conf_level)
     pcv <- tryCatch(
@@ -996,9 +997,10 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
       NULL
     })
 
-  summary_obj <- summary(null_model, bootstrap = bootstrap, n_boot = n_boot,
-                         conf_level = conf_level, response_vpc = response_vpc,
-                         seed = seed)
+  # A level without events that the null model has too was named for the adjusted model.
+  summary_obj <- maihda_without_separation_warning(
+    summary(null_model, bootstrap = bootstrap, n_boot = n_boot, conf_level = conf_level,
+            response_vpc = response_vpc, seed = seed))
 
   groups <- NULL
   if (!is.null(group)) {

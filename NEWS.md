@@ -8,6 +8,7 @@
 * `compare_maihda_groups()` returns the interval of each group's between-stratum variance (`var_between_lower`, `var_between_upper`) beside the VPC's, `print()` names the level and kind of both, and `plot(type = "between_variance")` draws it as error bars or says that there is none (#37).
 * `maihda_table(include_fixed = TRUE)` returns the coefficients of the null and the adjusted model in `$fixed_effects`, not rounded, with the level and the kind of each interval (`conf.level`, `conf.method`), and `print()` shows the models side by side (#78).
 * The refits of every parametric bootstrap run in parallel under a `future::plan()` with two or more workers, with the same results as without one (`?maihda_parallel`, #75).
+* `summary()` and `maihda()` warn when a factor level has no events, or only events, and name it and the coefficients it leaves without a finite estimate, whose standard errors, p-values and intervals mean nothing (`$separation`; counts that are all zero and an ordinal outcome always in its lowest or highest category count too).
 
 ## API changes
 

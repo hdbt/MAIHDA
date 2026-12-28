@@ -138,7 +138,8 @@
 #'     \code{"posterior credible"}, \code{NA} for a row without an interval}
 #'   \item{fixed_models, fixed_note}{only with \code{include_fixed = TRUE}: the
 #'     \code{model} values with their display labels, and the note \code{print()} puts
-#'     under the fixed effects (the intervals' level and kind, the link scale)}
+#'     under the fixed effects (the intervals' level and kind, the link scale, and a
+#'     factor level without events, see \code{\link{summary.maihda_model}})}
 #'   \item{model_keys, model_labels}{the estimate-column keys and their display labels}
 #'   \item{family, engine, mode, scale, ranked_by, n_obs, n_strata_total, context_vars}{
 #'     metadata used by \code{print()}}
@@ -661,8 +662,9 @@ maihda_table_fixed_effects <- function(summaries) {
 }
 
 # The note under the printed fixed effects: the level and kind of their intervals, the
-# scale of a link other than the identity, where an ordinal fit has its cut points, and
-# whether summary() flagged the bootstrap behind the intervals.
+# scale of a link other than the identity, where an ordinal fit has its cut points,
+# whether summary() flagged the bootstrap behind the intervals, and the levels that leave
+# coefficients without a finite estimate.
 maihda_table_fixed_note <- function(fe, summaries, link) {
   scale <- if (length(link) != 1L || is.na(link) || identical(link, "identity")) {
     NULL
@@ -693,6 +695,11 @@ maihda_table_fixed_note <- function(fe, summaries, link) {
   }, logical(1)))) {
     txt <- c(txt, paste0("More than half of the refits did not converge: treat the ",
                          "intervals as indicative only."))
+  }
+  # The last model, the adjusted one of a pair, has every coefficient of the others.
+  separation <- summaries[[length(summaries)]]$separation
+  if (!is.null(separation)) {
+    txt <- c(txt, maihda_separation_text(separation, help = FALSE))
   }
   paste(txt, collapse = " ")
 }

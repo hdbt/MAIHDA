@@ -389,8 +389,14 @@ tidy.maihda_model <- function(x, component = c("strata", "variance", "fixed"), .
     component <- match.arg(component)
     options <- maihda_applied_tidy_options(options, component, x$engine)
   }
-  out <- tidy(do.call("summary", c(list(quote(x)), options)), component = component)
-  if (match.arg(component) == "strata") {
+  component <- match.arg(component)
+  s <- if (component == "fixed") {
+    do.call("summary", c(list(quote(x)), options))
+  } else {
+    maihda_without_separation_warning(do.call("summary", c(list(quote(x)), options)))
+  }
+  out <- tidy(s, component = component)
+  if (component == "strata") {
     out <- maihda_strata_limits(out, options$conf_level, x)
   }
   out
@@ -489,7 +495,8 @@ glance.maihda_model <- function(x, ...) {
   if (length(options) > 0L) {
     options <- maihda_applied_tidy_options(options, "glance", x$engine)
   }
-  g <- glance(do.call("summary", c(list(quote(x)), options)))
+  g <- glance(maihda_without_separation_warning(
+    do.call("summary", c(list(quote(x)), options))))
   g$nobs <- tryCatch(nrow(x$data), error = function(e) NA_integer_)
   g$family <- tryCatch(maihda_chr(x$family$family), error = function(e) NA_character_)
   g[, c("vpc", "vpc.conf.low", "vpc.conf.high", "additive.share", "interaction.share",

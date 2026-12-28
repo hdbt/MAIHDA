@@ -304,7 +304,9 @@
 maihda_interactions <- function(object, conf_level = 0.95, adjust = "BH",
                                 rope = NULL, scale = c("link", "response"), ...) {
   adjust_was_set <- !missing(adjust)
-  resolved <- maihda_resolve_interaction_model(object)
+  # First, so that a maihda() call in its place still gives its own warnings.
+  force(object)
+  resolved <- maihda_without_separation_warning(maihda_resolve_interaction_model(object))
   model <- resolved$model
   summary_obj <- resolved$summary
   model_type <- resolved$model_type
