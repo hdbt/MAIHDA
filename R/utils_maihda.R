@@ -886,41 +886,55 @@ maihda_lme4_distance_with <- function(model, deviance) {
   if (!isTRUE(model@devcomp$dims[["nAGQ"]] >= 1)) {
     return(NA_real_)
   }
-  theta <- lme4::getME(model, "theta")
   beta <- lme4::fixef(model)
   X <- lme4::getME(model, "X")
   if (length(beta) == 0L || ncol(X) != length(beta)) {
     return(NA_real_)
   }
-  k <- length(theta)
   A <- maihda_centre_scale_map(X)
-  # theta of the re-expressed blocks, or theta as fitted, kept on its side of the bound, when
-  # a block is held as neither a full Cholesky factor nor a diagonal.
+  theta <- maihda_lme4_reexpressed_theta(model)
+  k <- length(theta$at)
+  f <- function(p) deviance(c(theta$as_fitted(p[seq_len(k)]), drop(A %*% p[-seq_len(k)])))
+  at <- c(theta$at, solve(A, beta))
+  f_at <- f(at)
+  if (!maihda_lme4_reproduces_fit(model, deviance, f_at)) {
+    return(NA_real_)
+  }
+  lower <- c(theta$lower, rep(-Inf, length(beta)))
+  maihda_newton_distance(maihda_central_derivatives(f, at, lower = lower, fx = f_at))
+}
+
+# The variance parameters of the lme4 fit `model` in the terms its derivatives are taken in, as
+# a list: `at`, theta with each random-effect block's terms re-expressed
+# (maihda_lmer_block_scales()); `as_fitted`, which carries such parameters back to theta; and
+# `lower`, their bounds, none. theta as fitted, kept on its side of the bounds, when a block is
+# held as neither a full Cholesky factor nor a diagonal.
+maihda_lme4_reexpressed_theta <- function(model) {
+  theta <- lme4::getME(model, "theta")
+  lower <- lme4::getME(model, "lower")
   cnms <- lme4::getME(model, "cnms")
-  diagonal <- maihda_lme4_diagonal_blocks(cnms, lme4::getME(model, "lower"))
+  diagonal <- maihda_lme4_diagonal_blocks(cnms, lower)
   values <- maihda_lme4_block_columns(model)
   scales <- if (!is.null(diagonal)) maihda_lmer_block_scales(values, cnms, diagonal)
   phi <- if (!is.null(scales)) {
     maihda_lmer_transform_theta(theta, cnms, lapply(scales, solve), diagonal)
   }
   if (is.null(phi)) {
-    phi <- theta
-    as_fitted <- function(p) p
-    lower <- c(lme4::getME(model, "lower"), rep(-Inf, length(beta)))
-  } else {
-    as_fitted <- function(p) maihda_lmer_transform_theta(p, cnms, scales, diagonal)
-    lower <- rep(-Inf, k + length(beta))
+    return(list(at = theta, as_fitted = function(p) p, lower = lower))
   }
-  f <- function(p) deviance(c(as_fitted(p[seq_len(k)]), drop(A %*% p[-seq_len(k)])))
-  at <- c(phi, solve(A, beta))
-  f_at <- f(at)
-  own <- deviance(c(maihda_lme4_parameters(model), unname(beta)))
+  list(at = phi,
+       as_fitted = function(p) maihda_lmer_transform_theta(p, cnms, scales, diagonal),
+       lower = rep(-Inf, length(phi)))
+}
+
+# Whether `deviance`, a deviance function for the glmer fit `model`, is the fit's own, and `f_at`
+# its value at the fit's estimates re-expressed and carried back: within 1e-5 relative of its
+# value at the estimates as fitted, which lies within 1e-3 relative of lme4's -2 log-likelihood.
+maihda_lme4_reproduces_fit <- function(model, deviance, f_at) {
+  own <- deviance(c(maihda_lme4_parameters(model), unname(lme4::fixef(model))))
   target <- -2 * as.numeric(stats::logLik(model))
-  if (!is.finite(f_at) || !is.finite(own) || abs(f_at - own) > 1e-5 * max(1, abs(own)) ||
-      abs(own - target) > 1e-3 * max(1, abs(target))) {
-    return(NA_real_)
-  }
-  maihda_newton_distance(maihda_central_derivatives(f, at, lower = lower, fx = f_at))
+  is.finite(f_at) && is.finite(own) && abs(f_at - own) <= 1e-5 * max(1, abs(own)) &&
+    abs(own - target) <= 1e-3 * max(1, abs(target))
 }
 
 # sqrt(g' H^-1 g / 2) for `d`, the gradient g and Hessian H of a deviance from
@@ -937,6 +951,173 @@ maihda_newton_distance <- function(d) {
   }
   squared <- sum(d$gradient * solve(d$hessian, d$gradient)) / 2
   if (is.finite(squared) && squared >= 0) sqrt(squared) else NA_real_
+}
+
+# lme4 takes a glmer fit's standard errors from the second derivatives of its deviance, by
+# central differences with this step in every parameter, whatever the units of the covariates.
+.maihda_lme4_derivative_step <- 1e-4
+
+# The largest error, relative to the information on the fixed effects, that those differences
+# may have (maihda_glmer_step_error()) for lme4's standard errors to stand.
+.maihda_glmer_step_tolerance <- 0.01
+
+# The standard errors of the fixed effects of the lme4 fit `model`, in the order of
+# lme4::fixef(): those of its vcov(), except for a glmer fit whose covariates lme4's derivatives
+# do not suit (maihda_glmer_step_unsuited()). That fit's come from the same derivatives taken
+# with steps that do (maihda_glmer_vcov()) and, where they give no covariance matrix, from
+# lme4's formula without derivatives (vcov(, use.hessian = FALSE)), which `warn` says.
+maihda_fixef_se <- function(model, warn = TRUE) {
+  if (!maihda_glmer_step_unsuited(model)) {
+    return(sqrt(diag(as.matrix(stats::vcov(model)))))
+  }
+  V <- tryCatch(maihda_glmer_vcov(model), error = maihda_no_refit)
+  if (is.null(V)) {
+    if (warn) {
+      warning("The standard errors of the fixed effects are approximate: the second ",
+              "derivatives of the likelihood give none at this fit, so they come from lme4's ",
+              "formula without derivatives, vcov(fit$model, use.hessian = FALSE).",
+              call. = FALSE)
+    }
+    V <- stats::sigma(model)^2 * as.matrix(model@pp$unsc())
+  }
+  stats::setNames(sqrt(diag(V)), names(lme4::fixef(model)))
+}
+
+# Whether the standard errors lme4's vcov() gives the fixed effects of the lme4 fit `model` come
+# from derivatives whose step does not suit its covariates. FALSE where vcov() uses none: for an
+# lmer fit, and for a glmer fit without derivatives in the fixed effects (nAGQ = 0 or
+# calc.derivs = FALSE and, from lme4 2.0 on, a singular fit or one of 10,000 rows).
+maihda_glmer_step_unsuited <- function(model) {
+  if (!maihda_glmer_quadrature(model)) {
+    return(FALSE)
+  }
+  hessian <- model@optinfo$derivs$Hessian
+  if (is.null(hessian) || nrow(hessian) <= length(maihda_lme4_parameters(model))) {
+    return(FALSE)
+  }
+  error <- tryCatch(maihda_glmer_step_error(model),
+                    error = function(e) maihda_no_refit(e, NA_real_))
+  isTRUE(error > .maihda_glmer_step_tolerance)
+}
+
+# How far off the information on the fixed effects of the glmer fit `model` can be that vcov()
+# takes from lme4's second derivatives of the deviance, relative to it, in the direction where
+# it is worst. A central difference with step h misses the next term of the deviance's
+# expansion, its fourth derivatives times h^2 / 12 (h^2 / 6 for a mixed one). For the fixed
+# effects and under a logit or log link these are at most sum(w * x^4) for the rows' working
+# weights w, where the information is sum(w * x^2): large for a covariate in large units, and
+# for one far from zero, such as a calendar year, whose information is what is left of that sum
+# beside the intercept. And the deviance is computed to about 1e-14 of its size (its penalised
+# least squares stop at a tolerance), an error the difference divides by h^2: large for a
+# covariate in small units. What the variance parameters take from that information has an
+# error of its own (maihda_glmer_mixed_error()).
+maihda_glmer_step_error <- function(model, step = .maihda_lme4_derivative_step) {
+  X <- unname(lme4::getME(model, "X"))
+  B <- maihda_glmer_directions(model)
+  missed <- mean(maihda_fit_rows_weights(model, "working")) * crossprod(X^3, X)
+  missed <- (missed + t(missed)) / 6
+  diag(missed) <- diag(missed) / 4
+  noise <- 1e-14 * abs(2 * as.numeric(stats::logLik(model)))
+  step^2 * norm(crossprod(B, missed %*% B), "2") + noise / step^2 * sum(B^2) +
+    maihda_glmer_mixed_error(model, B, step)
+}
+
+# The part of maihda_glmer_step_error() in the mixed derivatives, those in a variance parameter
+# and a coefficient, for `B` the fixed effects' directions. The deviance's derivative in a
+# variance parameter is a square of the random effects' scores Z'(y - mu). Its third derivative
+# in a coefficient, of which the difference misses h^2 / 6, is therefore led by the product of
+# the scores' first and second derivatives, both sums over the rows of a group (the second
+# taken at its largest under a logit or log link), and grows with the square of the groups'
+# information: in data aggregated over many thousands of events, with little variance between
+# the strata, lme4's mixed derivatives can be several times the right ones, or have the other
+# sign, where those in the fixed effects are right. The information that the variances leave is
+# 1 - r^2 for mixed derivatives of size r relative to both blocks, so an error e in them moves
+# it by up to 2 * r * e + e^2. Zero where lme4's second derivatives in the variance parameters
+# are not positive definite, and for a block it holds in other parameters than its Cholesky
+# factor (cs(), ar1()).
+maihda_glmer_mixed_error <- function(model, B, step) {
+  own <- seq_along(maihda_lme4_parameters(model))
+  hessian <- model@optinfo$derivs$Hessian
+  R <- tryCatch(chol(2 * hessian[own, own, drop = FALSE]), error = function(e) NULL)
+  if (is.null(R) || !all(is.finite(hessian)) ||
+      is.null(maihda_lme4_diagonal_blocks(lme4::getME(model, "cnms"),
+                                          lme4::getME(model, "lower")))) {
+    return(0)
+  }
+  X <- unname(lme4::getME(model, "X"))
+  Zt <- lme4::getME(model, "Zt")
+  Lambdat <- lme4::getME(model, "Lambdat")
+  Lind <- lme4::getME(model, "Lind")
+  w <- maihda_fit_rows_weights(model, "working")
+  U <- Lambdat %*% Zt
+  inner <- Matrix::Diagonal(nrow(U)) + Matrix::tcrossprod(U %*% Matrix::Diagonal(x = sqrt(w)))
+  # A change of the linear predictor less what the random effects take up of it.
+  left <- function(v) v - as.matrix(Matrix::crossprod(U, Matrix::solve(inner, U %*% (w * v))))
+  x <- left(X)
+  first <- Zt %*% (w * x)
+  second <- Zt %*% (w * left(x^2))
+  missed <- vapply(own, function(k) {
+    turned <- Lambdat
+    turned@x <- as.numeric(Lind == k)
+    Matrix::colSums((turned %*% first) * (Lambdat %*% second) +
+                      (Lambdat %*% first) * (turned %*% second))
+  }, numeric(ncol(X)))
+  size <- function(mixed) norm(backsolve(R, mixed %*% B, transpose = TRUE), "2")
+  r <- size(hessian[own, -own, drop = FALSE])
+  e <- step^2 * size(matrix(missed, nrow = length(own), byrow = TRUE))
+  2 * r * e + e^2
+}
+
+# The fixed effects' directions in the design of the glmer fit `model`: the matrix B with
+# B' M B = I for M the information on the fixed effects, the random effects integrated out at
+# the fitted variances, if every row had the mean of the rows' working weights. A step of s
+# along a column of B moves the fixed effects by about s standard errors. With the rows' own
+# weights (lme4's RX, taken where M has no Cholesky factor) a factor level without events would
+# have next to no information, whatever the units of the covariates.
+maihda_glmer_directions <- function(model) {
+  X <- unname(lme4::getME(model, "X"))
+  w <- mean(maihda_fit_rows_weights(model, "working"))
+  U <- lme4::getME(model, "Lambdat") %*% lme4::getME(model, "Zt")
+  UX <- as.matrix(U %*% X)
+  inner <- Matrix::Diagonal(nrow(U)) + w * Matrix::tcrossprod(U)
+  M <- w * crossprod(X) - w^2 * crossprod(UX, as.matrix(Matrix::solve(inner, UX)))
+  R <- tryCatch(chol(M), error = function(e) lme4::getME(model, "RX"))
+  backsolve(R, diag(ncol(X)))
+}
+
+# The covariance matrix of the fixed effects of the glmer fit `model` as lme4's vcov() has it,
+# twice their block of the inverse Hessian of the deviance in the variance parameters and the
+# fixed effects, with steps that suit the covariates: 0.01 standard errors along each of the
+# design's directions (maihda_glmer_directions()), the random-effect blocks' terms re-expressed
+# and the deviance function that of maihda_lme4_stationary_distance(). NULL when that function
+# is not the fit's (maihda_lme4_reproduces_fit()), a variance parameter kept on its side of a
+# bound lies within a step of it, or, as for lme4, the block is not positive definite.
+maihda_glmer_vcov <- function(model) {
+  # The copy rebuilds its response, whose warnings were given when the model was fitted.
+  deviance <- suppressWarnings(lme4::getME(maihda_lme4_detached_copy(model), "devfun"))
+  environment(deviance)$tolPwrss <- 1e-10
+  theta <- maihda_lme4_reexpressed_theta(model)
+  beta <- unname(lme4::fixef(model))
+  k <- length(theta$at)
+  step <- .maihda_lme4_derivative_step
+  A <- maihda_glmer_directions(model) * (0.01 / step)
+  f <- function(p) deviance(c(theta$as_fitted(p[seq_len(k)]), beta + drop(A %*% p[-seq_len(k)])))
+  at <- c(theta$at, numeric(length(beta)))
+  f_at <- f(at)
+  if (!maihda_lme4_reproduces_fit(model, deviance, f_at)) {
+    return(NULL)
+  }
+  lower <- c(theta$lower, rep(-Inf, length(beta)))
+  d <- maihda_central_derivatives(f, at, lower = lower, step = step, fx = f_at)
+  if (is.null(d) || !all(is.finite(d$hessian))) {
+    return(NULL)
+  }
+  V <- 2 * solve(d$hessian)[-seq_len(k), -seq_len(k), drop = FALSE]
+  V <- (V + t(V)) / 2
+  if (min(eigen(V, symmetric = TRUE, only.values = TRUE)$values) <= 0) {
+    return(NULL)
+  }
+  A %*% V %*% t(A)
 }
 
 # How far an lmer fit is from a stationary point of its REML criterion (its deviance when

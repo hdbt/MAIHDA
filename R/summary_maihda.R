@@ -268,7 +268,9 @@ maihda_tag_role <- function(s, role) {
 #'     engines a data frame with \code{term}, \code{estimate}, \code{se},
 #'     \code{statistic}, \code{df}, \code{p_value} and the Wald interval
 #'     \code{lower}/\code{upper} at \code{conf_level}; \code{df} is \code{NA}
-#'     wherever the reference is a z. The WeMix standard errors are its sandwich
+#'     wherever the reference is a z. The lme4 standard errors are those of
+#'     \code{vcov()}, but for some binomial and count models (see the section
+#'     Standard errors of a binomial or count model); the WeMix ones are its sandwich
 #'     (robust) ones. For brms, the \code{brms::fixef()} matrix (posterior mean,
 #'     \code{Est.Error} and the credible-interval quantiles at
 #'     \code{conf_level}). Available in a tidy, engine-independent shape from
@@ -285,7 +287,8 @@ maihda_tag_role <- function(s, role) {
 #'   \item{thresholds}{For a cumulative (ordinal) clmm fit, the threshold (cut
 #'     point) estimates with standard errors -- the cumulative model's
 #'     "intercepts"; NULL otherwise}
-#'   \item{model_summary}{Original model summary}
+#'   \item{model_summary}{The engine's own summary of the fitted model, with the
+#'     engine's own standard errors}
 #'   \item{diagnostics}{Fit-quality diagnostics (singular fit / convergence)
 #'     carried over from the fitted model and reported by the print method}
 #'   \item{strata_autobin_info}{The auto-binning recipe carried over from the
@@ -328,6 +331,22 @@ maihda_tag_role <- function(s, role) {
 #' random-effect design that fast path does not carry, instead holds the marginal
 #' expected counts at a posterior-mean plug-in (constant across draws) to avoid an
 #' expensive \eqn{ndraws \times nobs} computation.
+#'
+#' @section Standard errors of a binomial or count model:
+#' \pkg{lme4} takes the standard errors of a binomial or count model from second
+#' derivatives of its likelihood, by differences with one step for every coefficient.
+#' That step does not suit a covariate far from zero, such as a calendar year, or in
+#' very large or very small units, such as a wealth in euros or a share of a few per
+#' mille; in data aggregated over many thousands of events it can be too long for one in
+#' the hundreds, such as a population density. The standard errors \code{vcov()} and
+#' \code{summary()} give for the \pkg{lme4} fit in \code{object$model} can then be a
+#' tenth of the right ones, or twice as large. For such a model \code{summary()} of the
+#' \code{maihda_model} takes the derivatives with steps matched to each coefficient, so
+#' its standard errors do not depend on where a covariate has its zero or on its unit.
+#' That takes a fraction of the time the model took to fit, and none when the covariate is
+#' centred and scaled. Where the derivatives give no standard errors, those of
+#' \pkg{lme4}'s formula without derivatives
+#' (\code{vcov(object$model, use.hessian = FALSE)}) are reported, with a warning.
 #'
 #' @section Fixed-effect reference distribution:
 #' A Gaussian \code{lme4} fit refers each Wald statistic to a \eqn{t} on
@@ -645,11 +664,14 @@ summary.maihda_model <- function(object, bootstrap = FALSE, n_boot = 1000,
     }
 
     # Get model summary
-    model_summary <- summary(model)
+    own_se <- maihda_glmer_step_unsuited(model)
+    model_summary <- maihda_lme4_summary(model, own_se)
 
     # Fixed effects with their standard errors, Wald statistics and intervals,
     # read off the model summary's coefficient matrix (Estimate / Std. Error --
-    # identical to lme4::fixef() plus sqrt(diag(vcov()))). lme4 reports no
+    # identical to lme4::fixef() plus sqrt(diag(vcov()))), except for the standard
+    # errors of a glmer fit whose covariates lme4's derivatives do not suit, which
+    # the package takes itself (maihda_fixef_se()). lme4 reports no
     # p-value for a Gaussian fit by design; the one added here is the Wald p that
     # matches the interval (see maihda_fixed_effects_table). A Gaussian fit gets
     # containment (between-within) denominator degrees of freedom, so a dimension
@@ -670,7 +692,7 @@ summary.maihda_model <- function(object, bootstrap = FALSE, n_boot = 1000,
       fixed_effects <- maihda_fixed_effects_table(
         term = rownames(fe_coef),
         estimate = fe_coef[, "Estimate"],
-        se = fe_coef[, "Std. Error"],
+        se = if (own_se) maihda_fixef_se(model) else fe_coef[, "Std. Error"],
         conf_level = conf_level,
         df = fe_df
       )
@@ -963,6 +985,20 @@ summary.maihda_model <- function(object, bootstrap = FALSE, n_boot = 1000,
   )
 
   return(result)
+}
+
+# lme4's own summary of a fit, for the model_summary slot, with lme4's standard errors.
+# Where the fixed-effects table has the package's in their place (`own_se`), the warnings
+# of lme4's vcov() about its own are dropped, recognised by the call that gave them.
+maihda_lme4_summary <- function(model, own_se) {
+  withCallingHandlers(
+    summary(model),
+    warning = function(w) {
+      cl <- conditionCall(w)
+      if (own_se && is.call(cl) && identical(cl[[1L]], as.name("vcov.merMod"))) {
+        invokeRestart("muffleWarning")
+      }
+    })
 }
 
 # WeMix's own summary of a fit, for the model_summary slot, without the warning it
@@ -2630,7 +2666,7 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
   spec <- maihda_lme4_growth_spec(model, longitudinal)
   est <- lme4::fixef(model)
   nm <- names(est)
-  se <- sqrt(diag(as.matrix(stats::vcov(model))))
+  se <- maihda_fixef_se(model)
   # A zero / non-finite standard error leaves the statistic undefined, exactly as
   # in maihda_fixed_effects_table(); such a term cannot be studentized.
   se[!is.finite(se) | se <= 0] <- NA_real_
@@ -2813,7 +2849,7 @@ maihda_bootstrap_fixef <- function(model, n_boot, conf_level, longitudinal = NUL
 maihda_fixef_draw <- function(y, model, term, spec) {
   boot_model <- maihda_refit_growth_draw(model, y, spec)
   bi <- lme4::fixef(boot_model)
-  si <- sqrt(diag(as.matrix(stats::vcov(boot_model))))
+  si <- maihda_fixef_se(boot_model, warn = FALSE)
   jb <- match(term, names(bi))
   list(t = unname(bi[jb] / si[jb]), failed = maihda_lme4_optimizer_failed(boot_model))
 }

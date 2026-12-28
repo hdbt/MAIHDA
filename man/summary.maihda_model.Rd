@@ -148,7 +148,9 @@ A maihda_summary object containing:
     engines a data frame with \code{term}, \code{estimate}, \code{se},
     \code{statistic}, \code{df}, \code{p_value} and the Wald interval
     \code{lower}/\code{upper} at \code{conf_level}; \code{df} is \code{NA}
-    wherever the reference is a z. The WeMix standard errors are its sandwich
+    wherever the reference is a z. The lme4 standard errors are those of
+    \code{vcov()}, but for some binomial and count models (see the section
+    Standard errors of a binomial or count model); the WeMix ones are its sandwich
     (robust) ones. For brms, the \code{brms::fixef()} matrix (posterior mean,
     \code{Est.Error} and the credible-interval quantiles at
     \code{conf_level}). Available in a tidy, engine-independent shape from
@@ -165,7 +167,8 @@ A maihda_summary object containing:
   \item{thresholds}{For a cumulative (ordinal) clmm fit, the threshold (cut
     point) estimates with standard errors -- the cumulative model's
     "intercepts"; NULL otherwise}
-  \item{model_summary}{Original model summary}
+  \item{model_summary}{The engine's own summary of the fitted model, with the
+    engine's own standard errors}
   \item{diagnostics}{Fit-quality diagnostics (singular fit / convergence)
     carried over from the fitted model and reported by the print method}
   \item{strata_autobin_info}{The auto-binning recipe carried over from the
@@ -252,6 +255,24 @@ expensive \eqn{ndraws \times nobs} computation.
   count scale itself, with no approximation of the level-1 variance (Leckie et
   al., 2020): see \code{\link{maihda_vpc_response}}, or set
   \code{response_vpc = TRUE}.
+}
+
+\section{Standard errors of a binomial or count model}{
+
+\pkg{lme4} takes the standard errors of a binomial or count model from second
+derivatives of its likelihood, by differences with one step for every coefficient.
+That step does not suit a covariate far from zero, such as a calendar year, or in
+very large or very small units, such as a wealth in euros or a share of a few per
+mille; in data aggregated over many thousands of events it can be too long for one in
+the hundreds, such as a population density. The standard errors \code{vcov()} and
+\code{summary()} give for the \pkg{lme4} fit in \code{object$model} can then be a
+tenth of the right ones, or twice as large. For such a model \code{summary()} of the
+\code{maihda_model} takes the derivatives with steps matched to each coefficient, so
+its standard errors do not depend on where a covariate has its zero or on its unit.
+That takes a fraction of the time the model took to fit, and none when the covariate is
+centred and scaled. Where the derivatives give no standard errors, those of
+\pkg{lme4}'s formula without derivatives
+(\code{vcov(object$model, use.hessian = FALSE)}) are reported, with a warning.
 }
 
 \section{Fixed-effect reference distribution}{
