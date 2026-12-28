@@ -507,24 +507,29 @@ fit_maihda(
   constants, so predictions could not reproduce the fit. Centre
   covariates in `data` before fitting instead. It likewise rejects an
   [`offset()`](https://rdrr.io/r/stats/offset.html) term in the formula
-  (see `sampling_weights`). The lme4-style `weights` (precision
-  weights), `subset`, and `offset` arguments are honoured only by the
-  `lme4` engine, which applies them directly. The `wemix`, `ordinal`,
-  and `brms` engines reject them: none takes them as a top-level fitting
-  argument (brms in particular expects weighting/offset as formula
-  addition terms, `weights(.)` / `offset(.)`, and design weights via
-  `sampling_weights`). Prefilter `data` instead of using `subset` on
-  those engines. On `engine = "brms"` the response may carry the
-  `trials()` and [`weights()`](https://rdrr.io/r/stats/weights.html)
-  addition terms (`y | trials(n)`, `y | weights(w)`); any other –
-  `se()`, `rate()`, `cens()`,
-  [`trunc()`](https://rdrr.io/r/base/Round.html), `mi()`, ... – is
-  refused, since the VPC, predictions and summaries do not model it.
-  Write an exposure as `+ offset(log(expo))` rather than `rate(expo)`:
-  for a Poisson model the same model, which they do (for a negative
-  binomial, brms's `rate()` also scales the shape by the exposure, which
-  the offset does not). An `engine = "brms"` fit without a `seed` takes
-  its sampler seed from R's random-number stream, so
+  (see `sampling_weights`). The lme4 engine rejects a `control` that
+  makes lme4 scale the covariates (`autoscale = TRUE`, or a
+  `check.scaleX` that rescales): lme4 leaves such a fit on the scaled
+  covariates, which the predictions, contrasts and plots do not allow
+  for. Rescale covariates in the formula or in `data` instead, for
+  example `I(income / 1000)` or `scale(income)`, which also centres. The
+  lme4-style `weights` (precision weights), `subset`, and `offset`
+  arguments are honoured only by the `lme4` engine, which applies them
+  directly. The `wemix`, `ordinal`, and `brms` engines reject them: none
+  takes them as a top-level fitting argument (brms in particular expects
+  weighting/offset as formula addition terms, `weights(.)` /
+  `offset(.)`, and design weights via `sampling_weights`). Prefilter
+  `data` instead of using `subset` on those engines. On
+  `engine = "brms"` the response may carry the `trials()` and
+  [`weights()`](https://rdrr.io/r/stats/weights.html) addition terms
+  (`y | trials(n)`, `y | weights(w)`); any other – `se()`, `rate()`,
+  `cens()`, [`trunc()`](https://rdrr.io/r/base/Round.html), `mi()`, ...
+  – is refused, since the VPC, predictions and summaries do not model
+  it. Write an exposure as `+ offset(log(expo))` rather than
+  `rate(expo)`: for a Poisson model the same model, which they do (for a
+  negative binomial, brms's `rate()` also scales the shape by the
+  exposure, which the offset does not). An `engine = "brms"` fit without
+  a `seed` takes its sampler seed from R's random-number stream, so
   [`set.seed()`](https://rdrr.io/r/base/Random.html) before the call
   reproduces it, with the chains run in parallel (`cores > 1`) as well.
 

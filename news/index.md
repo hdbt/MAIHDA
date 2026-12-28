@@ -95,6 +95,14 @@
   cumulative brms fits keep that interval. On lme4 the bars take the
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
+- `predict_maihda(type = "strata")` and
+  [`plot_prediction_deviation_panels()`](https://hdbt.github.io/MAIHDA/reference/plot_prediction_deviation_panels.md)
+  count the dispersion of a Gamma, inverse Gaussian or non-identity
+  Gaussian model once in their standard errors and intervals. With lme4
+  2.1-0 they counted it twice: the intervals were too narrow by the
+  square root of the dispersion, or too wide where it is above 1, and
+  the check of the stratum effects for normality used the same standard
+  errors.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   no longer counts a row with a missing `context` toward `min_group_n`
   and the two strata a group needs, nor, under a term base R cannot
@@ -197,6 +205,19 @@
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
   reported a VPC and a PCV; WeMix stopped; brms returned a VPC near 1
   that the data do not identify.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  refuse a `control` that makes lme4 scale the covariates
+  (`autoscale = TRUE`, or a `check.scaleX` that rescales): predictions,
+  contrasts, plots, the VPC of a count model and, with one covariate,
+  the coefficients of such a fit were wrong, and some calls stopped.
+  Rescale covariates in the formula or in `data` instead, as in
+  `I(income / 1000)`; lme4’s warning about covariates on very different
+  scales no longer advises `autoscale = TRUE`.
+- `plot_prediction_deviation_panels(data = )` stops on an lme4 fit made
+  with such a `control`: its intervals for the supplied rows were wrong
+  and, with one covariate, its predictions too.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   treats a row in an explicit `NA` level of `group`, which no group’s
   model fits, as a row without a group: it no longer moves the shared
@@ -298,6 +319,13 @@
   analysis they stop on these options, except on the level the limits
   already have. `tidy(exponentiate = TRUE)` stops. They ignored them
   all: `tidy(m, "fixed", conf.level = 0.8)` gave 95% limits.
+- `calculate_pcv(bootstrap = TRUE)` and
+  `pcv_importance(bootstrap = TRUE)` draw the outcomes of an inverse
+  Gaussian model with the variance of the model, without the statmod
+  package; lme4 drew them with too much spread (7 times the variance at
+  a dispersion of 0.02), which made the intervals too wide.
+  `calculate_pcv(bootstrap = TRUE)` draws those of a non-identity
+  Gaussian model by its `weights`, which lme4 ignored.
 - The parametric bootstraps refit a binomial, count or other `glmer`
   model to each draw by a search of the package’s own, in place of
   [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html), which
@@ -386,6 +414,15 @@
   non-identity Gaussian model fitted by an lme4 older than 2.1-0, which
   misestimates the between-stratum variance; where they stop because
   that variance is zero, the error says so.
+- [`calculate_pcv()`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md),
+  [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md)
+  no longer take the between-stratum variance of a Gamma, inverse
+  Gaussian or non-identity Gaussian lme4 model for zero, or a zero one
+  for positive, because of the unit of the outcome; with large values,
+  such as incomes under `gaussian("log")`, they could stop on a sound
+  fit or call its PCV pinned near 100%.
 - [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   and
   [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)

@@ -506,6 +506,11 @@ internally without keeping the centring constants, so predictions could not
 reproduce the fit. Centre covariates in <code>data</code> before fitting instead.
 It likewise rejects an <code><a href="https://rdrr.io/r/stats/offset.html" class="external-link">offset()</a></code> term in the formula (see
 <code>sampling_weights</code>).
+The lme4 engine rejects a <code>control</code> that makes lme4 scale the covariates
+(<code>autoscale = TRUE</code>, or a <code>check.scaleX</code> that rescales): lme4 leaves such
+a fit on the scaled covariates, which the predictions, contrasts and plots do not
+allow for. Rescale covariates in the formula or in <code>data</code> instead, for
+example <code>I(income / 1000)</code> or <code>scale(income)</code>, which also centres.
 The lme4-style <code>weights</code> (precision weights),
 <code>subset</code>, and <code>offset</code> arguments are honoured only by the
 <code>lme4</code> engine, which applies them directly. The <code>wemix</code>,
