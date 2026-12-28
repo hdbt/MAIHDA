@@ -46,6 +46,13 @@
   with two or more workers, with the same results as without one
   ([`?maihda_parallel`](https://hdbt.github.io/MAIHDA/reference/maihda_parallel.md),
   [\#75](https://github.com/hdbt/MAIHDA/issues/75)).
+- [`summary()`](https://rdrr.io/r/base/summary.html) and
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) warn
+  when a factor level has no events, or only events, and name it and the
+  coefficients it leaves without a finite estimate, whose standard
+  errors, p-values and intervals mean nothing (`$separation`; counts
+  that are all zero and an ordinal outcome always in its lowest or
+  highest category count too).
 
 ### API changes
 
@@ -95,6 +102,15 @@
   cumulative brms fits keep that interval. On lme4 the bars take the
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  divides the `weights` of a Gamma, inverse Gaussian or non-identity
+  Gaussian model by their mean over the fitted rows where lme4 estimates
+  the dispersion (2.1-0 and later): the between-stratum variance, the
+  PCV and the standard errors of the strata followed the unit of the
+  weights. With rows that are means of 5 to 35 persons and
+  `weights = n`, the intervals of the strata were four to five times too
+  narrow. These weights can no longer stand for counts of identical
+  rows; repeat the rows instead.
 - `predict_maihda(type = "strata")` and
   [`plot_prediction_deviation_panels()`](https://hdbt.github.io/MAIHDA/reference/plot_prediction_deviation_panels.md)
   count the dispersion of a Gamma, inverse Gaussian or non-identity

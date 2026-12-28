@@ -515,8 +515,17 @@ fit_maihda(
   example `I(income / 1000)` or `scale(income)`, which also centres. The
   lme4-style `weights` (precision weights), `subset`, and `offset`
   arguments are honoured only by the `lme4` engine, which applies them
-  directly. The `wemix`, `ordinal`, and `brms` engines reject them: none
-  takes them as a top-level fitting argument (brms in particular expects
+  directly. The exception is a model whose dispersion lme4 estimates, as
+  2.1-0 and later do by default for a
+  [`Gamma()`](https://rdrr.io/r/stats/family.html), an
+  [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
+  non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html)
+  family: its weights are divided by their mean over the fitted rows.
+  Only their ratios then matter: they are not counts of rows, and a row
+  that stands for several has to be repeated. The dispersion,
+  `sigma(fit$model)^2`, is that of a row of average weight. The `wemix`,
+  `ordinal`, and `brms` engines reject all three arguments: none takes
+  them as a top-level fitting argument (brms in particular expects
   weighting/offset as formula addition terms, `weights(.)` /
   `offset(.)`, and design weights via `sampling_weights`). Prefilter
   `data` instead of using `subset` on those engines. On
