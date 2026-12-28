@@ -133,6 +133,38 @@ maihda_linkinv <- function(fam) {
          stop("Unsupported link function for response-scale transformation: ", link, call. = FALSE))
 }
 
+# What theta, the random-effect factors of the lme4 fit `model`, is divided by before it is
+# tested for a variance at zero. 1, which leaves the test lme4's, for an lmer fit, whose theta is
+# relative to the level-1 standard deviation already, and for a glmer family without a
+# dispersion. The theta of a glmer fit with one (maihda_glmer_has_scale()) holds standard
+# deviations on the scale of the link, in the unit the outcome gives that scale (1 / outcome
+# under an inverse link, none under a log link), so lme4's test of it against 1e-4 depends on
+# that unit. There this is the level-1 standard deviation on the same scale
+# (maihda_boundary_residual_variance_lme4()), or 1 where that cannot be read or is zero.
+maihda_lme4_theta_unit <- function(model) {
+  if (!maihda_glmer_has_scale(model)) {
+    return(1)
+  }
+  unit <- sqrt(maihda_boundary_residual_variance_lme4(model))
+  if (is.finite(unit) && unit > 0) unit else 1
+}
+
+# lme4's singular-fit test (lme4::isSingular()) of the lme4 fit `model` as a whole, whatever its
+# random-effect blocks are held as, with its standard deviations relative to the level-1 one
+# (maihda_lme4_theta_unit()): TRUE when a parameter bounded by zero, which is a standard
+# deviation or a diagonal entry of a Cholesky factor, is below `tol`, or a correlation, which
+# cs() and ar1() blocks hold and which has no unit, is within `tol` of a bound. NA when the
+# parameters cannot be read.
+maihda_lme4_singular_relative <- function(model, tol = 1e-4) {
+  tryCatch({
+    par <- maihda_lme4_parameters(model)
+    bound <- unname(lme4::getME(model, "lower"))
+    correlation <- is.finite(bound) & bound < 0
+    any(par[bound == 0] / maihda_lme4_theta_unit(model) < tol) ||
+      any(pmin(par[correlation] - bound[correlation], 1 - par[correlation]) < tol)
+  }, error = function(e) NA)
+}
+
 # Grouping factors whose random-effects block sits at (or near) the singularity
 # boundary, in model order. This is lme4::isSingular()'s own test applied PER
 # RANDOM-EFFECT TERM rather than over the whole theta vector: theta holds each
@@ -141,6 +173,8 @@ maihda_linkinv <- function(fam) {
 # has lost a dimension -- a zero variance OR a rank-deficient block (a perfect
 # intercept-slope correlation, the dominant failure mode of a longitudinal growth
 # fit, which a variances-only test misses because every variance is nonzero).
+# For a glmer fit with a dispersion, theta is first taken relative to the level-1
+# standard deviation (maihda_lme4_theta_unit()), which lme4 leaves out.
 #
 # Knowing WHICH block is degenerate is what makes the singular-fit report
 # actionable: a boundary (time | id) block leaves the between-stratum variance --
@@ -162,7 +196,7 @@ maihda_linkinv <- function(fam) {
 # condemn a sound quantity. Returns NULL when theta cannot be read.
 maihda_re_boundary_components_lme4 <- function(model, tol = 1e-4) {
   tryCatch({
-    th <- lme4::getME(model, "theta")
+    th <- lme4::getME(model, "theta") / maihda_lme4_theta_unit(model)
     lo <- lme4::getME(model, "lower")
     cnms <- lme4::getME(model, "cnms")
     sizes <- vapply(cnms, function(cn) as.integer(length(cn) * (length(cn) + 1) / 2),
@@ -249,7 +283,7 @@ maihda_re_boundary_components_scaled_lme4 <- function(model, tol = 1e-4,
     if (!any(moved)) {
       return(NULL)
     }
-    theta <- unname(lme4::getME(model, "theta"))
+    theta <- unname(lme4::getME(model, "theta")) / maihda_lme4_theta_unit(model)
     sizes <- lengths(cnms) * (lengths(cnms) + 1) / 2
     end <- cumsum(sizes)
     for (k in which(moved)) {
@@ -1327,18 +1361,23 @@ maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = F
     # (maihda_re_boundary_components_scaled_lme4()): lme4's test in the formula's units fires on
     # blocks that are not at the boundary when a covariate is far from zero or in large units.
     # A growth fit's time is centred and scaled by fit_maihda() already, and a glmer fit with
-    # nAGQ 0 is not searched below. lme4's own verdict is kept in `lme4_singular` where the two
-    # differ.
+    # nAGQ 0 is not searched below.
     scaled <- if ((inherits(model, "lmerMod") || maihda_glmer_quadrature(model)) &&
                   is.null(longitudinal_info)) {
       maihda_re_boundary_components_scaled_lme4(model)
     }
+    # For a glmer family with a dispersion either test is taken relative to the level-1 standard
+    # deviation, which lme4 leaves out (maihda_lme4_theta_unit()).
+    dispersion <- maihda_glmer_has_scale(model)
+    if (is.null(scaled) && dispersion) {
+      relative <- maihda_lme4_singular_relative(model)
+      if (!is.na(relative)) {
+        diagnostics$singular <- relative
+      }
+    }
     if (!is.null(scaled)) {
       terms <- unique(names(scaled)[vapply(scaled, any, logical(1))])
       diagnostics$singular <- length(terms) > 0
-      if (!identical(diagnostics$singular, lme4_singular)) {
-        diagnostics$lme4_singular <- lme4_singular
-      }
       if (diagnostics$singular) {
         diagnostics$singular_terms <- terms
         diagnostics$stratum_singular <- "stratum" %in% terms
@@ -1356,6 +1395,22 @@ maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = F
         NA
       } else {
         "stratum" %in% diagnostics$singular_terms
+      }
+    }
+    # lme4's own verdict is kept in `lme4_singular` where the package's differs, for a family
+    # with a dispersion beside what its test depends on and the package's does not
+    # (`lme4_singular_units`), and lme4's message is then not passed on
+    # (maihda_lme4_conditions_passed_on()).
+    if (!identical(diagnostics$singular, lme4_singular)) {
+      diagnostics$lme4_singular <- lme4_singular
+      if (dispersion) {
+        # On the scale of a log link the outcome's unit is gone, and an outcome under a link for
+        # shares has none.
+        diagnostics$lme4_singular_units <- c(
+          character(0),
+          if (!maihda_family(model)$link %in%
+              c("log", "logit", "probit", "cauchit", "cloglog")) "outcome",
+          if (!is.null(scaled)) "covariates")
       }
     }
     # lme4 records (non-)convergence in TWO independent places, and a fit can fail
@@ -2291,13 +2346,25 @@ maihda_format_fit_diagnostics <- function(diagnostics,
     }
   }
   # lme4's own test fired on a fit the package does not judge singular (see
-  # maihda_fit_diagnostics()); lme4's message reached the console at fit time.
+  # maihda_fit_diagnostics()); lme4's message reached the console at fit time, unless the fit
+  # has a dispersion (`lme4_singular_units`).
   if (!isTRUE(diagnostics$singular) && isTRUE(diagnostics$lme4_singular)) {
-    out <- c(out, strwrap(paste0(
-      "lme4 reports a singular fit, taking its test in the units of the formula; with each ",
-      "random-effects block's terms scaled, and centred where the block has an intercept, no ",
-      "block is at the boundary."),
-      width = 80, exdent = 2))
+    units <- diagnostics$lme4_singular_units
+    sentence <- if (is.null(units)) {
+      paste0("lme4 reports a singular fit, taking its test in the units of the formula; with each ",
+             "random-effects block's terms scaled, and centred where the block has an intercept, no ",
+             "block is at the boundary.")
+    } else {
+      paste0("lme4 reports a singular fit",
+             if (length(units) > 0L) {
+               paste0(", by a test that depends on the ",
+                      if (identical(units, "outcome")) "unit" else "units", " of the ",
+                      maihda_and_list(units))
+             },
+             "; relative to the level-1 standard deviation on the link scale, no random-effects ",
+             "block is at the boundary.")
+    }
+    out <- c(out, strwrap(sentence, width = 80, exdent = 2))
   }
   if (isFALSE(diagnostics$converged) && length(diagnostics$messages) > 0) {
     header <- switch(

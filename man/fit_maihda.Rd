@@ -509,7 +509,14 @@ A maihda_model object containing:
     centred and scaled (in a block without an intercept, divided by their root mean
     square) is below 0.01, and lme4's own verdict is \code{lme4_singular} where the
     two differ. A fit with a \code{diag()}, \code{cs()} or \code{ar1()} block keeps
-    lme4's test.
+    lme4's test. In a \code{Gamma()}, an \code{inverse.gaussian()} or a non-identity
+    \code{gaussian()} model such an entry is a standard deviation on the scale of the
+    link, which under any link but the log changes with the unit of the outcome. It is
+    divided by the level-1 standard deviation on that scale before either limit
+    applies, so that unit does not decide the verdict. Where lme4 calls such a fit
+    singular and the record does not, lme4's message is not passed on and
+    \code{print()} reports it instead; \code{lme4_singular_units} holds what lme4's
+    test depends on there: \code{"outcome"}, \code{"covariates"}, both or neither.
     A glmer fit (\code{nAGQ}
     of 1 or more), or an lmer fit outside a longitudinal model, with the variance
     of a random-effect block's first term, usually
