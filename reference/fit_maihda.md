@@ -570,7 +570,13 @@ A maihda_model object containing:
   those steps can stop short of its maximum. A control whose optimiser
   is a function is named the same way, as
   [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html) does not
-  take one
+  take one. The standard errors that
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html) and
+  [`summary()`](https://rdrr.io/r/base/summary.html) give for a binomial
+  or count lme4 fit itself can be wrong when a covariate is far from
+  zero, such as a calendar year, or in large or very small units;
+  [`summary()`](https://hdbt.github.io/MAIHDA/reference/summary.maihda_model.md)
+  of the `maihda_model` gives the right ones
 
 - engine:
 
@@ -651,33 +657,44 @@ A maihda_model object containing:
   intercept, divided by their root mean square) is below 0.01, and
   lme4's own verdict is `lme4_singular` where the two differ. A fit with
   a [`diag()`](https://rdrr.io/r/base/diag.html), `cs()` or `ar1()`
-  block keeps lme4's test. A glmer fit (`nAGQ` of 1 or more), or an lmer
-  fit outside a longitudinal model, with the variance of a random-effect
-  block's first term, usually its intercept, at zero (or, in a block of
-  three or more terms, what is left of a later term's variance after the
-  terms before it, such as a quadratic growth block's slope perfectly
-  correlated with its intercept), where the likelihood still rises as
-  the block's variances and covariances move, or as that variance and
-  the term's covariances with the later terms move off zero, has stopped
-  at a bound of lme4's parametrisation and counts as not converged;
-  those blocks are in `boundary_traps`. A slope's entry can lie within
-  lme4's 1e-4 of that bound at its natural size when its covariate is in
-  large units, as a covariate in thousands is; such a column is not at a
-  bound (`at_bound` is `FALSE`), and the fit counts as not converged
-  when the likelihood still rises as the block's variances and
-  covariances move. An lmer fit outside a longitudinal model that lme4
-  calls singular, which lme4 does not check further, or one with a
-  random slope that lme4 does not check because of its size (by default
-  one of 10,000 rows or more, or with 10 or more variance parameters),
-  counts as not converged when a search of the same model, from lme4's
-  starting values with each random-effect block's terms centred and
-  scaled and from a variance at zero moved off it, reaches a REML
-  criterion (deviance for a maximum-likelihood fit) 0.01 or more below
-  the fit's; that amount is `search_gain`. A fit refitted as described
-  under `formula` has been through those searches already, so this
-  concerns a fit made from your own `start` or a singular one without a
-  random slope. A glmer fit with `nAGQ` of 1 or more and a random slope,
-  outside a longitudinal model and with no
+  block keeps lme4's test. In a
+  [`Gamma()`](https://rdrr.io/r/stats/family.html), an
+  [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
+  non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html) model
+  such an entry is a standard deviation on the scale of the link, which
+  under any link but the log changes with the unit of the outcome. It is
+  divided by the level-1 standard deviation on that scale before either
+  limit applies, so that unit does not decide the verdict. Where lme4
+  calls such a fit singular and the record does not, lme4's message is
+  not passed on and [`print()`](https://rdrr.io/r/base/print.html)
+  reports it instead; `lme4_singular_units` holds what lme4's test
+  depends on there: `"outcome"`, `"covariates"`, both or neither. A
+  glmer fit (`nAGQ` of 1 or more), or an lmer fit outside a longitudinal
+  model, with the variance of a random-effect block's first term,
+  usually its intercept, at zero (or, in a block of three or more terms,
+  what is left of a later term's variance after the terms before it,
+  such as a quadratic growth block's slope perfectly correlated with its
+  intercept), where the likelihood still rises as the block's variances
+  and covariances move, or as that variance and the term's covariances
+  with the later terms move off zero, has stopped at a bound of lme4's
+  parametrisation and counts as not converged; those blocks are in
+  `boundary_traps`. A slope's entry can lie within lme4's 1e-4 of that
+  bound at its natural size when its covariate is in large units, as a
+  covariate in thousands is; such a column is not at a bound (`at_bound`
+  is `FALSE`), and the fit counts as not converged when the likelihood
+  still rises as the block's variances and covariances move. An lmer fit
+  outside a longitudinal model that lme4 calls singular, which lme4 does
+  not check further, or one with a random slope that lme4 does not check
+  because of its size (by default one of 10,000 rows or more, or with 10
+  or more variance parameters), counts as not converged when a search of
+  the same model, from lme4's starting values with each random-effect
+  block's terms centred and scaled and from a variance at zero moved off
+  it, reaches a REML criterion (deviance for a maximum-likelihood fit)
+  0.01 or more below the fit's; that amount is `search_gain`. A fit
+  refitted as described under `formula` has been through those searches
+  already, so this concerns a fit made from your own `start` or a
+  singular one without a random slope. A glmer fit with `nAGQ` of 1 or
+  more and a random slope, outside a longitudinal model and with no
   [`diag()`](https://rdrr.io/r/base/diag.html), `cs()` or `ar1()` block,
   that lme4 calls singular is searched from the fit with its
   random-effect terms and fixed effects centred and scaled, and counts

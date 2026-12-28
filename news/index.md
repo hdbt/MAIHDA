@@ -234,6 +234,14 @@
 - `plot_prediction_deviation_panels(data = )` stops on an lme4 fit made
   with such a `control`: its intervals for the supplied rows were wrong
   and, with one covariate, its predictions too.
+- [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html) and
+  [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
+  give the fixed effects of a binomial or count lme4 model standard
+  errors, z and p values that no longer depend on where a covariate has
+  its zero or on its unit: they could be ten times too small for a
+  calendar year and almost twice too large for a wealth in euros, as
+  those of `vcov(fit$model)` still are.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   treats a row in an explicit `NA` level of `group`, which no group’s
   model fits, as a row without a group: it no longer moves the shared
@@ -439,6 +447,17 @@
   for positive, because of the unit of the outcome; with large values,
   such as incomes under `gaussian("log")`, they could stop on a sound
   fit or call its PCV pinned near 100%.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  no longer records a Gamma, inverse Gaussian or non-identity Gaussian
+  lme4 model as singular, or one with a zero variance as sound, because
+  of the unit of the outcome; under
+  [`Gamma()`](https://rdrr.io/r/stats/family.html)‘s default link, a
+  model of incomes got the note “Singular fit” though its strata differ.
+  The random effects’ standard deviations are compared with the level-1
+  one on the link scale, under a log link too. Where lme4 calls such a
+  model singular all the same, `$diagnostics$lme4_singular` is `TRUE`
+  and [`print()`](https://rdrr.io/r/base/print.html) says so, in place
+  of lme4’s message at the fit.
 - [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   and
   [`maihda_interactions()`](https://hdbt.github.io/MAIHDA/reference/maihda_interactions.md)

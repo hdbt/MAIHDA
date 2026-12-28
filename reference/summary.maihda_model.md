@@ -206,9 +206,11 @@ A maihda_summary object containing:
   Fixed-effect estimates. For the lme4, WeMix and ordinal engines a data
   frame with `term`, `estimate`, `se`, `statistic`, `df`, `p_value` and
   the Wald interval `lower`/`upper` at `conf_level`; `df` is `NA`
-  wherever the reference is a z. The WeMix standard errors are its
-  sandwich (robust) ones. For brms, the
-  [`brms::fixef()`](https://rdrr.io/pkg/nlme/man/fixed.effects.html)
+  wherever the reference is a z. The lme4 standard errors are those of
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html), but for some binomial
+  and count models (see the section Standard errors of a binomial or
+  count model); the WeMix ones are its sandwich (robust) ones. For brms,
+  the [`brms::fixef()`](https://rdrr.io/pkg/nlme/man/fixed.effects.html)
   matrix (posterior mean, `Est.Error` and the credible-interval
   quantiles at `conf_level`). Available in a tidy, engine-independent
   shape from `tidy(x, component = "fixed")`
@@ -239,7 +241,8 @@ A maihda_summary object containing:
 
 - model_summary:
 
-  Original model summary
+  The engine's own summary of the fitted model, with the engine's own
+  standard errors
 
 - diagnostics:
 
@@ -334,6 +337,28 @@ the count scale itself, with no approximation of the level-1 variance
 (Leckie et al., 2020): see
 [`maihda_vpc_response`](https://hdbt.github.io/MAIHDA/reference/maihda_vpc_response.md),
 or set `response_vpc = TRUE`.
+
+## Standard errors of a binomial or count model
+
+lme4 takes the standard errors of a binomial or count model from second
+derivatives of its likelihood, by differences with one step for every
+coefficient. That step does not suit a covariate far from zero, such as
+a calendar year, or in very large or very small units, such as a wealth
+in euros or a share of a few per mille; in data aggregated over many
+thousands of events it can be too long for one in the hundreds, such as
+a population density. The standard errors
+[`vcov()`](https://rdrr.io/r/stats/vcov.html) and
+[`summary()`](https://rdrr.io/r/base/summary.html) give for the lme4 fit
+in `object$model` can then be a tenth of the right ones, or twice as
+large. For such a model
+[`summary()`](https://rdrr.io/r/base/summary.html) of the `maihda_model`
+takes the derivatives with steps matched to each coefficient, so its
+standard errors do not depend on where a covariate has its zero or on
+its unit. That takes a fraction of the time the model took to fit, and
+none when the covariate is centred and scaled. Where the derivatives
+give no standard errors, those of lme4's formula without derivatives
+(`vcov(object$model, use.hessian = FALSE)`) are reported, with a
+warning.
 
 ## Fixed-effect reference distribution
 

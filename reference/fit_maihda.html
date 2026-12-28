@@ -558,7 +558,11 @@ with the chains run in parallel (<code>cores &gt; 1</code>) as well.</p></dd>
     control instead, bound in the formula's environment, and both stop on it: a
     draw refitted from the fit with those steps can stop short of its maximum. A
     control whose optimiser is a function is named the same way, as
-    <code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code> does not take one</p></dd>
+    <code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code> does not take one. The standard errors that <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>
+    and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> give for a binomial or count lme4 fit itself can be wrong
+    when a covariate is far from zero, such as a calendar year, or in large or very
+    small units; <code><a href="summary.maihda_model.html">summary()</a></code> of the
+    <code>maihda_model</code> gives the right ones</p></dd>
 
   <dt>engine</dt>
 <dd><p>The engine used ("lme4", "brms", "wemix", or "ordinal")</p></dd>
@@ -626,7 +630,14 @@ with the chains run in parallel (<code>cores &gt; 1</code>) as well.</p></dd>
     centred and scaled (in a block without an intercept, divided by their root mean
     square) is below 0.01, and lme4's own verdict is <code>lme4_singular</code> where the
     two differ. A fit with a <code><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag()</a></code>, <code>cs()</code> or <code>ar1()</code> block keeps
-    lme4's test.
+    lme4's test. In a <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code>, an <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">inverse.gaussian()</a></code> or a non-identity
+    <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code> model such an entry is a standard deviation on the scale of the
+    link, which under any link but the log changes with the unit of the outcome. It is
+    divided by the level-1 standard deviation on that scale before either limit
+    applies, so that unit does not decide the verdict. Where lme4 calls such a fit
+    singular and the record does not, lme4's message is not passed on and
+    <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> reports it instead; <code>lme4_singular_units</code> holds what lme4's
+    test depends on there: <code>"outcome"</code>, <code>"covariates"</code>, both or neither.
     A glmer fit (<code>nAGQ</code>
     of 1 or more), or an lmer fit outside a longitudinal model, with the variance
     of a random-effect block's first term, usually
