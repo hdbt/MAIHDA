@@ -224,7 +224,7 @@ plot.maihda_model <- function(x, type = c("all", "vpc", "obs_vs_shrunken", "pred
 
   # Get summary if not provided
   if (is.null(summary_obj)) {
-    summary_obj <- summary(object)
+    summary_obj <- maihda_without_separation_warning(summary(object))
   }
 
   # Resolve the set of strata to highlight (NULL = no highlight). The BLUP-based

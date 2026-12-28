@@ -153,6 +153,11 @@ A maihda_summary object containing:
     \code{Est.Error} and the credible-interval quantiles at
     \code{conf_level}). Available in a tidy, engine-independent shape from
     \code{tidy(x, component = "fixed")}}
+  \item{separation}{\code{NULL}, or a list that names the factor levels without
+    events and the coefficients they leave without a finite estimate (section
+    \dQuote{Levels without events}): \code{levels}, a data frame with one row per
+    level (\code{level}, \code{outcome}, \code{n_rows}, and \code{reference},
+    whether it is the reference level), and \code{terms}, the coefficients' names}
   \item{conf_level}{The interval level used for the fixed effects (and, when
     bootstrapped or Bayesian, the VPC)}
   \item{df_method}{The reference distribution the \code{fixed_effects} table
@@ -307,6 +312,41 @@ seconds at \eqn{n = 6000}, so \code{n_boot = 199} is the usual choice for a GLMM
 \code{summary()} warns when the draws are too few for the requested level; the
 check is level-aware: 99, 199 and 999 are the smallest counts that put ten
 draws beyond the cut-off at the 10\%, 5\% and 1\% levels.
+}
+
+\section{Levels without events}{
+
+If no row of a factor level has the event in a binomial model, the coefficient of
+that level has no finite estimate: the lower it is, the better the model fits. The fit
+stops at some large value, and the standard error, the p-value and the interval
+reported there mean nothing. With \code{lme4} the p-value is then usually large,
+however clearly the level differs from the others. The same happens where every row of
+a level has the event, where every count is zero, and where an ordinal outcome is in
+its lowest or in its highest category on every row. A cell of an interaction can be
+such a level too. \code{summary()} names the level and the coefficients concerned in
+a warning, in \code{$separation} and under the printed fixed effects. In an \code{lme4}
+fit the intervals of the level's predicted values, as in \code{\link{maihda_table}},
+rest on the same standard errors and mean nothing either.
+
+If it is the reference level, or if the factor is ordered or has sum contrasts, the
+intercept and other coefficients of the factor, often all of them, are concerned. With
+treatment contrasts and another reference level (\code{\link[stats]{relevel}}), only
+the level's own are. The other coefficients are estimated from the rows outside the
+level. An ordinal fit can leave them without standard errors; a fit to those rows alone
+gives them.
+
+To test a factor with such a level, fit the model without the factor too and compare
+the likelihoods, which stay finite: \code{anova(without$model, with$model)} is the
+likelihood-ratio test of two \code{lme4} fits, and
+\code{\link{maihda_ic}(without, with)} compares \code{lme4} or ordinal fits by AIC and
+BIC. For a finite estimate, merge the level with a similar one.
+
+\code{summary()} looks at one level at a time. It says nothing where only the rows
+outside a named level leave another level without events, or where a numeric covariate
+or several variables together tell the rows with the event from those without. Such
+coefficients have no finite estimates either, and usually very large standard errors.
+It also says nothing about a \code{brms} fit, where such a coefficient rests on its
+prior alone and needs a proper one (the default of brms is flat).
 }
 
 \section{Intervals for the variance components}{

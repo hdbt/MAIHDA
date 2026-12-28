@@ -83,7 +83,8 @@ An object of class \code{maihda_table}: a list with
     \code{"posterior credible"}, \code{NA} for a row without an interval}
   \item{fixed_models, fixed_note}{only with \code{include_fixed = TRUE}: the
     \code{model} values with their display labels, and the note \code{print()} puts
-    under the fixed effects (the intervals' level and kind, the link scale)}
+    under the fixed effects (the intervals' level and kind, the link scale, and a
+    factor level without events, see \code{\link{summary.maihda_model}})}
   \item{model_keys, model_labels}{the estimate-column keys and their display labels}
   \item{family, engine, mode, scale, ranked_by, n_obs, n_strata_total, context_vars}{
     metadata used by \code{print()}}

@@ -732,7 +732,11 @@ server <- function(input, output, session) {
         ),
         card(
           card_header("Fixed Effects"),
-          DTOutput("dt_fix_eff")
+          DTOutput("dt_fix_eff"),
+          if (!is.null(res$separation)) {
+            div(class = "alert alert-warning mt-1",
+                MAIHDA:::maihda_separation_text(res$separation, help = FALSE))
+          }
         )
       ),
       card(

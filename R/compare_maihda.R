@@ -226,8 +226,8 @@ compare_maihda <- function(..., model_names = NULL, bootstrap = FALSE,
   # credible interval (always available) -- rather than keying off the bootstrap
   # flag, which dropped brms intervals.
   comparison_list <- lapply(seq_along(models), function(i) {
-    summary_obj <- summary(models[[i]], bootstrap = bootstrap,
-                                 n_boot = n_boot, conf_level = conf_level)
+    summary_obj <- maihda_without_separation_warning(
+      summary(models[[i]], bootstrap = bootstrap, n_boot = n_boot, conf_level = conf_level))
     vpc <- summary_obj$vpc
     has_ci <- maihda_vpc_has_interval(vpc)
     data.frame(
@@ -1264,8 +1264,8 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
               slice_dots_for_group(idx))
           )
         }
-        summ <- summary(model, bootstrap = bootstrap, n_boot = n_boot,
-                        conf_level = conf_level)
+        summ <- maihda_without_separation_warning(
+          summary(model, bootstrap = bootstrap, n_boot = n_boot, conf_level = conf_level))
         list(model = model, summ = summ, error = NULL)
       },
       error = function(e) list(model = NULL, summ = NULL, error = maihda_error_text(e))
