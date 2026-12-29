@@ -6040,7 +6040,9 @@ maihda_rinvgauss <- function(mean, dispersion) {
 # A glmer fit is refitted by a search of the package's own (maihda_refit_glmer_draw(), to
 # which `vcov` belongs). Any other fit, and a glmer fit that search does not take, is
 # refitted by lme4::refit() from maihda_refit_start(model): the fit's own estimates, with a
-# variance parameter just above zero started at zero.
+# variance parameter just above zero started at zero. That is never done with a glmer fit with
+# a dispersion and an nAGQ of 1 or more (maihda_refit_glmer_scale()): a draw it cannot be
+# refitted to stops with an error, which the bootstraps count.
 #
 # lme4::refit() of a glmer fit with an `offset` argument writes into the offset of the model
 # it is given, which it shares with the refit, and puts the offset back only at its end. A
@@ -6059,6 +6061,9 @@ maihda_refit_draw <- function(model, newresp, vcov = FALSE) {
   if (is.null(attr(newresp, "na.action"))) {
     na_act <- attr(tryCatch(model@frame, error = function(e) NULL), "na.action")
     if (!is.null(na_act)) attr(newresp, "na.action") <- na_act
+  }
+  if (maihda_glmer_quadrature(model) && maihda_glmer_has_scale(model)) {
+    return(suppressWarnings(suppressMessages(maihda_refit_glmer_scale(model, newresp, vcov))))
   }
   searched <- tryCatch(
     suppressWarnings(suppressMessages(maihda_refit_glmer_draw(model, newresp, vcov))),
@@ -6140,14 +6145,6 @@ maihda_refit_glmer_draw <- function(model, newresp, vcov = FALSE) {
   # `lp0` again.
   response <- lme4::mkRespMod(first@frame, family = stats::family(first))
   settings$lp0 <- response$eta - 2 * settings$baseOffset
-  # How lme4 (2.1-0 and later) estimates the dispersion of a Gamma or inverse Gaussian fit:
-  # refit() takes it from the fit, getME() from lme4's defaults.
-  recorded <- first@devcomp$dims
-  if (all(c("dispProfile", "maxPhiIter", "qEff") %in% names(recorded))) {
-    settings$dispProfile <- as.logical(recorded[["dispProfile"]])
-    settings$maxPhiIter <- as.integer(recorded[["maxPhiIter"]])
-    settings$qEff <- as.numeric(recorded[["qEff"]])
-  }
   end <- maihda_refit_glmer_search(model, deviance)
   if (is.null(end)) {
     return(NULL)
@@ -6160,12 +6157,123 @@ maihda_refit_glmer_draw <- function(model, newresp, vcov = FALSE) {
   fit
 }
 
-# The search of maihda_refit_glmer_draw(): the variance parameters `theta` and the fixed
-# effects `beta` (in the units of the design, as `model@beta`) at which `deviance`, a function
-# of both (lme4::getME(, "devfun")) for the design of the glmer fit `model` and another
-# response, is lowest, with the evaluations taken (`feval`) and the optimiser's exit code
-# (`conv`, 0 for success). NULL when the fit's blocks cannot be re-expressed, when it has no
-# fixed effect, or when the deviance has no value at its estimates.
+# maihda_refit_glmer_draw() for a family with a dispersion (maihda_glmer_has_scale()), without
+# lme4::refit(). lme4::refit() starts every evaluation of the deviance at a linear predictor
+# made without the fixed effects. For these families lme4 (2.1-0 and later) estimates the
+# dispersion on the way, and from such a start an evaluation can stop with an error, as under a
+# log link and a large mean, or end with the dispersion left at 1, at other variances than those
+# of the maximum. It also stops at a gaussian("log") draw that holds a value below zero. The
+# refit is made from the deviance function that was searched instead, as glmer() makes a fit. A
+# fit the search does not take, without a fixed effect or with a block lme4 does not hold as a
+# full Cholesky factor, gets glmer's Nelder-Mead on that function, from the fit's estimates.
+maihda_refit_glmer_scale <- function(model, newresp, vcov = FALSE) {
+  deviance <- maihda_refit_glmer_deviance(model, newresp)
+  end <- if (maihda_lme4_full_factors(model)) maihda_refit_glmer_search(model, deviance)
+  searched <- !is.null(end)
+  if (!searched) {
+    end <- list(theta = maihda_lme4_parameters(model), beta = model@beta)
+  }
+  settings <- environment(deviance)
+  # getME() of lme4 1.1-37 leaves the bounds of the variance parameters out.
+  settings$lower <- c(model@lower, rep(-Inf, length(model@beta)))
+  # With a MinfMax of 1e300 the optimiser stops at its first evaluation.
+  opt <- lme4::optimizeGlmer(deviance, optimizer = "Nelder_Mead", stage = 2, boundary.tol = 0,
+                             start = list(theta = end$theta, fixef = end$beta),
+                             control = if (searched) list(MinfMax = 1e300) else list(),
+                             calc.derivs = vcov && !is.null(model@optinfo$derivs))
+  checks <- lme4::checkConv(attr(opt, "derivs"), opt$par, lme4::glmerControl()$checkConv,
+                            settings$lower)
+  frame <- model@frame
+  frame[[attr(attr(frame, "terms"), "response")]] <- newresp
+  terms <- list(flist = model@flist, cnms = model@cnms, Gp = model@Gp, lower = model@lower,
+                upper = attr(model, "upper"), reCovs = attr(model, "reCovs"))
+  fit <- lme4::mkMerMod(settings, opt, terms, frame, model@call, checks)
+  fit@optinfo["optimizer"] <- list(model@optinfo$optimizer)
+  fit@optinfo["control"] <- list(model@optinfo$control)
+  if (searched) {
+    fit@optinfo$feval <- end$feval
+    fit@optinfo$conv$opt <- end$conv
+  }
+  fit
+}
+
+# The deviance function (lme4::getME(, "devfun")) of the glmer fit `model` for the response
+# `newresp`, for maihda_refit_glmer_scale(). An error where it has no value at the fit's
+# estimates.
+#
+# lme4 makes one evaluation as it builds the function. It is made for the response of the fit
+# here, with the fixed effects in the offset, so that it starts at its own solution: for
+# another response, or without the fixed effects, it can stop. The response comes afterwards.
+#
+# Every evaluation of the function starts at the linear predictor `lp0`. From a poor start it
+# stops, or ends at strata effects that are not the most likely ones, with a deviance ten to
+# hundreds too high. As in glmer(), the start is the solution of a first evaluation, here at the
+# fit's estimates. That one starts at the link of the response, as in glm(), and again at the
+# fit's linear predictor, and the lower deviance counts. The first is a poor start where a value
+# under an identity link is next to zero, the second where the strata of the response differ
+# much from those of the fit.
+maihda_refit_glmer_deviance <- function(model, newresp) {
+  fixed <- drop(lme4::getME(model, "X") %*% model@beta)
+  offset <- stats::model.offset(model@frame)
+  offset <- if (is.null(offset)) numeric(length(fixed)) else as.numeric(offset)
+  fitted <- model@resp$eta
+  frame <- model@frame
+  given <- frame[["(offset)"]]
+  frame[["(offset)"]] <- fixed + if (is.null(given)) 0 else as.numeric(given)
+  # lme4 adds the offset to it.
+  frame[["(etastart)"]] <- fitted - offset - fixed
+  draw <- model
+  draw@frame <- frame
+  # The function works in the memory of the predictor.
+  draw@pp <- model@pp$copy()
+  # getME() takes `verbose` from the call.
+  draw@call$verbose <- NULL
+  deviance <- lme4::getME(draw, "devfun")
+  settings <- environment(deviance)
+  settings$baseOffset <- offset
+  # How lme4 (2.1-0 and later) estimates the dispersion: getME() takes its defaults.
+  recorded <- model@devcomp$dims
+  if (all(c("dispProfile", "maxPhiIter", "qEff") %in% names(recorded))) {
+    settings$dispProfile <- as.logical(recorded[["dispProfile"]])
+    settings$maxPhiIter <- as.integer(recorded[["maxPhiIter"]])
+    settings$qEff <- as.numeric(recorded[["qEff"]])
+  }
+  frame[[attr(attr(frame, "terms"), "response")]] <- newresp
+  settings$resp <- lme4::mkRespMod(frame, family = stats::family(model))
+  # A value below zero has no link under gaussian("log").
+  own <- suppressWarnings(stats::family(model)$linkfun(as.numeric(newresp)))
+  own[!is.finite(own)] <- fitted[!is.finite(own)]
+  at <- c(maihda_lme4_parameters(model), model@beta)
+  lowest <- Inf
+  for (start in list(own, fitted)) {
+    settings$lp0 <- start - offset
+    value <- tryCatch(deviance(at), error = maihda_no_refit)
+    if (maihda_glmer_deviance_defined(value) && value < lowest) {
+      lp0 <- settings$pp$linPred(1) + fixed
+      lowest <- value
+    }
+  }
+  if (!is.finite(lowest)) {
+    stop("lme4 cannot evaluate the deviance of the refit at the estimates of the fit.",
+         call. = FALSE)
+  }
+  settings$lp0 <- lp0
+  deviance
+}
+
+# TRUE when `value`, of lme4's deviance function of a glmer fit, is one: lme4 (2.1-0 and later)
+# returns 1e10 where it finds none for a family with a dispersion.
+maihda_glmer_deviance_defined <- function(value) {
+  isTRUE(is.finite(value) && value != 1e10)
+}
+
+# The search of maihda_refit_glmer_draw() and maihda_refit_glmer_scale(): the variance
+# parameters `theta` and the fixed effects `beta` (in the units of the design, as
+# `model@beta`) at which `deviance`, a function of both (lme4::getME(, "devfun")) for the
+# design of the glmer fit `model` and another response, is lowest, with the evaluations taken
+# (`feval`) and the optimiser's exit code (`conv`, 0 for success). NULL when the fit's blocks
+# cannot be re-expressed, when it has no fixed effect, or when the deviance has no value at
+# its estimates.
 #
 # bobyqa (lme4::nloptwrap()) starts at the fit's estimates with first steps in proportion to
 # how well the data determine the parameters: one standard error along each column of the
@@ -6196,6 +6304,11 @@ maihda_refit_glmer_draw <- function(model, newresp, vcov = FALSE) {
 # (maihda_refit_theta_steps()), when those along the fixed effects were less than a fifth of
 # them, or when a variance of zero does better than that point, a second search goes on from
 # there in the steps that suit it.
+#
+# These lengths are on the scale of the link. Where lme4 estimated a dispersion they are in
+# units of the level-1 standard deviation there, `unit` (maihda_lme4_theta_unit()): under an
+# identity link that scale is in the units of the outcome, and in fixed lengths the search took
+# twice the evaluations at a mean of 300,000. `unit` is 1 for every other fit.
 maihda_refit_glmer_search <- function(model, deviance) {
   cnms <- lme4::getME(model, "cnms")
   scales <- maihda_lmer_block_scales(maihda_lme4_block_columns(model), cnms)
@@ -6203,13 +6316,14 @@ maihda_refit_glmer_search <- function(model, deviance) {
   if (is.null(scales) || length(beta) == 0L) {
     return(NULL)
   }
+  unit <- if (maihda_glmer_dispersion_fixed(model)) 1 else maihda_lme4_theta_unit(model)
   theta <- maihda_glmer_carry_theta(unname(lme4::getME(model, "theta")), cnms,
                                     lapply(scales, solve))
   design <- lme4::getME(model, "X")
   reach <- function(steps) apply(abs(design %*% steps), 2L, max)
   fixed_steps <- function(RX) {
     steps <- maihda_lme4_factor_scale(model) * backsolve(RX, diag(length(beta)))
-    sweep(steps, 2L, pmax(reach(steps), 1), "/")
+    sweep(steps, 2L, pmax(reach(steps) / unit, 1), "/")
   }
   errors <- fixed_steps(lme4::getME(model, "RX"))
   k <- seq_along(theta)
@@ -6219,7 +6333,7 @@ maihda_refit_glmer_search <- function(model, deviance) {
   point <- function(z) c(from[k] + step * z[k], from[-k] + drop(errors %*% z[-k]))
   end <- c(theta, beta)
   at_start <- value(end)
-  if (!isTRUE(is.finite(at_start))) {
+  if (!maihda_glmer_deviance_defined(at_start)) {
     return(NULL)
   }
   # A point where the deviance has no value counts as far above the others, so the search turns
@@ -6229,13 +6343,13 @@ maihda_refit_glmer_search <- function(model, deviance) {
   objective <- function(z) {
     feval <<- feval + 1L
     v <- tryCatch(value(point(z)), error = maihda_no_refit)
-    if (isTRUE(is.finite(v))) {
+    if (maihda_glmer_deviance_defined(v)) {
       return(v)
     }
     without <<- feval
     at_start + 1e4
   }
-  step <- rep(0.1, length(k))
+  step <- rep(0.1 * unit, length(k))
   free <- rep(Inf, length(end))
   for (pass in 1:2) {
     from <- end
@@ -6246,7 +6360,7 @@ maihda_refit_glmer_search <- function(model, deviance) {
     lowest <- found$fval
     again <- FALSE
     for (j in k[lme4::getME(model, "lower") == 0]) {
-      near <- abs(end[j]) < 0.01
+      near <- abs(end[j]) < 0.01 * unit
       at_zero <- replace(end, j, 0)
       v <- tryCatch(value(at_zero), error = maihda_no_refit)
       if (isTRUE(v < lowest + if (near) 1e-6 else 0)) {
@@ -6259,7 +6373,7 @@ maihda_refit_glmer_search <- function(model, deviance) {
     # factor of the fixed effects' precision there.
     tryCatch(value(end), error = maihda_no_refit)
     predictor <- environment(deviance)$pp
-    suited <- maihda_refit_theta_steps(model, end[k], predictor$Xwts)
+    suited <- maihda_refit_theta_steps(model, end[k], predictor$Xwts, unit)
     suited_errors <- fixed_steps(predictor$RX())
     if (!again && !isTRUE(any(step > 5 * suited)) &&
         !isTRUE(any(reach(suited_errors) > 5 * reach(errors)))) {
@@ -6277,14 +6391,14 @@ maihda_refit_glmer_search <- function(model, deviance) {
 # re-expressed parameters `theta`, where `weights` are the square roots of the rows' weights on
 # the scale of the linear predictor (lme4's Xwts). The deviance changes over a distance of
 # about the parameter itself and, around zero, of 1 / sqrt(w), with w the total weight of a
-# group: the larger of the two, for a block's largest parameter, and at most 0.1.
-maihda_refit_theta_steps <- function(model, theta, weights) {
+# group: the larger of the two, for a block's largest parameter, and at most 0.1 `unit`s.
+maihda_refit_theta_steps <- function(model, theta, weights, unit = 1) {
   terms <- lengths(lme4::getME(model, "cnms"))
   block <- rep(seq_along(terms), terms * (terms + 1) / 2)
   groups <- diff(lme4::getME(model, "Gp")) / terms
   width <- sqrt(groups / sum(weights^2))
   largest <- vapply(split(abs(theta), block), max, numeric(1))
-  unname(pmin(0.1, pmax(largest, width))[block])
+  unname(pmin(0.1 * unit, pmax(largest, width))[block])
 }
 
 # A variance parameter of an lme4 fit whose standard deviation is below this share of the
