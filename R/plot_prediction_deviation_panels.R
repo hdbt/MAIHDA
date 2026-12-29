@@ -1249,11 +1249,7 @@ maihda_lme4_panel_design <- function(model, data, fitted_data) {
     return(NULL)
   }
   tt <- stats::delete.response(stats::terms(model, fixed.only = TRUE))
-  mfr <- stats::model.frame(model)
-  discrete <- vapply(mfr, function(v) is.factor(v) || is.character(v), logical(1))
-  vars <- intersect(names(mfr)[discrete], all.vars(tt))
-  xlev <- lapply(mfr[vars], function(v) if (is.factor(v)) levels(v) else sort(unique(v)))
-  mf <- stats::model.frame(tt, data, na.action = stats::na.pass, xlev = xlev)
+  mf <- maihda_frame_with_fitted_levels(tt, data, stats::model.frame(model))
   X <- stats::model.matrix(tt, mf,
                            contrasts.arg = attr(lme4::getME(model, "X"), "contrasts"))
   beta_names <- names(lme4::fixef(model))

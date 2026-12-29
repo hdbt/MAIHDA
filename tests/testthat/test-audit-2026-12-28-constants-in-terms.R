@@ -168,25 +168,22 @@ test_that("a level taken from the data need not be among the new rows", {
          own = stats::terms(mf))
   }
   # Two groups of four, without a3, the smallest: a factor has the levels of the fit in their
-  # order, a number takes the mean of the fitted data all the same.
+  # order, a number takes the mean of the fitted data all the same. So too where the level is
+  # written out.
   rows <- droplevels(data[ct28_rows, ])
   for (term in c("relevel(factor(a), ref = names(which.min(table(a))))",
                  "relevel(af, ref = names(which.min(table(af))))",
                  "factor(a, labels = toupper(sort(unique(a))))",
                  paste("I((relevel(factor(a), ref = names(which.min(table(a)))) == 'a1') *",
-                       "(age - mean(age)))"))) {
+                       "(age - mean(age)))"),
+                 "relevel(factor(a), ref = 'a3')",
+                 "I((relevel(factor(a), ref = 'a3') == 'a1') * (age - mean(age)))")) {
     value <- evaluate(term, rows)
     expect_equal(value$new, value$held[ct28_rows], tolerance = 1e-8, info = term)
   }
   # `age` is there for the level alone, that of the oldest, which these rows are without too.
   value <- evaluate("relevel(factor(a), ref = a[which.max(age)])", rows[names(rows) != "age"])
   expect_equal(value$new, value$held[ct28_rows])
-  # A level written out is asked for as in base R.
-  stops <- tryCatch(stats::relevel(factor("a1"), ref = "a3"), error = conditionMessage)
-  for (term in c("relevel(factor(a), ref = 'a3')",
-                 "I((relevel(factor(a), ref = 'a3') == 'a1') * (age - mean(age)))")) {
-    expect_error(evaluate(term, rows), stops, fixed = TRUE, info = term)
-  }
   # An offset stays a call that a formula can hold: that of the fit where it will do, else one
   # with the constants written in.
   from_level <- "(relevel(factor(a), ref = names(which.min(table(a)))) == 'a1')"
@@ -203,20 +200,16 @@ test_that("a level taken from the data need not be among the new rows", {
 
   # For brms the levels are those of the fit wherever the call may take them from the rows.
   rows <- data[data$a != "a0" & data$age > 40, ]
-  for (term in c("reorder(a, age)", "paste(a, 'x')")) {
-    value <- evaluate(term, rows, fitted_levels = TRUE)
+  for (term in c("reorder(a, age)", 'paste(a, "x")', "factor(a)")) {
+    value <- evaluate(term, rows, fitted_levels = term)
     expect_identical(levels(value$new), levels(factor(value$held)), info = term)
     expect_identical(as.character(value$new), as.character(value$held[as.integer(rownames(rows))]),
                      info = term)
   }
-  value <- evaluate("factor(a)", rows, fitted_levels = TRUE)
-  expect_identical(value$terms, value$own)
 
   held <- factor(c("b", "a"), levels = c("b", "a"), ordered = TRUE)
   stats::contrasts(held) <- stats::contr.sum(2)
-  # brms hands a missing value on as zero__.
-  expect_equal(maihda_with_fitted_levels(c("a", "zero__", "ZERO__.x", NA), held[0], "t"),
-               held[c(2, NA, NA, NA)])
+  expect_equal(maihda_with_fitted_levels(c("a", NA), held[0], "t"), held[c(2, NA)])
   expect_error(maihda_with_fitted_levels(c("a", "c"), held[0], "t"), "'t' .*: c\\.$")
   held <- factor(c("a", NA), exclude = NULL)
   expect_equal(maihda_with_fitted_levels(factor(c(NA, "a")), held[0], "t"), held[2:1])
@@ -438,7 +431,7 @@ test_that("a sampled brms growth model takes the constants of the fitted data", 
 })
 
 test_that("a model without such a term is predicted from the fit itself", {
-  fit <- ct28_fit(y ~ scale(age) + poly(pop, 2) + factor(age > 75, labels = c("no", "yes")) +
-                    I(age / 10) + (1 | stratum))
+  fit <- ct28_fit(y ~ scale(age) + poly(pop, 2) + factor(age > 75) + I(age / 10) +
+                    (1 | stratum))
   expect_identical(maihda_with_fitted_constants(fit$model, ct28_data[ct28_rows, ]), fit$model)
 })

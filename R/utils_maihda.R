@@ -8282,7 +8282,7 @@ maihda_frame_label <- function(expr) {
 #     rows would otherwise be silently mismatched rather than refused.
 #   fallback = "mean" -- a representative-profile grid, so the term is held at a single
 #     representative value down the grid: the column mean for a numeric or basis column
-#     and the modal level for a factor. This is the analogue of holding every other
+#     and the modal level for a factor or text. This is the analogue of holding every other
 #     covariate at its mean, which is what such a grid already does for the variables it
 #     CAN see; it is exact for a linear transformation such as scale() and an
 #     approximation for a curved basis, where the mean of the basis is not the basis at
@@ -8307,6 +8307,7 @@ maihda_stored_term_value <- function(stored, n, fallback, label) {
     }
     return(out)
   }
+  if (is.character(stored)) stored <- factor(stored)
   if (is.factor(stored)) {
     tb <- sort(table(stored), decreasing = TRUE)
     return(factor(rep(names(tb)[1], n), levels = levels(stored)))
@@ -8371,10 +8372,7 @@ maihda_lme4_fixed_link <- function(model, newdata, offset = NULL,
   calls[c(stale, off_idx)] <- list(numeric(nrow(newdata)))
   attr(tt, "predvars") <- as.call(c(list(quote(list)), calls))
 
-  term_vars <- all.vars(tt)
-  fac <- names(mfr)[vapply(mfr, is.factor, logical(1))]
-  xlev <- lapply(mfr[intersect(fac, term_vars)], levels)
-  mf <- stats::model.frame(tt, newdata, na.action = stats::na.pass, xlev = xlev)
+  mf <- maihda_frame_with_fitted_levels(tt, newdata, mfr)
   if (length(stale_labels) > 0) {
     # The stored values are placed POSITIONALLY, so "rows" needs the grid to be the
     # fitted rows in the fitted order -- which the VPC(t) grid is, being the model frame

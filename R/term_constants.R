@@ -12,6 +12,11 @@
 # the engine returned it. Not reached, in the deviation panels: a bare fit whose predict() does
 # not read the terms it is given here, as those of WeMix and glmmTMB, and the expression in a
 # smooth of mgcv, which holds it as text.
+#
+# The levels of factor(land) or toupper(land) come from the rows too, and R gives new rows those
+# of the fit (the `xlev` of model.frame()). lme4 does that for a factor but not for text, and
+# brms only for the columns of the data: there the term itself is given the levels of the fit
+# (maihda_call_with_fitted_levels()).
 
 # Functions that take each row by itself, by construction: a term made of these alone needs
 # no check, and neither does factor() of one, which gives a row the same label whichever rows
@@ -199,20 +204,38 @@ maihda_write_constants <- function(e, rows, env) {
   e
 }
 
-# The call `e` for new rows, evaluated with `rows` of the fit beside them. A constant written into
-# `e` may have to be among the rows: relevel(factor(land), ref = "north") stops without that
-# level, and factor(land, labels = c("N", "S", "W")) needs all three lands and would give any
-# other three their labels.
-maihda_call_beside_rows <- function(e, rows, env) {
-  force(e)
-  force(env)
+# The call `e` for new rows, evaluated with `rows` of the fit beside them, which it needs:
+# relevel(factor(land), ref = "north") stops without that level, and factor(land, labels =
+# c("N", "S", "W")) needs all three lands and would give any other three their labels. Stops,
+# naming the term `label`, where the new rows bring something the call has no value for, or
+# something that moves the values of the fitted rows, as an unknown land moves the codes of
+# as.integer(relevel(factor(land), ref = "north")).
+maihda_call_beside_rows <- function(e, rows, env, label) {
+  force(label)
+  own <- maihda_eval_term(e, rows, env)
   evaluate <- function(...) {
     new <- structure(list(...), names = names(rows), row.names = seq_len(NROW(..1)),
                      class = "data.frame")
-    value <- eval(e, rbind(rows, new, make.row.names = FALSE), env)
+    new[] <- maihda_columns_as_fitted(new, rows)
+    value <- tryCatch(
+      eval(e, rbind(rows, new, make.row.names = FALSE), env),
+      error = function(cnd) {
+        stop("Cannot compute the formula term '", label, "' for the rows to predict: ",
+             conditionMessage(cnd), call. = FALSE)
+      })
+    if (!maihda_same_term_values(maihda_values_at(value, seq_len(nrow(rows))), own)) {
+      maihda_stop_needs_other_rows(label)
+    }
     maihda_values_at(value, nrow(rows) + seq_len(nrow(new)))
   }
   as.call(c(list(evaluate), lapply(names(rows), as.name)))
+}
+
+maihda_stop_needs_other_rows <- function(labels) {
+  stop("Cannot compute the formula term(s) '", paste(labels, collapse = "', '"), "' for ",
+       "rows the model was not fitted on, because a row's value depends on the other ",
+       "rows of the data. Compute such a term as a column of the data before fitting, ",
+       "and use that column in the formula.", call. = FALSE)
 }
 
 # What has to be evaluated for a fit's variable to have its fitted meaning on `newdata`:
@@ -220,7 +243,7 @@ maihda_call_beside_rows <- function(e, rows, env) {
 #     itself, where `newdata` is the data the fit was given, or where it lacks a column that `e`
 #     needs (the engine or the caller says so);
 #   * `e` with the constants of the fitted data written in (maihda_write_constants()), beside the
-#     fitted rows where one of them has to be among the rows (maihda_call_beside_rows());
+#     fitted rows where it has no value without some of these (maihda_call_beside_rows());
 #   * the values the fit holds, where `newdata` is the rows it holds;
 #   * NULL where none of these will do, because a row's value depends on the other rows in
 #     another way: rank(age), ave(age, school), a function of the user's own.
@@ -256,27 +279,39 @@ maihda_term_for_rows <- function(e, stored, newdata, given, frame, env) {
   }
   for (rows in sources) {
     kept <- maihda_write_constants(e, rows, env)
-    if (identical(kept, e)) {
-      break
-    }
+    # R evaluates a term on all rows it is given, and those it then leaves out may be the only
+    # ones with a level that the call names. brms may number the rows it keeps anew: these are
+    # then known by their columns alone.
+    among_all <- maihda_values_at(maihda_eval_term(kept, rows, env), held(rows))
     fitted <- if (has_columns(frame)) frame[columns] else rows[held(rows), , drop = FALSE]
-    without <- if (maihda_same_term_values(maihda_eval_term(kept, fitted, env), stored)) {
+    without <- if (maihda_same_term_values(among_all, stored) ||
+                   maihda_same_term_values(maihda_eval_term(kept, fitted, env), stored)) {
       maihda_parts_without_value(kept, rows, env)
     }
     if (!is.null(without)) {
-      # `e` has a value on rows where `kept` has none: a constant is missing among them.
-      missed <- function(part) !has_value(kept, part) && has_value(e, part)
-      if (any(vapply(c(without, list(newdata)), missed, logical(1)))) {
-        if (!identical(e[[1L]], as.name("offset"))) {
-          needed <- intersect(columns, maihda_call_vars(kept))
-          return(maihda_call_beside_rows(kept, rows[needed], env))
-        }
-        # The engines read an offset off the formula, which has no place for a function.
-        if (!maihda_term_needs_other_rows(e, rows, env)) {
-          return(e)
-        }
+      needed <- intersect(columns, maihda_call_vars(kept))
+      # A column that `newdata` lacks may only share its name with something in the call.
+      if (!all(needed %in% here) && has_value(kept, rows[intersect(needed, here)])) {
+        needed <- intersect(needed, here)
       }
-      return(kept)
+      if (length(without) == 0L && (!all(needed %in% here) || has_value(kept, newdata))) {
+        return(kept)
+      }
+      beside <- maihda_call_beside_rows(kept, rows[needed], env, maihda_frame_label(e))
+      if (!identical(e[[1L]], as.name("offset"))) {
+        return(beside)
+      }
+      # The engines read an offset off the formula, which has no place for a function: the call
+      # has to give the new rows the same values without the others.
+      alone <- if (maihda_term_needs_other_rows(e, rows, env)) kept else e
+      if (all(needed %in% here) && !maihda_same_term_values(maihda_eval_term(alone, newdata, env),
+                                                            eval(beside, newdata, env))) {
+        return(NULL)
+      }
+      return(alone)
+    }
+    if (identical(kept, e)) {
+      break
     }
   }
   if (length(here) < length(columns) && !has_value(e, newdata)) {
@@ -317,8 +352,6 @@ maihda_term_for_rows <- function(e, stored, newdata, given, frame, env) {
 # in their order and with its contrasts.
 maihda_with_fitted_levels <- function(x, held, label) {
   x <- as.character(x)
-  # brms writes zero__ for a missing value among the new rows.
-  x[grepl("zero__", x, ignore.case = TRUE)] <- NA
   new <- setdiff(x, c(levels(held), NA))
   if (length(new) > 0L) {
     stop("The formula term '", label, "' has a level in the rows to predict that the model was ",
@@ -329,19 +362,90 @@ maihda_with_fitted_levels <- function(x, held, label) {
   x
 }
 
+# The columns `new` of the rows to predict as those of the fit, `held`, are. brms makes a factor of
+# every text and logical column, and ifelse(land == "south", "other", land) would take its codes;
+# it writes zero__ for a missing value.
+maihda_columns_as_fitted <- function(new, held) {
+  Map(function(x, own) {
+    if (!is.factor(x)) {
+      return(x)
+    }
+    if ("zero__" %in% setdiff(levels(x), own)) x <- factor(x, setdiff(levels(x), "zero__"))
+    if (is.character(own)) as.character(x) else if (is.logical(own)) as.logical(x) else x
+  }, new, held)
+}
+
+# The call `e` of the term `label`, a factor or text, for new rows: evaluated on its columns as
+# `frame`, that of the fit, has them, and with the levels that the term has there.
+maihda_call_with_fitted_levels <- function(e, label, frame) {
+  held <- as.factor(frame[[label]])[0L]
+  is_level <- function(v) is.factor(v) || is.character(v) || is.logical(v)
+  own <- frame[intersect(maihda_level_columns(frame, is_level), maihda_call_vars(e))]
+  if (length(own) == 0L) {
+    return(as.call(list(maihda_with_fitted_levels, e, held, label)))
+  }
+  evaluate <- function(...) {
+    columns <- maihda_columns_as_fitted(stats::setNames(list(...), names(own)), own)
+    value <- as.character(eval(e, columns, parent.frame()))
+    # paste("in", land) makes "in NA" of a missing land.
+    value[!value %in% levels(held) & Reduce(`|`, lapply(columns, is.na))] <- NA
+    maihda_with_fitted_levels(value, held, label)
+  }
+  as.call(c(list(evaluate), lapply(names(own), as.name)))
+}
+
+# The names of the columns of `frame` that hold levels: factors and, by default, text.
+maihda_level_columns <- function(frame, is_level = function(v) is.factor(v) || is.character(v)) {
+  names(frame)[vapply(frame, is_level, logical(1))]
+}
+
+# The model frame of `tt` on `rows`, each factor or text in it with the levels it has in `frame`,
+# that of the fit. By `xlev`, R would warn where a term has contrasts of its own.
+maihda_frame_with_fitted_levels <- function(tt, rows, frame) {
+  mf <- stats::model.frame(tt, rows, na.action = stats::na.pass)
+  for (label in intersect(maihda_level_columns(frame), maihda_level_columns(mf))) {
+    mf[[label]] <- maihda_with_fitted_levels(mf[[label]], as.factor(frame[[label]])[0L], label)
+  }
+  mf
+}
+
+# The calls by which a terms object evaluates its variables on new rows.
+maihda_term_calls <- function(tt) {
+  as.list(if (is.null(attr(tt, "predvars"))) attr(tt, "variables") else attr(tt, "predvars"))[-1L]
+}
+
+# The columns of `rows` that stand in a factor or text term of the fit `model` where that has no
+# level of the fit, as `code` in factor(code) does on a grid that holds it at its mean.
+maihda_columns_without_level <- function(model, rows) {
+  fit <- maihda_fit_terms(model)
+  env <- environment(fit$terms)
+  if (is.null(env)) env <- globalenv()
+  without <- Map(function(var, call) {
+    held <- fit$frame[[maihda_frame_label(var)]]
+    columns <- maihda_call_vars(var)
+    if (!is.call(var) || !(is.factor(held) || is.character(held)) ||
+        !all(columns %in% names(rows))) {
+      return(NULL)
+    }
+    value <- maihda_eval_term(call, rows, env)
+    if (is.null(value) || !all(as.character(value) %in% levels(as.factor(held)))) columns
+  }, as.list(attr(fit$terms, "variables"))[-1L], maihda_term_calls(fit$terms))
+  unique(unlist(without))
+}
+
 # The terms object `tt` of a fit with its variables as they have to be evaluated for the rows
 # of `newdata` (maihda_term_for_rows()) in its "predvars": `tt` itself where nothing has to
-# change. `which` picks the variables, by default all but the response. `fitted_levels` gives a
-# factor or text the levels of the fit in their order, which a call like reorder(land, age)
-# takes from the rows; a plain factor(land) is left to the engine. Stops where a variable has
-# no value for those rows.
+# change. `which` picks the variables, by default all but the response. `fitted_levels` names
+# the terms that get the levels of the fit in their order, which a call like factor(land) or
+# reorder(land, age) takes from the rows, and are evaluated on the columns as the fit has them.
+# Stops where a variable has no value for those rows.
 maihda_terms_for_rows <- function(tt, newdata, given, frame, which = NULL,
-                                  fitted_levels = FALSE) {
+                                  fitted_levels = character(0)) {
   if (!is.data.frame(newdata) || nrow(newdata) == 0L) {
     return(tt)
   }
   vars <- as.list(attr(tt, "variables"))[-1L]
-  calls <- if (is.null(attr(tt, "predvars"))) vars else as.list(attr(tt, "predvars"))[-1L]
+  calls <- maihda_term_calls(tt)
   if (is.null(which)) {
     which <- setdiff(seq_along(vars), attr(tt, "response"))
   }
@@ -363,12 +467,8 @@ maihda_terms_for_rows <- function(tt, newdata, given, frame, which = NULL,
       lost <- c(lost, label)
       next
     }
-    if (fitted_levels && is.call(new) && !maihda_is_rowwise_call(vars[[i]], whole_term = TRUE)) {
-      held <- frame[[label]]
-      if (is.character(held)) held <- factor(held)
-      if (is.factor(held)) {
-        new <- as.call(list(maihda_with_fitted_levels, new, held[0L], label))
-      }
+    if (is.call(new) && label %in% fitted_levels) {
+      new <- maihda_call_with_fitted_levels(new, label, frame)
     }
     if (!identical(new, calls[[i]])) {
       calls[i] <- list(new)
@@ -376,10 +476,7 @@ maihda_terms_for_rows <- function(tt, newdata, given, frame, which = NULL,
     }
   }
   if (length(lost) > 0L) {
-    stop("Cannot compute the formula term(s) '", paste(lost, collapse = "', '"), "' for ",
-         "rows the model was not fitted on, because a row's value depends on the other ",
-         "rows of the data. Compute such a term as a column of the data before fitting, ",
-         "and use that column in the formula.", call. = FALSE)
+    maihda_stop_needs_other_rows(lost)
   }
   if (changed) {
     attr(tt, "predvars") <- as.call(c(list(quote(list)), calls))
@@ -455,7 +552,10 @@ maihda_with_fitted_constants <- function(model, newdata, given = maihda_fit_data
   calls <- function(tt, of) as.list(attr(tt, of))[-1L]
 
   if (inherits(model, "merMod")) {
-    tt <- for_rows(fit$terms)
+    # lme4 gives a factor the levels of the fit, but not text. A grouping factor may have
+    # levels the fit does not know.
+    text <- setdiff(maihda_level_columns(fit$frame, is.character), names(model@flist))
+    tt <- for_rows(fit$terms, fitted_levels = text)
     if (identical(tt, fit$terms)) {
       return(model)
     }
@@ -478,9 +578,9 @@ maihda_with_fitted_constants <- function(model, newdata, given = maihda_fit_data
     }
     attr(model@frame, "terms") <- tt
   } else if (inherits(model, "brmsfit")) {
-    # brms takes the levels of a term, and their order, from the new rows. The other engines
-    # match those of the fit by their labels.
-    attr(model$data, "terms") <- for_rows(fit$terms, fitted_levels = TRUE)
+    # brms takes the levels of a term, and their order, from the new rows.
+    attr(model$data, "terms") <- for_rows(fit$terms,
+                                          fitted_levels = maihda_level_columns(fit$frame))
     # brms evaluates an offset again from the formula, on the rows it kept, and holds no
     # column of it.
     f <- model$formula$formula
