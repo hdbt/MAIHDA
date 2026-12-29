@@ -353,7 +353,7 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
     # fit.
     weights_value <- maihda_normalize_precision_weights(
       weights_value, nrow(data), "lme4", "maihda_describe()",
-      rows = maihda_strata_bin_rows(x, data, extra_vars = context))
+      rows = maihda_lme4_rows(x, data, extra_vars = context))
   }
 
   # The weights that decide which rows an engine fits: the sampling-weight mask

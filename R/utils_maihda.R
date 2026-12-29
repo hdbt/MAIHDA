@@ -3699,8 +3699,8 @@ maihda_normalize_precision_weights <- function(weights_value, n, engine, fn, row
 # stops on them. Other text that is no number, such as "1,234", would become a missing weight
 # too, and its row would leave the fit without a word: it is an error, as are a factor, whose
 # codes are no weights, and a list or anything else that holds no numbers. Only a row of the
-# model counts for that: `rows` says which rows are in it whatever they weigh. It is evaluated
-# where there is such text and nowhere else.
+# model counts for that: `rows` says which rows are in it whatever they weigh
+# (maihda_lme4_rows()). It is evaluated where there is such text and nowhere else.
 maihda_weights_as_numbers <- function(weights, fn, rows = NULL) {
   if (is.numeric(weights)) {
     return(weights)
@@ -3733,6 +3733,28 @@ maihda_weights_no_number <- function(weights) {
   numbers <- suppressWarnings(as.numeric(weights))
   is.na(numbers) & !is.nan(numbers) & !is.na(weights) &
     !grepl("^\\s*(NA)?\\s*$", weights, useBytes = TRUE)
+}
+
+# The rows of `data` that an lme4 fit of `formula` takes whatever they weigh, and never fewer, so
+# that maihda_weights_as_numbers() overlooks no text in them. As in lme4, the model frame is
+# built on all rows, with a covariance structure such as us(1 | g) read as (1 | g), and `subset`
+# chooses among its rows; where base R cannot build it, only `subset` and `offset` count.
+# `extra_vars` are the context, id and time columns, which the formula does not carry yet.
+maihda_lme4_rows <- function(formula, data, subset = NULL, offset = NULL, extra_vars = NULL) {
+  rows <- maihda_row_mask(data, subset = subset, offset = offset)
+  in_frame <- tryCatch(
+    maihda_analytic_keep_mask(
+      reformulas::noSpecials(formula, delete = FALSE, specials = c("us", "cs", "diag", "ar1")),
+      data),
+    error = function(e) NULL)
+  if (!is.null(in_frame)) {
+    rows <- rows & in_frame
+  }
+  extra_vars <- intersect(extra_vars, names(data))
+  if (length(extra_vars) > 0) {
+    rows <- rows & stats::complete.cases(data[, extra_vars, drop = FALSE])
+  }
+  rows
 }
 
 # The precision weights in `dot_vals`, the engine arguments of the lme4 fit that `fit_call` makes

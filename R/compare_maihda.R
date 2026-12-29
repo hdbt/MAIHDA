@@ -1247,7 +1247,11 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
       {
         # The fit gets numbers, so a weight that is no number is refused for it here.
         if (!is.null(text_weights)) {
-          maihda_weights_as_numbers(text_weights[idx], "fit_maihda()", rows = analytic_rows)
+          maihda_weights_as_numbers(
+            text_weights[idx], "fit_maihda()",
+            rows = maihda_lme4_rows(fit_formula, sub, subset = slice_full(subset_value, idx),
+                                    offset = slice_full(offset_value, idx),
+                                    extra_vars = context))
         }
         # Pass the per-group SLICED dot values (not the raw full-length `...`) so
         # weights/subset/offset align with this group's rows.

@@ -728,9 +728,8 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   if (!is.null(weights_value)) {
     weights_value <- maihda_normalize_precision_weights(
       weights_value, nrow(data), engine, "fit_maihda()",
-      rows = maihda_strata_bin_rows(formula, data, subset = subset_value,
-                                    offset = offset_value, extra_vars = c(context, id, time),
-                                    engine = engine))
+      rows = maihda_lme4_rows(formula, data, subset = subset_value, offset = offset_value,
+                              extra_vars = c(context, id, time)))
     dot_vals[["weights"]] <- weights_value
   }
 

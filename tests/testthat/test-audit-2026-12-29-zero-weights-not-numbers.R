@@ -219,25 +219,71 @@ test_that("a word in a row that is not in the model stops nothing", {
   }
 })
 
+test_that("a word is found in every row that lme4 fits beside a covariance structure", {
+  # lme4 reads us(1 | g), cs() and diag() as (1 | g) for its model frame, base R has no frame for
+  # them. Row 5 has no z: a model of z leaves it out, one of is.na(z) does not.
+  d <- counted_rows()[-empty, ]
+  d$stratum <- interaction(d$sex, d$edu, d$place)
+  d$site <- rep(letters[1:6], length.out = 142)
+  d$z <- replace(d$age, 5, NA)
+  d$w <- replace(as.character(d$persons), 5, "many")
+  found <- "'weights' is text that is not a number: \"many\"."
+  for (model in list(y ~ 1 + diag(1 | stratum), y ~ is.na(z) + cs(1 | stratum))) {
+    expect_error(heard(fit_maihda(model, d, weights = w)), found, fixed = TRUE)
+  }
+  model <- y ~ is.na(z) + (1 | stratum) + us(1 | site)
+  expect_error(heard(fit_maihda(model, d, weights = w)), found, fixed = TRUE)
+  expect_error(heard(maihda(model, d, weights = w)), found, fixed = TRUE)
+  expect_error(heard(maihda_describe(model, d, weights = w)), found, fixed = TRUE)
+  groups <- heard(compare_maihda_groups(model, d, group = "region", weights = w))$value
+  expect_match(groups$status[groups$group == "north"], found, fixed = TRUE)
+
+  # The rows of a model are those of lme4's own frame, which it builds on all rows before the
+  # subset chooses: `outside` is no column and has a value for each of them.
+  outside <- replace(d$age, 9, NA)
+  keep <- seq_len(142) > 3
+  no_time <- replace(rep(0, 142), 12, NA)
+  for (model in list(y ~ z + outside + diag(1 | stratum), y ~ z + us(1 | stratum:site),
+                     log(z) ~ outside + cs(1 + age | site) + (1 | stratum),
+                     y ~ z + ar1(0 + site | stratum))) {
+    rows <- maihda_lme4_rows(model, d, subset = keep, offset = no_time)
+    expect_identical(which(!rows), c(1:3, 5L, if ("outside" %in% all.vars(model)) 9L, 12L))
+    if (utils::packageVersion("lme4") >= "2.0.0") {
+      frame <- lme4::lFormula(model, d, subset = keep, offset = no_time)$fr
+      expect_identical(rownames(frame), rownames(d)[rows])
+    }
+  }
+  # Without a frame every row counts that the call selects, row 5 too.
+  expect_identical(maihda_lme4_rows(y ~ z + no_such_column + (1 | stratum), d, subset = keep),
+                   keep)
+})
+
 test_that("in a comparison a word fails the model of its own group and no other", {
   skip_on_cran()
-  # The two regions, and three that get no model: too few rows, one stratum, one outcome.
+  # Row 5 of the north is not in the subset, and rows 7 and 9 have no offset and no site. With
+  # the two regions, three that get no model: too few rows, one stratum, one outcome.
   d <- counted_rows()[-empty, ]
+  d$keep <- seq_len(142) != 5
+  d$log_time <- replace(rep(0, 142), 7, NA)
+  d$site <- replace(rep(letters[1:6], length.out = 142), 9, NA)
   d <- rbind(d, transform(d[1:10, ], region = "tiny"),
              transform(d[rep(1:11, 7), ], region = "single", sex = "f", edu = "low",
                        place = "town"),
              transform(d[1:72, ], region = "flat", y = 3))
-  # A row of each region without an outcome leaves 70 rows, just enough for a model.
+  # A row of each region has no outcome. That leaves the north 67 rows, just enough for a model.
   d$y[1:2] <- NA
   compare <- function(weights) {
     d$w <- weights
-    as.data.frame(heard(compare_maihda_groups(
-      y ~ 1 + (1 | sex:edu:place), d, group = "region", weights = w, min_group_n = 70))$value)
+    groups <- as.data.frame(heard(compare_maihda_groups(
+      y ~ 1 + (1 | sex:edu:place), d, group = "region", context = "site", weights = w,
+      subset = keep, offset = log_time, min_group_n = 67))$value)
+    # The columns, without what the table keeps of each model.
+    groups[names(groups)]
   }
   numbers <- compare(d$persons)
   expect_identical(numbers$group[numbers$status == "ok"], c("north", "south"))
   words <- replace(as.character(d$persons),
-                   c(1:2, match(c("tiny", "single", "flat"), d$region)), "refused")
+                   c(1:2, 5, 7, 9, match(c("tiny", "single", "flat"), d$region)), "refused")
   expect_identical(compare(words), numbers)
 
   # Row 3 is one of the model of the north.

@@ -576,9 +576,8 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
   if (!is.null(dots_eval[["weights"]])) {
     dots_eval[["weights"]] <- maihda_normalize_precision_weights(
       dots_eval[["weights"]], nrow(data), engine, "maihda()",
-      rows = maihda_strata_bin_rows(formula, data, subset = dots_eval[["subset"]],
-                                    offset = dots_eval[["offset"]],
-                                    extra_vars = c(context, id, time), engine = engine))
+      rows = maihda_lme4_rows(formula, data, subset = dots_eval[["subset"]],
+                              offset = dots_eval[["offset"]], extra_vars = c(context, id, time)))
   }
   # 'seed' is a FORMAL of maihda() (the response-scale VPC simulation seed), so it
   # never lands in `...` and is never forwarded to brms::brm(). fit_maihda() has
