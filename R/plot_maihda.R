@@ -242,9 +242,9 @@ plot.maihda_model <- function(x, type = c("all", "vpc", "obs_vs_shrunken", "pred
     if (type == "all") {
       plots <- list(
         vpc_trajectory = plot_vpc_trajectory(summary_obj),
-        trajectories = tryCatch(
+        trajectories = maihda_try_optional(
           plot_stratum_trajectories(object, summary_obj, n_strata, select = select),
-          error = function(e) NULL)
+          "Plot panel 'trajectories'")
       )
       for (p in plots[!vapply(plots, is.null, logical(1))]) print(p)
       return(invisible(plots))
@@ -2243,6 +2243,7 @@ maihda_longitudinal_fixed_trajectory <- function(object, grid, strata = NULL) {
   if (!identical(time_term, lng$time)) {
     nd[[time_term]] <- maihda_lng_internal_time(lng, nd[[lng$time]])
   }
+  model <- maihda_with_fitted_constants(object$model, nd)
 
   eta <- if (identical(object$engine, "lme4")) {
     # predict.merMod(newdata = nd) drops an external offset= and errors on a formula
@@ -2253,24 +2254,24 @@ maihda_longitudinal_fixed_trajectory <- function(object, grid, strata = NULL) {
     # held at its mean -- the representative-exposure analogue of holding covariates at
     # their means. Either part is NULL when absent; a no-offset fit reproduces
     # predict(re.form = NA) exactly.
-    off_ext <- maihda_fitted_offset_external(object$model)
+    off_ext <- maihda_fitted_offset_external(model)
     off <- if (is.null(off_ext)) NULL else mean(off_ext, na.rm = TRUE)
-    if (!is.null(attr(stats::terms(maihda_nobars(stats::formula(object$model))),
+    if (!is.null(attr(stats::terms(maihda_nobars(stats::formula(model))),
                       "offset"))) {
       # fallback = "mean": an offset term whose raw variable is absent from nd (stored
       # only as the derived "offset(...)" column, necessarily time-invariant) is held at
       # its mean, like the external offset above.
-      fo <- maihda_lme4_formula_offset_at(object$model, nd, fallback = "mean")
+      fo <- maihda_lme4_formula_offset_at(model, nd, fallback = "mean")
       off <- if (is.null(off)) fo else off + fo
     }
     # fallback = "mean", matching the offset above and the mean/modal covariate profile
     # this grid already holds: a fixed term whose raw variable is absent from nd (stored
     # only as the derived "scale(z)" / "poly(z, 2)" column, and necessarily
     # time-invariant) is held at a single representative value down the trajectory.
-    as.numeric(maihda_lme4_fixed_link(object$model, nd, offset = off,
+    as.numeric(maihda_lme4_fixed_link(model, nd, offset = off,
                                       fallback = "mean"))
   } else if (identical(object$engine, "brms")) {
-    maihda_brms_linpred_mean(object$model, newdata = nd, re_formula = NA)
+    maihda_brms_linpred_mean(model, newdata = nd, re_formula = NA)
   } else {
     stop("Longitudinal trajectories are available for lme4/brms only.", call. = FALSE)
   }

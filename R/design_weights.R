@@ -735,7 +735,7 @@ maihda_wemix_linpred <- function(object, newdata = NULL, include_re = TRUE) {
   # factors coded exactly as the fit coded them -- its levels and contrast matrices --
   # so an option-set or attribute-set contrast is not silently re-coded by default
   # treatment coding (see maihda_engine_fixed_coding()).
-  tt <- maihda_fitted_predict_terms(object$formula, object$data)$terms
+  tt <- maihda_fitted_predict_terms(object$formula, object$data, newdata)$terms
   design <- maihda_fixed_design(tt, newdata, maihda_object_fixed_coding(object))
   mf <- design$frame
   X <- design$X

@@ -17,7 +17,11 @@ predict_maihda(
 \item{object}{A maihda_model object from \code{fit_maihda()}.}
 
 \item{newdata}{Optional data frame for making predictions. If NULL, uses the
-original data from model fitting.}
+original data from model fitting. A number that a formula term takes from the
+data, such as the mean in \code{I((age - mean(age))^2)}, is that of the fitted
+data. A term whose value in a row depends on the other rows in another way, such
+as \code{rank(age)}, is an error for rows other than the fitted ones: compute it
+as a column of the data before fitting.}
 
 \item{type}{Character string specifying prediction type:
 \itemize{
