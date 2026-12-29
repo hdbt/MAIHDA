@@ -385,6 +385,12 @@
   intervals; and lme4’s notes and warnings on single draws (a singular
   fit, a gradient above its tolerance) no longer appear
   ([\#83](https://github.com/hdbt/MAIHDA/issues/83)).
+- `calculate_pcv(bootstrap = TRUE)` and
+  `pcv_importance(bootstrap = TRUE)` give an interval for a Gamma,
+  inverse Gaussian or non-identity Gaussian lme4 model in any unit of
+  the outcome. Refits stopped, most often under lme4 2.1-0 and later
+  with large values such as incomes, or ended at too large a
+  between-stratum variance.
 
 ### Bug fixes
 
