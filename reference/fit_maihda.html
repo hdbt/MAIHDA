@@ -549,7 +549,19 @@ with the chains run in parallel (<code>cores &gt; 1</code>) as well.</p></dd>
     <code>threshold = "symmetric2"</code>), since a covariate far from zero or on a large
     or tiny scale can stall the optimiser, and is returned in the formula's own
     terms with the gradient and Hessian of that fit, which give its standard
-    errors; a fit given a <code>start</code> is made as the formula stands. An lme4
+    errors; a fit given a <code>start</code> is made as the formula stands. With a link
+    other than the log, an lme4 fit of a <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code> model, and from <span class="pkg">lme4</span>
+    2.1-0 on also of an <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">inverse.gaussian()</a></code> or a non-identity
+    <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code> one, is made on the outcome divided by its mean, the scale
+    lme4's starting values and steps suit, and returned in the unit of the data. In
+    that unit you give <code>start</code>, <code>offset</code>, <code>etastart</code> and
+    <code>mustart</code>; a <code>control</code> acts on the divided outcome. Where lme4 cannot
+    do this, the fit is that to the outcome as it stands, with a warning that it can
+    be far from the best one. <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>, <code><a href="https://rdrr.io/pkg/lme4/man/refit.html" class="external-link">lme4::refit()</a></code> and
+    <code><a href="https://rdrr.io/pkg/lme4/man/bootMer.html" class="external-link">lme4::bootMer()</a></code> fit the outcome as it stands, and so does
+    <code><a href="calculate_pcv.html">calculate_pcv</a>(bootstrap = TRUE)</code> for models fitted with
+    <code>nAGQ = 0</code>. For an outcome with a mean far from 1 they can end far from the
+    best fit or stop: divide the outcome by its mean yourself before you use them. An lme4
     fit's call gives its control as a call to <code><a href="https://rdrr.io/pkg/lme4/man/lmerControl.html" class="external-link">lme4::lmerControl()</a></code> or
     <code><a href="https://rdrr.io/pkg/lme4/man/lmerControl.html" class="external-link">lme4::glmerControl()</a></code>, so <code><a href="https://rdrr.io/pkg/lme4/man/bootMer.html" class="external-link">lme4::bootMer()</a></code> and
     <code>confint(method = "boot")</code> refit it as they refit lme4's own fits. A
@@ -621,12 +633,14 @@ with the chains run in parallel (<code>cores &gt; 1</code>) as well.</p></dd>
     stop of its optimiser (<code>xtol_rel = 1e-5</code>, <code>ftol_abs = 1e-10</code>) unless you
     pass a <code>control</code>, a <code>glmer()</code> fit by its second stage with the control
     of its call. A fit from your own <code>start</code> and a <code>glmer.nb()</code> fit are not
-    fitted again.
+    fitted again. For a model fitted to the outcome divided by its mean (see
+    <code>model</code>) all of this is read from that fit, so the unit of the outcome does
+    not decide it.
     lme4's singular-fit test, a diagonal entry of a random-effect block's relative
-    Cholesky factor below 1e-4, is taken in the same units and can fire on a block
-    with a slope on such a covariate that is not at the boundary: in an lmer fit, or a
-    glmer fit with <code>nAGQ</code> of 1 or more, outside a longitudinal model, a block with
-    a slope is at the boundary when a diagonal entry of its factor with the terms
+    Cholesky factor below 1e-4, is taken in the units of the covariates too and can fire
+    on a block with a slope on such a covariate that is not at the boundary: in an lmer
+    fit, or a glmer fit with <code>nAGQ</code> of 1 or more, outside a longitudinal model, a
+    block with a slope is at the boundary when a diagonal entry of its factor with the terms
     centred and scaled (in a block without an intercept, divided by their root mean
     square) is below 0.01, and lme4's own verdict is <code>lme4_singular</code> where the
     two differ. A fit with a <code><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag()</a></code>, <code>cs()</code> or <code>ar1()</code> block keeps

@@ -557,7 +557,25 @@ A maihda_model object containing:
   large or tiny scale can stall the optimiser, and is returned in the
   formula's own terms with the gradient and Hessian of that fit, which
   give its standard errors; a fit given a `start` is made as the formula
-  stands. An lme4 fit's call gives its control as a call to
+  stands. With a link other than the log, an lme4 fit of a
+  [`Gamma()`](https://rdrr.io/r/stats/family.html) model, and from lme4
+  2.1-0 on also of an
+  [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
+  non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html) one,
+  is made on the outcome divided by its mean, the scale lme4's starting
+  values and steps suit, and returned in the unit of the data. In that
+  unit you give `start`, `offset`, `etastart` and `mustart`; a `control`
+  acts on the divided outcome. Where lme4 cannot do this, the fit is
+  that to the outcome as it stands, with a warning that it can be far
+  from the best one. [`update()`](https://rdrr.io/r/stats/update.html),
+  [`lme4::refit()`](https://rdrr.io/pkg/lme4/man/refit.html) and
+  [`lme4::bootMer()`](https://rdrr.io/pkg/lme4/man/bootMer.html) fit the
+  outcome as it stands, and so does
+  [`calculate_pcv`](https://hdbt.github.io/MAIHDA/reference/calculate_pcv.md)`(bootstrap = TRUE)`
+  for models fitted with `nAGQ = 0`. For an outcome with a mean far from
+  1 they can end far from the best fit or stop: divide the outcome by
+  its mean yourself before you use them. An lme4 fit's call gives its
+  control as a call to
   [`lme4::lmerControl()`](https://rdrr.io/pkg/lme4/man/lmerControl.html)
   or
   [`lme4::glmerControl()`](https://rdrr.io/pkg/lme4/man/lmerControl.html),
@@ -647,17 +665,20 @@ A maihda_model object containing:
   tighter stop of its optimiser (`xtol_rel = 1e-5`, `ftol_abs = 1e-10`)
   unless you pass a `control`, a `glmer()` fit by its second stage with
   the control of its call. A fit from your own `start` and a
-  `glmer.nb()` fit are not fitted again. lme4's singular-fit test, a
-  diagonal entry of a random-effect block's relative Cholesky factor
-  below 1e-4, is taken in the same units and can fire on a block with a
-  slope on such a covariate that is not at the boundary: in an lmer fit,
-  or a glmer fit with `nAGQ` of 1 or more, outside a longitudinal model,
-  a block with a slope is at the boundary when a diagonal entry of its
-  factor with the terms centred and scaled (in a block without an
-  intercept, divided by their root mean square) is below 0.01, and
-  lme4's own verdict is `lme4_singular` where the two differ. A fit with
-  a [`diag()`](https://rdrr.io/r/base/diag.html), `cs()` or `ar1()`
-  block keeps lme4's test. In a
+  `glmer.nb()` fit are not fitted again. For a model fitted to the
+  outcome divided by its mean (see `model`) all of this is read from
+  that fit, so the unit of the outcome does not decide it. lme4's
+  singular-fit test, a diagonal entry of a random-effect block's
+  relative Cholesky factor below 1e-4, is taken in the units of the
+  covariates too and can fire on a block with a slope on such a
+  covariate that is not at the boundary: in an lmer fit, or a glmer fit
+  with `nAGQ` of 1 or more, outside a longitudinal model, a block with a
+  slope is at the boundary when a diagonal entry of its factor with the
+  terms centred and scaled (in a block without an intercept, divided by
+  their root mean square) is below 0.01, and lme4's own verdict is
+  `lme4_singular` where the two differ. A fit with a
+  [`diag()`](https://rdrr.io/r/base/diag.html), `cs()` or `ar1()` block
+  keeps lme4's test. In a
   [`Gamma()`](https://rdrr.io/r/stats/family.html), an
   [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
   non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html) model

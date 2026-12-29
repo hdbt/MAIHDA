@@ -119,6 +119,16 @@
   square root of the dispersion, or too wide where it is above 1, and
   the check of the stratum effects for normality used the same standard
   errors.
+- With a link other than the log,
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
+  fits a [`Gamma()`](https://rdrr.io/r/stats/family.html) model, and
+  with lme4 2.1-0 or later an
+  [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
+  non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html) one,
+  to the outcome divided by its mean and returns it in the outcome’s own
+  unit: for an outcome with a mean far from 1 the fit could stop, end
+  far from the best one and count as converged, or, with `nAGQ` of 1 or
+  more, have standard errors several times too small.
 - [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
   no longer counts a row with a missing `context` toward `min_group_n`
   and the two strata a group needs, nor, under a term base R cannot
