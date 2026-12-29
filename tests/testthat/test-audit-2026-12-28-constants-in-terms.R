@@ -82,6 +82,9 @@ test_that("a fitted row predicted as new data has its fitted value (lme4)", {
   ct28_expect_rows(ct28_fit(cnt ~ age + offset(log(pop / max(pop))) + (1 | stratum),
                             family = "poisson"), "offset, glmer")
   ct28_expect_rows(ct28_fit(y ~ offset(pop / mean(pop)) + (1 | stratum)), "offset alone, lmer")
+  # None of the three rows is of a3, the smallest group.
+  ct28_expect_rows(ct28_fit(y ~ relevel(factor(a), ref = names(which.min(table(a)))) +
+                              (1 | stratum)), "reference level")
   # In a formula made from text, lme4's copies of a term with a function inside differ in form.
   f <- stats::as.formula(paste(
     "cnt ~ sapply(age, function(u) u / max(age)) +",
@@ -100,14 +103,16 @@ test_that("rows the model never saw take the constants of the fitted data (lme4)
 
 test_that("a fitted row predicted as new data has its fitted value (WeMix)", {
   skip_if_not_installed("WeMix")
-  ct28_expect_rows(ct28_fit(y ~ I((age - mean(age))^2) + (1 | stratum), engine = "wemix",
-                            sampling_weights = "w"), "WeMix")
+  f <- y ~ I((age - mean(age))^2) + relevel(factor(a), ref = names(which.min(table(a)))) +
+    (1 | stratum)
+  ct28_expect_rows(ct28_fit(f, engine = "wemix", sampling_weights = "w"), "WeMix")
 })
 
 test_that("a fitted row predicted as new data has its fitted value (ordinal)", {
   skip_if_not_installed("ordinal")
-  ct28_expect_rows(ct28_fit(ord ~ I(scale(age)^2) + offset(pop / max(pop)) + (1 | stratum),
-                            engine = "ordinal", family = "ordinal"), "ordinal")
+  f <- ord ~ I(scale(age)^2) + relevel(factor(a), ref = names(which.min(table(a)))) +
+    offset(pop / max(pop)) + (1 | stratum)
+  ct28_expect_rows(ct28_fit(f, engine = "ordinal", family = "ordinal"), "ordinal")
 })
 
 test_that("a term keeps its numbers for other rows, or stops where it has no value there", {
@@ -151,6 +156,70 @@ test_that("a term keeps its numbers for other rows, or stops where it has no val
     expect_error(on_rows(term), paste0("Cannot compute the formula term(s) '", term, "'"),
                  fixed = TRUE, info = term)
   }
+})
+
+test_that("a level taken from the data need not be among the new rows", {
+  data <- transform(ct28_data, af = factor(a))
+  # The value of a term on `rows`, and what the fit holds for the fitted rows.
+  evaluate <- function(term, rows, ...) {
+    mf <- stats::model.frame(stats::as.formula(paste("~", term)), data)
+    tt <- maihda_terms_for_rows(stats::terms(mf), rows, data, mf, ...)
+    list(new = stats::model.frame(tt, rows)[[1]], held = mf[[1]], terms = tt,
+         own = stats::terms(mf))
+  }
+  # Two groups of four, without a3, the smallest: a factor has the levels of the fit in their
+  # order, a number takes the mean of the fitted data all the same.
+  rows <- droplevels(data[ct28_rows, ])
+  for (term in c("relevel(factor(a), ref = names(which.min(table(a))))",
+                 "relevel(af, ref = names(which.min(table(af))))",
+                 "factor(a, labels = toupper(sort(unique(a))))",
+                 paste("I((relevel(factor(a), ref = names(which.min(table(a)))) == 'a1') *",
+                       "(age - mean(age)))"))) {
+    value <- evaluate(term, rows)
+    expect_equal(value$new, value$held[ct28_rows], tolerance = 1e-8, info = term)
+  }
+  # `age` is there for the level alone, that of the oldest, which these rows are without too.
+  value <- evaluate("relevel(factor(a), ref = a[which.max(age)])", rows[names(rows) != "age"])
+  expect_equal(value$new, value$held[ct28_rows])
+  # A level written out is asked for as in base R.
+  stops <- tryCatch(stats::relevel(factor("a1"), ref = "a3"), error = conditionMessage)
+  for (term in c("relevel(factor(a), ref = 'a3')",
+                 "I((relevel(factor(a), ref = 'a3') == 'a1') * (age - mean(age)))")) {
+    expect_error(evaluate(term, rows), stops, fixed = TRUE, info = term)
+  }
+  # An offset stays a call that a formula can hold: that of the fit where it will do, else one
+  # with the constants written in.
+  from_level <- "(relevel(factor(a), ref = names(which.min(table(a)))) == 'a1')"
+  value <- evaluate(paste0("offset(", from_level, "/2)"), rows)
+  expect_identical(value$terms, value$own)
+  value <- evaluate(paste0("offset(", from_level, " * age/max(age))"), data[1:50, ])
+  expect_equal(value$new, value$held[1:50], tolerance = 1e-8)
+  expect_identical(attr(value$terms, "predvars")[[2]][[1]], as.name("offset"))
+  # Four groups again, one of which the fit does not have: it must not get the label of a3.
+  rows <- data[c(match(c("a0", "a1", "a2"), data$a), 1), ]
+  rows$a[4] <- "a9"
+  stops <- tryCatch(factor(1:5, labels = 1:4), error = conditionMessage)
+  expect_error(evaluate("factor(a, labels = toupper(sort(unique(a))))", rows), stops, fixed = TRUE)
+
+  # For brms the levels are those of the fit wherever the call may take them from the rows.
+  rows <- data[data$a != "a0" & data$age > 40, ]
+  for (term in c("reorder(a, age)", "paste(a, 'x')")) {
+    value <- evaluate(term, rows, fitted_levels = TRUE)
+    expect_identical(levels(value$new), levels(factor(value$held)), info = term)
+    expect_identical(as.character(value$new), as.character(value$held[as.integer(rownames(rows))]),
+                     info = term)
+  }
+  value <- evaluate("factor(a)", rows, fitted_levels = TRUE)
+  expect_identical(value$terms, value$own)
+
+  held <- factor(c("b", "a"), levels = c("b", "a"), ordered = TRUE)
+  stats::contrasts(held) <- stats::contr.sum(2)
+  # brms hands a missing value on as zero__.
+  expect_equal(maihda_with_fitted_levels(c("a", "zero__", "ZERO__.x", NA), held[0], "t"),
+               held[c(2, NA, NA, NA)])
+  expect_error(maihda_with_fitted_levels(c("a", "c"), held[0], "t"), "'t' .*: c\\.$")
+  held <- factor(c("a", NA), exclude = NULL)
+  expect_equal(maihda_with_fitted_levels(factor(c(NA, "a")), held[0], "t"), held[2:1])
 })
 
 test_that("the time grid of a growth model takes the constants of the fitted data", {
@@ -197,21 +266,34 @@ test_that("the time grid of a growth model takes the constants of the fitted dat
 test_that("the deviation panels take the constants of the fitted data for supplied rows", {
   skip_slow_test()
   old <- ct28_data[ct28_data$age > 55, ]
-  panels <- function(model) {
-    g <- ct28_quiet(plot_prediction_deviation_panels(model, data = old))
+  panels <- function(model, data = old) {
+    g <- ct28_quiet(plot_prediction_deviation_panels(model, data = data))
     lapply(1:2, function(i) {
       x <- as.data.frame(g[[i]]$data)
       unlist(x[vapply(x, is.numeric, logical(1))])
     })
   }
+  expect_same <- function(kept, written) {
+    for (i in 1:2) {
+      expect_identical(is.na(kept[[i]]), is.na(written[[i]]))
+      expect_lt(max(abs(kept[[i]] - written[[i]]), na.rm = TRUE), 1e-3)
+    }
+  }
   same <- function(f, ..., family = "gaussian") {
-    kept <- panels(ct28_fit(f, family = family))
-    written <- panels(ct28_fit(ct28_written(f, ...), family = family))
-    for (i in 1:2) expect_lt(max(abs(kept[[i]] - written[[i]]), na.rm = TRUE), 1e-3)
+    expect_same(panels(ct28_fit(f, family = family)),
+                panels(ct28_fit(ct28_written(f, ...), family = family)))
   }
   same(y ~ age + I((age - mean(age))^2) + (1 | stratum), "mean(age)" = mean(ct28_data$age))
   same(I(y > median(y)) ~ age + (1 | stratum), "median(y)" = stats::median(ct28_data$y),
        family = "binomial")
+  # The bars are worked out from a design of the package's own. Of these rows the fewest are of
+  # a1, of all rows of a3.
+  kept <- ct28_fit(y ~ relevel(factor(a), ref = names(which.min(table(a)))) + (1 | stratum))
+  written <- ct28_fit(y ~ factor(a, levels = c("a3", "a0", "a1", "a2")) + (1 | stratum))
+  expect_same(panels(kept), panels(written))
+  rest <- old[old$a != "a3", ]
+  expect_same(panels(kept, rest), panels(written, rest))
+  expect_false(anyNA(panels(kept, rest)[[1]][c("ci_lower1", "ci_upper1")]))
 })
 
 test_that("a fit made outside the package keeps the constants too", {
@@ -282,6 +364,18 @@ test_that("brms gets the constants of the fitted data for new rows", {
   predict_maihda(fit, newdata = ct28_data[ct28_rows, ])
   expect_lt(ct28_gap(seen$X, own$X[ct28_rows, ]), 1e-8)
   expect_lt(ct28_gap(seen$offsets, own$offsets[ct28_rows]), 1e-8)
+
+  # brms has no levels of its own for a term. These rows are without a3, the smallest group, and
+  # their mean ages are in another order than those of all rows.
+  fit <- ct28_fit(cnt ~ relevel(factor(a), ref = names(which.min(table(a)))) + reorder(b, age) +
+                    (1 | stratum), engine = "brms", family = "poisson", empty = TRUE)
+  own <- ct28_quiet(brms::standata(fit$model))
+  i <- which(ct28_data$a != "a3" & ct28_data$age > 60)
+  expect_false(identical(levels(stats::reorder(ct28_data$b[i], ct28_data$age[i])),
+                         levels(stats::reorder(ct28_data$b, ct28_data$age))))
+  predict_maihda(fit, newdata = ct28_data[i, ])
+  expect_identical(colnames(seen$X), colnames(own$X))
+  expect_lt(ct28_gap(seen$X, own$X[i, ]), 1e-8)
 
   # The stratum predictions hand brms the rows the fit holds: without the three that lack `x`,
   # which the mean counted.
