@@ -3647,9 +3647,8 @@ maihda_refuse_lme4_scaling <- function(engine, dot_vals) {
 # row: lme4 fits it beside is.na(x), or under na.action = na.pass. Shared by fit_maihda() and
 # compare_maihda_groups(), as maihda_refuse_engine_dots() is.
 maihda_refuse_negbin_weights <- function(engine, family, weights, rows = NULL) {
-  # `==`, as where the engine is chosen: to identical(), a string with a name is another one.
   # lme4 has an error of its own for a list.
-  if (!isTRUE(engine == "lme4") || is.null(weights) || !is.atomic(weights) ||
+  if (!identical(engine, "lme4") || is.null(weights) || !is.atomic(weights) ||
       !identical(maihda_normalize_family_name(family$family), "negbinomial")) {
     return(invisible(TRUE))
   }

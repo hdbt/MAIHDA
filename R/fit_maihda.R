@@ -614,6 +614,11 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # read it.
   count_approximation <- maihda_check_count_approximation(count_approximation)
 
+  # Not assigned when it is left out: missing(engine) is asked below.
+  if (!missing(engine)) {
+    engine <- maihda_plain_engine(engine)
+  }
+
   # Sampling (design) weights select the design-weighted engine. lme4 weights are
   # PRECISION weights -- feeding survey weights to lmer/glmer maximises the wrong
   # objective -- so an explicit engine = "lme4" with sampling_weights is an error
@@ -2048,6 +2053,19 @@ maihda_apply_context_formula <- function(formula, context, strata_vars) {
                              stats::as.formula(paste(". ~ . +", re_add)))
   }
   formula
+}
+
+# `engine` without a name, a class or any other attribute, for the functions a user gives one. A
+# string taken from a vector of settings, as settings["engine"], has a name. identical(), with
+# which the checks of the engine compare it, then takes it for another engine, while `==`, with
+# which the engine is picked, does not: the model would be fitted and no check applied. Not by
+# as.character(), whose method for some classes, glue's for one, keeps the name. Anything but
+# text comes back as it is, for the check that refuses it.
+maihda_plain_engine <- function(engine) {
+  if (is.character(engine)) {
+    attributes(engine) <- NULL
+  }
+  engine
 }
 
 # Resolve a user family specification (name string, family/constructor function,

@@ -660,6 +660,11 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     data, maihda_na_level_columns(formula, data, context, group),
     "compare_maihda_groups()")$data
 
+  # Not assigned when it is left out: missing(engine) is asked below.
+  if (!missing(engine)) {
+    engine <- maihda_plain_engine(engine)
+  }
+
   # Sampling weights select the design-weighted engine, mirroring fit_maihda().
   # The weights are a data COLUMN, so the per-group slicing below carries them
   # automatically; only the name is forwarded to each group's fit.
