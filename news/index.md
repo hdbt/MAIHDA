@@ -375,12 +375,26 @@
   it, and the default
   [`plot()`](https://rdrr.io/r/graphics/plot.default.html) of a growth
   model leaves the trajectories out with a warning.
-- With `engine = "brms"`, a factor that a formula term builds from the
-  data, as `reorder(land, age)` or
-  `relevel(land, ref = names(which.max(table(land))))`, keeps the levels
-  of the fit and their order in predictions for supplied rows; where
-  those rows gave another order, a level got the coefficient of another
-  one.
+- A factor or text that a formula term makes of the data, as
+  `factor(land)`, `reorder(land, age)` or `toupper(land)`, keeps the
+  levels of the fit and their order in predictions for supplied rows,
+  which may lack some of them. With `engine = "brms"`, and under lme4
+  for a term that is text, the rows gave the levels: the prediction
+  stopped, or a row got the coefficient of another level. On every
+  engine, `factor(code, labels = c("a", "b", "c"))` gave its labels to
+  any three codes, and `relevel(factor(land), ref = "north")` stopped
+  where no row had that level; in an
+  [`offset()`](https://rdrr.io/r/stats/offset.html), both stop there.
+- With `engine = "brms"`, a term that makes a factor or text of a text
+  or logical column, as `factor(ifelse(land == "west", "other", land))`
+  or `factor(!smoker)`, is predicted from the column as the data have
+  it, in the rows of the fit too. brms makes a factor of such a column,
+  and the term took its codes: the predictions stopped, or had the
+  coefficients of other levels.
+- `plot_prediction_deviation_panels(data = )` draws the intervals of an
+  lme4 fit for rows that lack a level of a term such as `factor(land)`,
+  where it left them out, and the right ones for `reorder(land, age)`
+  under `options(contrasts = c("contr.sum", "contr.poly"))`.
 - In a growth model, a time term that takes a number from outside the
   data, as `I((wave - centre)^2)`, `splines::ns(wave, knots = k)` or
   `sin(2 * pi * month / 12)`, follows the time in the VPC over time of a
@@ -465,6 +479,10 @@
   brms stopped with “New factor levels are not allowed” (for a context:
   its levels “cannot be found in the fitted model”), on the data the
   model was fitted on too.
+- [`summary()`](https://rdrr.io/r/base/summary.html) of a count growth
+  model with `factor(wave)` no longer stops, nor do the trajectories of
+  a growth model with a term such as `toupper(land)` or, with
+  `engine = "brms"`, `factor(land)`.
 - `plot_prediction_deviation_panels(data = )` codes a
   [`brms::bernoulli()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
   outcome held as text or as two whole numbers other than 0/1 as brms

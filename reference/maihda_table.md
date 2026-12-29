@@ -387,7 +387,7 @@ cbind(fixed[c("model", "term")], exp(fixed[c("estimate", "conf.low", "conf.high"
 #> 2     null          Age 1.0037311 0.9992129 1.0082698
 #> 3 adjusted  (Intercept) 0.7496707 0.5146058 1.0921100
 #> 4 adjusted          Age 1.0035637 0.9990399 1.0081080
-#> 5 adjusted   Gendermale 0.9089467 0.6904462 1.1965945
+#> 5 adjusted   Gendermale 0.9089467 0.6904461 1.1965945
 #> 6 adjusted RaceHispanic 0.6629228 0.4132688 1.0633919
 #> 7 adjusted  RaceMexican 0.7981640 0.5164898 1.2334529
 #> 8 adjusted    RaceWhite 0.6509953 0.4540742 0.9333164

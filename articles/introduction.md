@@ -151,10 +151,10 @@ analysis                # VPC/ICC (null) and PCV (null -> adjusted)
 #> 
 analysis$formula        # null:     BMI ~ (1 | stratum)
 #> BMI ~ (1 | stratum)
-#> <environment: 0x5628a9ac7738>
+#> <environment: 0x555e3ed72510>
 analysis$adjusted_formula  # adjusted: BMI ~ Gender + Race + Education + (1 | stratum)
 #> BMI ~ Gender + Race + Education + (1 | stratum)
-#> <environment: 0x5628a7ba6f40>
+#> <environment: 0x555e3ce5a188>
 ```
 
 The returned object carries everything: the full variance components,
