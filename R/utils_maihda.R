@@ -1521,8 +1521,11 @@ maihda_glmer_search_message <- function(gain,
 # for a finite Rhat with neither, and NA when Rhat cannot be read. `searched`: the lmer fit
 # was kept by maihda_fit_lmer_slopes(), or the glmer fit with a random slope by
 # maihda_fit_glmer_bound(), which refit from searches of the kind a singular or unchecked fit is
-# otherwise checked by.
-maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = FALSE) {
+# otherwise checked by. `made`: the fit to the outcome divided by its mean that the glmer fit
+# `model` was made from (maihda_fit_outcome_unit()); its convergence is read from that fit,
+# whether it is singular from the model as in any other.
+maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = FALSE,
+                                   made = NULL) {
   diagnostics <- list(
     engine = NA_character_,
     singular = NA,
@@ -1532,6 +1535,7 @@ maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = F
     messages = character(0),
     adequacy = NULL
   )
+  returned <- model
 
   if (inherits(model, "merMod")) {
     diagnostics$engine <- "lme4"
@@ -1593,6 +1597,11 @@ maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = F
               c("log", "logit", "probit", "cauchit", "cloglog")) "outcome",
           if (!is.null(scaled)) "covariates")
       }
+    }
+    # The rest of the record is that of the fit as it was made.
+    if (!is.null(made)) {
+      model <- made
+      lme4_singular <- tryCatch(isTRUE(lme4::isSingular(made)), error = function(e) NA)
     }
     # lme4 records (non-)convergence in TWO independent places, and a fit can fail
     # one while passing the other: (a) conv$lme4$messages holds lme4's post-hoc
@@ -1854,7 +1863,7 @@ maihda_fit_diagnostics <- function(model, longitudinal_info = NULL, searched = F
   # to act on and must never leak into a fit the caller wrapped in expect_silent().
   diagnostics$adequacy <- tryCatch(
     suppressWarnings(suppressMessages(
-      maihda_adequacy_checks(model, longitudinal_info))),
+      maihda_adequacy_checks(returned, longitudinal_info))),
     error = function(e) NULL
   )
 

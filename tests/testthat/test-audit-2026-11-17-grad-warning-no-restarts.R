@@ -609,9 +609,9 @@ test_that("the record is still told which fits their fitter has searched", {
   real <- maihda_fit_diagnostics
   told <- NULL
   local_mocked_bindings(maihda_fit_diagnostics = function(model, longitudinal_info = NULL,
-                                                          searched = FALSE) {
+                                                          searched = FALSE, ...) {
     told <<- searched
-    real(model, longitudinal_info, searched = searched)
+    real(model, longitudinal_info, searched = searched, ...)
   })
   d <- gw17_binary()
   d$stratum <- interaction(d$gender, d$ses, drop = TRUE)

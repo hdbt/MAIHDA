@@ -345,9 +345,10 @@ test_that("fit_maihda() reaches the maximum of a birth-year slope fit glmer leav
   expect_gt(deviance_of(own) - deviance_max_1, 2.46)
   told <- NULL
   real <- maihda_fit_diagnostics
-  local_mocked_bindings(maihda_fit_diagnostics = function(model, longitudinal_info = NULL, searched = FALSE) {
+  local_mocked_bindings(maihda_fit_diagnostics = function(model, longitudinal_info = NULL,
+                                                          searched = FALSE, ...) {
     told <<- searched
-    real(model, longitudinal_info, searched)
+    real(model, longitudinal_info, searched, ...)
   })
   m <- quiet(fit_maihda(slope, data = d, family = "poisson"))
   # The record is told the fit comes from the searches.
@@ -408,9 +409,9 @@ test_that("an intercept-only glmer fit is not searched", {
       searched <<- searched + 1L
       NULL
     },
-    maihda_fit_diagnostics = function(model, longitudinal_info = NULL, searched = FALSE) {
+    maihda_fit_diagnostics = function(model, longitudinal_info = NULL, searched = FALSE, ...) {
       told <<- searched
-      real(model, longitudinal_info, searched)
+      real(model, longitudinal_info, searched, ...)
     }
   )
   d <- year_counts(1)

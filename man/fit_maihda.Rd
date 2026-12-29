@@ -452,7 +452,19 @@ A maihda_model object containing:
     \code{threshold = "symmetric2"}), since a covariate far from zero or on a large
     or tiny scale can stall the optimiser, and is returned in the formula's own
     terms with the gradient and Hessian of that fit, which give its standard
-    errors; a fit given a \code{start} is made as the formula stands. An lme4
+    errors; a fit given a \code{start} is made as the formula stands. With a link
+    other than the log, an lme4 fit of a \code{Gamma()} model, and from \pkg{lme4}
+    2.1-0 on also of an \code{inverse.gaussian()} or a non-identity
+    \code{gaussian()} one, is made on the outcome divided by its mean, the scale
+    lme4's starting values and steps suit, and returned in the unit of the data. In
+    that unit you give \code{start}, \code{offset}, \code{etastart} and
+    \code{mustart}; a \code{control} acts on the divided outcome. Where lme4 cannot
+    do this, the fit is that to the outcome as it stands, with a warning that it can
+    be far from the best one. \code{update()}, \code{lme4::refit()} and
+    \code{lme4::bootMer()} fit the outcome as it stands, and so does
+    \code{\link{calculate_pcv}(bootstrap = TRUE)} for models fitted with
+    \code{nAGQ = 0}. For an outcome with a mean far from 1 they can end far from the
+    best fit or stop: divide the outcome by its mean yourself before you use them. An lme4
     fit's call gives its control as a call to \code{lme4::lmerControl()} or
     \code{lme4::glmerControl()}, so \code{lme4::bootMer()} and
     \code{confint(method = "boot")} refit it as they refit lme4's own fits. A
@@ -504,12 +516,14 @@ A maihda_model object containing:
     stop of its optimiser (\code{xtol_rel = 1e-5}, \code{ftol_abs = 1e-10}) unless you
     pass a \code{control}, a \code{glmer()} fit by its second stage with the control
     of its call. A fit from your own \code{start} and a \code{glmer.nb()} fit are not
-    fitted again.
+    fitted again. For a model fitted to the outcome divided by its mean (see
+    \code{model}) all of this is read from that fit, so the unit of the outcome does
+    not decide it.
     lme4's singular-fit test, a diagonal entry of a random-effect block's relative
-    Cholesky factor below 1e-4, is taken in the same units and can fire on a block
-    with a slope on such a covariate that is not at the boundary: in an lmer fit, or a
-    glmer fit with \code{nAGQ} of 1 or more, outside a longitudinal model, a block with
-    a slope is at the boundary when a diagonal entry of its factor with the terms
+    Cholesky factor below 1e-4, is taken in the units of the covariates too and can fire
+    on a block with a slope on such a covariate that is not at the boundary: in an lmer
+    fit, or a glmer fit with \code{nAGQ} of 1 or more, outside a longitudinal model, a
+    block with a slope is at the boundary when a diagonal entry of its factor with the terms
     centred and scaled (in a block without an intercept, divided by their root mean
     square) is below 0.01, and lme4's own verdict is \code{lme4_singular} where the
     two differ. A fit with a \code{diag()}, \code{cs()} or \code{ar1()} block keeps
