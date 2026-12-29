@@ -969,6 +969,8 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # A group's row is its VPC, so a family without one is refused here: met inside the
   # per-group fits it would report every group as a failed fit.
   maihda_check_vpc_family(fam_obj, engine, "compare_maihda_groups()")
+  # So are weights that lme4 cannot apply, on the rows of any group.
+  maihda_refuse_negbin_weights(engine, fam_obj, weights_value, rows = grouped_rows)
   # The model a group whose outcome has one value is skipped for, or NULL.
   constant_binary_model <- maihda_constant_binary_model(engine, fam_obj)
   # Under the automatic family, a group whose outcome has one value is skipped

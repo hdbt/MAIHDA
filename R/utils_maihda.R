@@ -3635,6 +3635,41 @@ maihda_refuse_lme4_scaling <- function(engine, dot_vals) {
        "scale(income) or I(income / 1000).", call. = FALSE)
 }
 
+# Refuse prior weights other than 1 on a negative-binomial lme4 model. lme4 multiplies only the
+# first term of that family's log density by the weights (negativeBinomialDist::aic() in its
+# src/glmFamily.cpp), so what glmer() and glmer.nb() maximise is no likelihood: the
+# between-stratum variance often comes out as 0, and theta far off, with at most lme4's message
+# on a singular fit. With a given theta and nAGQ > 1, lme4 before 2.1-0 has the estimates right,
+# but not the term that completes the log-likelihood in maihda_ic()
+# (maihda_glmer_saturated_loglik()). MASS::neg.bin() is not concerned: lme4 does not know its
+# name, "Negative Binomial", and calls the family's own R functions. Every weight on `rows`
+# counts, the rows the call selects (NULL for all), also where a missing value seems to drop the
+# row: lme4 fits it beside is.na(x), or under na.action = na.pass. Shared by fit_maihda() and
+# compare_maihda_groups(), as maihda_refuse_engine_dots() is.
+maihda_refuse_negbin_weights <- function(engine, family, weights, rows = NULL) {
+  # `==`, as where the engine is chosen: to identical(), a string with a name is another one.
+  # lme4 has an error of its own for a list.
+  if (!isTRUE(engine == "lme4") || is.null(weights) || !is.atomic(weights) ||
+      !identical(maihda_normalize_family_name(family$family), "negbinomial")) {
+    return(invisible(TRUE))
+  }
+  # lme4 reads TRUE / FALSE, text and the codes of a factor as numbers. A row without a weight
+  # is not fitted.
+  weights <- suppressWarnings(as.numeric(weights))
+  if (!is.null(rows)) {
+    weights <- weights[rows]
+  }
+  if (all(abs(weights - 1) <= sqrt(.Machine$double.eps), na.rm = TRUE)) {
+    return(invisible(TRUE))
+  }
+  stop("engine = \"lme4\" cannot fit a negative-binomial model with 'weights' other than 1: ",
+       "lme4 applies them to only one term of the log-likelihood and returns a wrong model, ",
+       "often with a between-stratum variance of 0. If each weight is a number of rows, ",
+       "repeat the rows instead, as in data[rep(seq_len(nrow(data)), w), ]. engine = \"brms\" ",
+       "takes any weights, with family = \"negbinomial\" and the outcome written as ",
+       "y | weights(w).", call. = FALSE)
+}
+
 # `text`, what an lme4 fit raises or prints, without the advice to set autoscale = TRUE that
 # lme4's warning about covariates on very different scales ends with, which
 # maihda_refuse_lme4_scaling() refuses. The advice to rescale them stays. Any other text

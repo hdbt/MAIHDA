@@ -90,6 +90,11 @@
 #'   supplied theta. With lme4 an estimated theta needs \code{nAGQ} of 0 or 1:
 #'   \code{glmer.nb()} mis-estimates theta under adaptive quadrature, so
 #'   \code{nAGQ > 1} is an error there (a fixed theta is not affected).
+#'   Whether theta is estimated or supplied, the lme4 engine takes no \code{weights}
+#'   other than 1 for this family: lme4 applies them to only one term of the
+#'   log-likelihood. Where each weight is a number of rows, repeat the rows, as in
+#'   \code{data[rep(seq_len(nrow(data)), w), ]}. \code{engine = "brms"} takes any
+#'   weights, written in the formula as \code{y | weights(w)}.
 #'   \code{family = "ordinal"} (alias \code{"cumulative"}; or
 #'   \code{\link{maihda_cumulative}("probit")} / \code{brms::cumulative()} for a
 #'   non-logit link) fits a cumulative (proportional-odds) model for an
@@ -391,7 +396,8 @@
 #'   example \code{I(income / 1000)} or \code{scale(income)}, which also centres.
 #'   The lme4-style \code{weights} (precision weights),
 #'   \code{subset}, and \code{offset} arguments are honoured only by the
-#'   \code{lme4} engine, which applies them directly. The exception is a model whose
+#'   \code{lme4} engine, which applies them directly (no \code{weights} for a
+#'   negative-binomial model, see \code{family}). The exception is a model whose
 #'   dispersion \pkg{lme4} estimates, as 2.1-0 and later do by default for a
 #'   \code{Gamma()}, an \code{inverse.gaussian()} or a non-identity \code{gaussian()}
 #'   family: its weights are divided by their mean over the fitted rows. Only their ratios
@@ -1061,6 +1067,7 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
          "approximation), or fix theta with family = MASS::negative.binomial(theta).",
          call. = FALSE)
   }
+  maihda_refuse_negbin_weights(engine, family, weights_value, rows = subset_value)
 
   # Recode a two-level (Bernoulli) response to 0/1 (glmer and brms bernoulli both
   # accept 0/1). Aggregated binomial responses -- cbind(success, failure) or

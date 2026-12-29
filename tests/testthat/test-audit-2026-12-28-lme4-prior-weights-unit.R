@@ -137,9 +137,7 @@ test_that("only the weights of a model whose dispersion lme4 estimates are scale
     list(weighted_fit("gaussian"), log_link),
     list(fit(y ~ 1 + (1 | stratum), stats::gaussian()), stats::gaussian()),
     list(fit(count ~ 1 + (1 | stratum), stats::poisson(), nAGQ = 0), stats::poisson()),
-    list(fit(share ~ 1 + (1 | stratum), stats::binomial(), nAGQ = 0), stats::binomial()),
-    list(fit(count ~ 1 + (1 | stratum), MASS::negative.binomial(4), nAGQ = 0),
-         MASS::negative.binomial(4)))
+    list(fit(share ~ 1 + (1 | stratum), stats::binomial(), nAGQ = 0), stats::binomial()))
   if (estimates_dispersion) {
     held <- lme4::glmerControl(disp_method = "old/buggy")
     # R matches a shorter name to `control` too.
