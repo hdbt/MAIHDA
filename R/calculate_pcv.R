@@ -1612,6 +1612,10 @@ maihda_pcv_attribution_setup <- function(data, outcome, vars, engine, family,
   context <- maihda_validate_context(context, data)
   covariates <- maihda_validate_pcv_covariates(covariates, vars, outcome, context,
                                                attr(data, "strata_vars"), fn)
+  # Not evaluated when it was left out: the caller may have been given no engine either.
+  if (!engine_missing) {
+    engine <- maihda_plain_engine(engine)
+  }
   # Sampling weights select the design-weighted engine, mirroring fit_maihda();
   # the weight column joins the complete-case filter below so all fits share one
   # analytic sample.

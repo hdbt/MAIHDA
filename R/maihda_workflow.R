@@ -494,6 +494,11 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
   # context random effect, so context is rejected per-engine in the handshakes
   # below (mirroring fit_maihda()).
 
+  # Not assigned when it is left out: missing(engine) is asked below.
+  if (!missing(engine)) {
+    engine <- maihda_plain_engine(engine)
+  }
+
   # Sampling weights select the design-weighted engine, mirroring fit_maihda():
   # the default engine switches to "wemix" (with a message), an explicit lme4 is
   # an error, and the wemix-incompatible workflow options fail early with

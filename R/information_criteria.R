@@ -747,9 +747,10 @@ maihda_glmer_quadrature_complete <- function(fit) {
 # a direct integration equals this term to 2e-4 for Poisson, aggregated binomial and
 # negative-binomial fits. It does not depend on mu, and lme4's own response module
 # gives it at the fitted state as (sum(devResid) - aic) / 2 -- equal to the explicit
-# dpois / dbinom / dnbinom sums at mu = y to 1e-12, prior weights included. Exactly 0
-# for Bernoulli outcomes, whose saturated likelihood is 1 (the difference is only
-# rounding there, so it is snapped to 0). NA when it cannot be read.
+# dpois / dbinom / dnbinom sums at mu = y to 1e-12, with prior weights too, except those
+# of a negative binomial (see maihda_refuse_negbin_weights()). Exactly 0 for Bernoulli
+# outcomes, whose saturated likelihood is 1 (the difference is only rounding there, so it
+# is snapped to 0). NA when it cannot be read.
 maihda_glmer_saturated_loglik <- function(fit) {
   tryCatch({
     aic <- fit@resp$aic()
