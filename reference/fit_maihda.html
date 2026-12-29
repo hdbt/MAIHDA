@@ -187,6 +187,11 @@ only; not supported by the wemix engine). A fixed-theta
 supplied theta. With lme4 an estimated theta needs <code>nAGQ</code> of 0 or 1:
 <code>glmer.nb()</code> mis-estimates theta under adaptive quadrature, so
 <code>nAGQ &gt; 1</code> is an error there (a fixed theta is not affected).
+Whether theta is estimated or supplied, the lme4 engine takes no <code>weights</code>
+other than 1 for this family: lme4 applies them to only one term of the
+log-likelihood. Where each weight is a number of rows, repeat the rows, as in
+<code>data[rep(seq_len(nrow(data)), w), ]</code>. <code>engine = "brms"</code> takes any
+weights, written in the formula as <code>y | weights(w)</code>.
 <code>family = "ordinal"</code> (alias <code>"cumulative"</code>; or
 <code><a href="maihda_cumulative.html">maihda_cumulative</a>("probit")</code> / <code><a href="https://paulbuerkner.com/brms/reference/brmsfamily.html" class="external-link">brms::cumulative()</a></code> for a
 non-logit link) fits a cumulative (proportional-odds) model for an
@@ -513,13 +518,18 @@ allow for. Rescale covariates in the formula or in <code>data</code> instead, fo
 example <code>I(income / 1000)</code> or <code>scale(income)</code>, which also centres.
 The lme4-style <code>weights</code> (precision weights),
 <code>subset</code>, and <code>offset</code> arguments are honoured only by the
-<code>lme4</code> engine, which applies them directly. The exception is a model whose
+<code>lme4</code> engine, which applies them directly (no <code>weights</code> for a
+negative-binomial model, see <code>family</code>). The exception is a model whose
 dispersion <span class="pkg">lme4</span> estimates, as 2.1-0 and later do by default for a
 <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">Gamma()</a></code>, an <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">inverse.gaussian()</a></code> or a non-identity <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code>
 family: its weights are divided by their mean over the fitted rows. Only their ratios
 then matter: they are not counts of rows, and a row that stands for several has to be
 repeated. The dispersion, <code>sigma(fit$model)^2</code>, is that of a row of average
-weight. The <code>wemix</code>, <code>ordinal</code>, and <code>brms</code> engines reject all three
+weight. A row whose weight is missing, zero, negative or not finite is left out of the
+fit. <code>TRUE</code> and <code>FALSE</code> count as 1 and 0, a time span and text that holds
+numbers are read as numbers, and blank text and <code>"NA"</code> are missing weights; a
+factor, a list and other text in a row of the model are an error.
+The <code>wemix</code>, <code>ordinal</code>, and <code>brms</code> engines reject all three
 arguments: none takes them as a top-level fitting argument (brms in particular
 expects weighting/offset as formula addition terms, <code>weights(.)</code> /
 <code>offset(.)</code>, and design weights via <code>sampling_weights</code>). Prefilter

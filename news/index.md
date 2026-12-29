@@ -102,6 +102,17 @@
   cumulative brms fits keep that interval. On lme4 the bars take the
   variance estimates as known and run short of 95% where the stratum
   variance is estimated near zero.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  read lme4 `weights` given as `TRUE` / `FALSE`, text or a time span as
+  numbers, so a row of weight 0 is left out, with a warning. It stayed
+  in the fit, where it made the variances, the VPC and the PCV of a
+  Gaussian model wrong, and counted toward the default family and the
+  auto-bin cut-points.
+  [`maihda_describe()`](https://hdbt.github.io/MAIHDA/reference/maihda_describe.md)
+  takes such weights too. A factor, a list and other text in a row of
+  the model stop with an error that says so.
 - [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
   divides the `weights` of a Gamma, inverse Gaussian or non-identity
   Gaussian model by their mean over the fitted rows where lme4 estimates
@@ -244,6 +255,26 @@
 - `plot_prediction_deviation_panels(data = )` stops on an lme4 fit made
   with such a `control`: its intervals for the supplied rows were wrong
   and, with one covariate, its predictions too.
+- [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) and
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md)
+  refuse `weights` other than 1 for a negative binomial model with
+  `engine = "lme4"`: lme4 applies them to only one term of the
+  log-likelihood, and the between-stratum variance came out wrong, often
+  as 0. Repeat the rows where each weight is a number of rows, or use
+  `engine = "brms"` with `y | weights(w)`.
+- An `engine` that has a name, as `settings["engine"]` does, counts as
+  the plain string in
+  [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md),
+  [`compare_maihda_groups()`](https://hdbt.github.io/MAIHDA/reference/compare_maihda_groups.md),
+  [`stepwise_pcv()`](https://hdbt.github.io/MAIHDA/reference/stepwise_pcv.md)
+  and
+  [`pcv_importance()`](https://hdbt.github.io/MAIHDA/reference/pcv_importance.md).
+  Their checks of the engine did not apply to it: with
+  `sampling_weights`, `"lme4"` and `"ordinal"` fitted the model without
+  the weights and reported it as weighted, `estimation = "ML"` took the
+  PCV from the REML variances, and some valid calls stopped.
 - [`summary()`](https://rdrr.io/r/base/summary.html),
   [`tidy()`](https://generics.r-lib.org/reference/tidy.html) and
   [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)

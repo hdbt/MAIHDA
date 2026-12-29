@@ -138,7 +138,12 @@ fit_maihda(
   `glmer()`, honouring the supplied theta. With lme4 an estimated theta
   needs `nAGQ` of 0 or 1: `glmer.nb()` mis-estimates theta under
   adaptive quadrature, so `nAGQ > 1` is an error there (a fixed theta is
-  not affected). `family = "ordinal"` (alias `"cumulative"`; or
+  not affected). Whether theta is estimated or supplied, the lme4 engine
+  takes no `weights` other than 1 for this family: lme4 applies them to
+  only one term of the log-likelihood. Where each weight is a number of
+  rows, repeat the rows, as in `data[rep(seq_len(nrow(data)), w), ]`.
+  `engine = "brms"` takes any weights, written in the formula as
+  `y | weights(w)`. `family = "ordinal"` (alias `"cumulative"`; or
   [`maihda_cumulative`](https://hdbt.github.io/MAIHDA/reference/maihda_cumulative.md)`("probit")`
   /
   [`brms::cumulative()`](https://paulbuerkner.com/brms/reference/brmsfamily.html)
@@ -515,30 +520,36 @@ fit_maihda(
   example `I(income / 1000)` or `scale(income)`, which also centres. The
   lme4-style `weights` (precision weights), `subset`, and `offset`
   arguments are honoured only by the `lme4` engine, which applies them
-  directly. The exception is a model whose dispersion lme4 estimates, as
-  2.1-0 and later do by default for a
+  directly (no `weights` for a negative-binomial model, see `family`).
+  The exception is a model whose dispersion lme4 estimates, as 2.1-0 and
+  later do by default for a
   [`Gamma()`](https://rdrr.io/r/stats/family.html), an
   [`inverse.gaussian()`](https://rdrr.io/r/stats/family.html) or a
   non-identity [`gaussian()`](https://rdrr.io/r/stats/family.html)
   family: its weights are divided by their mean over the fitted rows.
   Only their ratios then matter: they are not counts of rows, and a row
   that stands for several has to be repeated. The dispersion,
-  `sigma(fit$model)^2`, is that of a row of average weight. The `wemix`,
-  `ordinal`, and `brms` engines reject all three arguments: none takes
-  them as a top-level fitting argument (brms in particular expects
-  weighting/offset as formula addition terms, `weights(.)` /
-  `offset(.)`, and design weights via `sampling_weights`). Prefilter
-  `data` instead of using `subset` on those engines. On
-  `engine = "brms"` the response may carry the `trials()` and
-  [`weights()`](https://rdrr.io/r/stats/weights.html) addition terms
-  (`y | trials(n)`, `y | weights(w)`); any other – `se()`, `rate()`,
-  `cens()`, [`trunc()`](https://rdrr.io/r/base/Round.html), `mi()`, ...
-  – is refused, since the VPC, predictions and summaries do not model
-  it. Write an exposure as `+ offset(log(expo))` rather than
-  `rate(expo)`: for a Poisson model the same model, which they do (for a
-  negative binomial, brms's `rate()` also scales the shape by the
-  exposure, which the offset does not). An `engine = "brms"` fit without
-  a `seed` takes its sampler seed from R's random-number stream, so
+  `sigma(fit$model)^2`, is that of a row of average weight. A row whose
+  weight is missing, zero, negative or not finite is left out of the
+  fit. `TRUE` and `FALSE` count as 1 and 0, a time span and text that
+  holds numbers are read as numbers, and blank text and `"NA"` are
+  missing weights; a factor, a list and other text in a row of the model
+  are an error. The `wemix`, `ordinal`, and `brms` engines reject all
+  three arguments: none takes them as a top-level fitting argument (brms
+  in particular expects weighting/offset as formula addition terms,
+  `weights(.)` / `offset(.)`, and design weights via
+  `sampling_weights`). Prefilter `data` instead of using `subset` on
+  those engines. On `engine = "brms"` the response may carry the
+  `trials()` and [`weights()`](https://rdrr.io/r/stats/weights.html)
+  addition terms (`y | trials(n)`, `y | weights(w)`); any other –
+  `se()`, `rate()`, `cens()`,
+  [`trunc()`](https://rdrr.io/r/base/Round.html), `mi()`, ... – is
+  refused, since the VPC, predictions and summaries do not model it.
+  Write an exposure as `+ offset(log(expo))` rather than `rate(expo)`:
+  for a Poisson model the same model, which they do (for a negative
+  binomial, brms's `rate()` also scales the shape by the exposure, which
+  the offset does not). An `engine = "brms"` fit without a `seed` takes
+  its sampler seed from R's random-number stream, so
   [`set.seed()`](https://rdrr.io/r/base/Random.html) before the call
   reproduces it, with the chains run in parallel (`cores > 1`) as well.
 
