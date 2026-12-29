@@ -80,7 +80,11 @@ or individual level.</p>
 
 <dt id="arg-newdata">newdata<a class="anchor" aria-label="anchor" href="#arg-newdata"></a></dt>
 <dd><p>Optional data frame for making predictions. If NULL, uses the
-original data from model fitting.</p></dd>
+original data from model fitting. A number that a formula term takes from the
+data, such as the mean in <code>I((age - mean(age))^2)</code>, is that of the fitted
+data. A term whose value in a row depends on the other rows in another way, such
+as <code>rank(age)</code>, is an error for rows other than the fitted ones: compute it
+as a column of the data before fitting.</p></dd>
 
 
 <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>

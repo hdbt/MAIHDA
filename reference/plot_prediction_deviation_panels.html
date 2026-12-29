@@ -167,7 +167,10 @@ the column a bare model's <code>weights =</code> argument names (<code><a href="
 <code>lmer()</code>, <code><a href="https://rdrr.io/pkg/MASS/man/polr.html" class="external-link">MASS::polr()</a></code>, ...) – or else from the fitted row with
 the same row name and prediction (a <code><a href="fit_maihda.html">fit_maihda()</a></code> model stores its
 weights as values). If any plotted row's weight cannot be found, every row is
-weighted equally, with a warning.</p></dd>
+weighted equally, with a warning. The formula's terms are evaluated on these rows
+as in <code><a href="predict_maihda.html">predict_maihda</a></code>; a <span class="pkg">WeMix</span> or <span class="pkg">glmmTMB</span> fit made
+outside <code><a href="fit_maihda.html">fit_maihda</a></code>, and an expression inside a smooth of <span class="pkg">mgcv</span>,
+as in <code>s(age / max(age))</code>, take numbers such as a mean from these rows.</p></dd>
 
 
 <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>

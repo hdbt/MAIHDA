@@ -322,6 +322,29 @@
   [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md) gave
   no PCV, and out of a growth model’s time centring. Fits other than
   brms store the formula without it.
+- Predictions for supplied rows, the VPC over time of a count growth
+  model and growth trajectories keep the numbers a formula term takes
+  from the fitted data, as in `I((age - mean(age))^2)`,
+  `I(scale(age)^2)` or `offset(log(pop / mean(pop)))`; they were worked
+  out again from the rows predicted, so that one new row was its own
+  mean. Where brms dropped rows with a missing value, the predictions of
+  a brms fit for its own rows change too, the stratum predictions
+  included. A term whose value in a row depends on the other rows in
+  another way, such as `rank(age)`, stops there with an error that names
+  it, and the default
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) of a growth
+  model leaves the trajectories out with a warning.
+- With `engine = "brms"`, a factor that a formula term builds from the
+  data, as `reorder(land, age)` or
+  `relevel(land, ref = names(which.max(table(land))))`, keeps the levels
+  of the fit and their order in predictions for supplied rows; where
+  those rows gave another order, a level got the coefficient of another
+  one.
+- In a growth model, a time term that takes a number from outside the
+  data, as `I((wave - centre)^2)`, `splines::ns(wave, knots = k)` or
+  `sin(2 * pi * month / 12)`, follows the time in the VPC over time of a
+  count model and in the trajectories; there it was held at its values
+  in the fitted rows.
 - [`maihda_table()`](https://hdbt.github.io/MAIHDA/reference/maihda_table.md)
   on a [`maihda()`](https://hdbt.github.io/MAIHDA/reference/maihda.md)
   analysis stops on the options of

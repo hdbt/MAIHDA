@@ -69,7 +69,13 @@ plot_prediction_deviation_panels(
   else from the fitted row with the same row name and prediction (a
   [`fit_maihda()`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md)
   model stores its weights as values). If any plotted row's weight
-  cannot be found, every row is weighted equally, with a warning.
+  cannot be found, every row is weighted equally, with a warning. The
+  formula's terms are evaluated on these rows as in
+  [`predict_maihda`](https://hdbt.github.io/MAIHDA/reference/predict_maihda.md);
+  a WeMix or glmmTMB fit made outside
+  [`fit_maihda`](https://hdbt.github.io/MAIHDA/reference/fit_maihda.md),
+  and an expression inside a smooth of mgcv, as in `s(age / max(age))`,
+  take numbers such as a mean from these rows.
 
 - type:
 
