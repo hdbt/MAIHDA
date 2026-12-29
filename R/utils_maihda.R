@@ -3658,23 +3658,28 @@ maihda_check_weights_conflict <- function(sampling_weights, dot_vals) {
 }
 
 # lme4 PRECISION weights (weights=) that are zero -- or negative / non-finite --
-# carry no information, but lmer does NOT drop such a row: it returns a degenerate
-# fit (logLik -Inf, NA gradient) while the residual-variance helper silently
-# discards the zero weight and still reports a finite VPC, so the variance
-# estimates differ materially from fitting after removing the row. Map those
-# weights to NA -- the case lme4 DOES drop, reproducing the row-removed fit
-# exactly -- so binary/ordinal (family) detection, strata auto-binning, the
-# analytic-size checks (min_group_n), and the fit all key off the SAME analytic
-# sample. Only the lme4 path takes precision weights; wemix/brms/ordinal reject
-# them, so this is a no-op there (and for a NULL / non-numeric / wrong-length
-# value). Returns the (possibly remapped) weights and warns once -- tagged with
-# `fn` -- when any row is remapped. Shared by fit_maihda(), compare_maihda_groups()
-# and maihda() so the three cannot drift apart: the high-level APIs had each
-# re-derived the analytic sample WITHOUT this normalization, letting an invalid
-# precision weight flip the detected family/engine and inflate a group's analytic n.
-maihda_normalize_precision_weights <- function(weights_value, n, engine, fn) {
-  if (identical(engine, "wemix") || identical(engine, "brms") ||
-      !is.numeric(weights_value) || length(weights_value) != n) {
+# carry no information, but lmer does NOT drop such a row: its criterion is then Inf
+# whatever the variances are, and it returns its starting value, a raw spread of the
+# outcome that ignores the weights and counts the row (logLik -Inf, NA gradient),
+# while the residual-variance helper silently discards the zero weight and still
+# reports a finite VPC. Map those weights to NA -- the case lme4 DOES drop,
+# reproducing the row-removed fit exactly -- so binary/ordinal (family) detection,
+# strata auto-binning, the analytic-size checks (min_group_n), and the fit all key off
+# the SAME analytic sample. The weights are read as numbers first
+# (maihda_weights_as_numbers(), which is given `rows`). Only the lme4 path takes
+# precision weights; wemix and brms reject them, so this is a no-op there, and for a NULL
+# value. Weights of the wrong length are left for lme4 to refuse. Returns the (possibly
+# remapped) weights and warns once -- tagged with `fn` -- when any row is remapped.
+# Shared by fit_maihda(), compare_maihda_groups(), maihda() and maihda_describe() so the
+# four cannot drift apart: the high-level APIs had each re-derived the analytic sample
+# WITHOUT this normalization, letting an invalid precision weight flip the detected
+# family/engine and inflate a group's analytic n.
+maihda_normalize_precision_weights <- function(weights_value, n, engine, fn, rows = NULL) {
+  if (is.null(weights_value) || identical(engine, "wemix") || identical(engine, "brms")) {
+    return(weights_value)
+  }
+  weights_value <- maihda_weights_as_numbers(weights_value, fn, rows)
+  if (length(weights_value) != n) {
     return(weights_value)
   }
   bad_w <- !is.na(weights_value) & !(is.finite(weights_value) & weights_value > 0)
@@ -3688,6 +3693,48 @@ maihda_normalize_precision_weights <- function(weights_value, n, engine, fn) {
   weights_value
 }
 
+# Precision weights as numbers. lme4 applies as.numeric() to weights of any type, so TRUE / FALSE
+# (a row filter), a time span and text ("12") pass for weights there too. Numbers come back as
+# they are. Blank text, "NA" and "NaN" are missing weights, as as.numeric() has them; lme4 itself
+# stops on them. Other text that is no number, such as "1,234", would become a missing weight
+# too, and its row would leave the fit without a word: it is an error, as are a factor, whose
+# codes are no weights, and a list or anything else that holds no numbers. Only a row of the
+# model counts for that: `rows` says which rows are in it whatever they weigh. It is evaluated
+# where there is such text and nowhere else.
+maihda_weights_as_numbers <- function(weights, fn, rows = NULL) {
+  if (is.numeric(weights)) {
+    return(weights)
+  }
+  if (!is.atomic(weights) || is.factor(weights) || is.complex(weights)) {
+    stop(fn, ": 'weights' must be numbers, not an object of class \"", class(weights)[1L], "\".",
+         if (is.factor(weights)) " Convert the factor with as.numeric(as.character(.)).",
+         call. = FALSE)
+  }
+  no_number <- maihda_weights_no_number(weights)
+  if (any(no_number) && length(rows) == length(weights)) {
+    no_number <- no_number & rows
+  }
+  if (any(no_number)) {
+    values <- unique(weights[no_number])
+    stop(fn, ": 'weights' is text that is not a number: ",
+         paste0("\"", utils::head(values, 3), "\"", collapse = ", "),
+         if (length(values) > 3) ", ...", ". ",
+         if (length(weights) == 1L) "Name a column without quotes."
+         else "Convert the column to numbers first.", call. = FALSE)
+  }
+  suppressWarnings(as.numeric(weights))
+}
+
+# Which weights are text that is neither a number nor a missing value.
+maihda_weights_no_number <- function(weights) {
+  if (!is.character(weights)) {
+    return(logical(length(weights)))
+  }
+  numbers <- suppressWarnings(as.numeric(weights))
+  is.na(numbers) & !is.nan(numbers) & !is.na(weights) &
+    !grepl("^\\s*(NA)?\\s*$", weights, useBytes = TRUE)
+}
+
 # The precision weights in `dot_vals`, the engine arguments of the lme4 fit that `fit_call` makes
 # in `fit_env`, divided by their mean over the rows of the fit where lme4 estimates a dispersion
 # with them (maihda_glmer_estimates_dispersion()). lme4 divides the deviance by the sum of the
@@ -3697,28 +3744,24 @@ maihda_normalize_precision_weights <- function(weights_value, n, engine, fn) {
 # and with a sum below the rank of the design the estimates break down. Weights that average 1
 # add up to the number of rows. Only the ratios of precision weights say anything about the rows,
 # so nothing is lost, and the dispersion becomes that of a row of average weight. Weights that
-# average 1 already, and those of every other model, come back as they are.
+# average 1 already, and those of every other model, come back as they are. The weights are
+# numbers above 0 or missing here (maihda_normalize_precision_weights()).
 maihda_scale_precision_weights <- function(dot_vals, fit_call, fit_env, family) {
   weights <- dot_vals[["weights"]]
   control <- maihda_resolve_dot_names(dot_vals, lme4::glmer, c("formula", "data", "family"),
                                       watch = "control")[["control"]]
-  # lme4 reads text and a time span as numbers too. It refuses a factor and a list, and TRUE
-  # and FALSE need no scaling: they average 1 over the rows that count.
-  as_numbers <- is.numeric(weights) || is.character(weights) || inherits(weights, "difftime")
-  if (!as_numbers || !maihda_glmer_estimates_dispersion(family, control)) {
+  if (!maihda_glmer_estimates_dispersion(family, control)) {
     return(weights)
   }
   # The rows are those of lme4's own model frame. What building it raises, the fit raises again.
   fit_call[[1L]] <- quote(lme4::glFormula)
   frame <- tryCatch(suppressMessages(suppressWarnings(eval(fit_call, fit_env)))$fr,
                     error = function(e) NULL)
-  fitted <- suppressWarnings(as.numeric(stats::model.weights(frame)))
-  # A row with a weight of 0 does not count; only text and a time span still have one here.
-  average <- mean(fitted[fitted > 0])
+  average <- mean(as.numeric(stats::model.weights(frame)))
   if (!is.finite(average) || abs(average - 1) <= sqrt(.Machine$double.eps)) {
     return(weights)
   }
-  suppressWarnings(as.numeric(weights)) / average
+  as.numeric(weights) / average
 }
 
 # Logical keep-mask over `n` rows reproducing the row selection lme4/brms apply

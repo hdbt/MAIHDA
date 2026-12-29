@@ -246,29 +246,21 @@ test_that("what lme4 says about the model frame is said once", {
   expect_length(grep("rank deficient", said), 1L)
 })
 
-test_that("what lme4 reads as numbers is scaled, and nothing else", {
+test_that("weights that are not stored as numbers are scaled like numbers", {
   local_mocked_bindings(maihda_glmer_estimates_dispersion = function(...) TRUE)
   d <- weighted_rows()
-  # The weights of the fit that fit_maihda() is about to make.
-  scaled <- function(weights) {
-    fit_env <- list2env(list(data = d, .maihda_arg_weights = weights))
-    formula <- y ~ 1 + (1 | stratum)
-    environment(formula) <- fit_env
-    fit_call <- as.call(list(quote(lme4::lmer), formula = formula, data = quote(data),
-                             weights = quote(.maihda_arg_weights)))
-    maihda_scale_precision_weights(list(weights = weights), fit_call, fit_env, stats::gaussian())
+  weights_of_fit <- function(weights) {
+    d$w <- weights
+    weights_of(quiet(fit_maihda(y ~ 1 + (1 | stratum), d, weights = w)))
   }
-  hours <- as.difftime(d$persons, units = "hours")
-  model <- quiet(fit_maihda(y ~ 1 + (1 | stratum), d, weights = hours))
-  expect_equal(weights_of(model), d$persons / 20, tolerance = 1e-12)
-  expect_equal(scaled(as.character(d$persons)), d$persons / 20, tolerance = 1e-12)
-  # A weight of 0 is no row to divide by.
-  hours[3] <- 0
-  expect_equal(scaled(hours), as.numeric(hours) / mean(d$persons[-3]), tolerance = 1e-12)
-  # As they are: weights that average 1, TRUE and FALSE, what is no number, and a factor, which
-  # lme4 refuses and whose codes are no weights.
-  for (weights in list(d$persons / 20 * (1 + 1e-12), d$persons > 15,
-                       replace(as.character(d$persons), 3, "many"), factor(d$persons))) {
-    expect_identical(scaled(weights), weights)
+  for (weights in list(as.difftime(d$persons, units = "hours"), as.character(d$persons))) {
+    expect_equal(weights_of_fit(weights), d$persons / 20, tolerance = 1e-12)
+    # A row of weight 0 is not in the fit, nor in the mean.
+    weights[3] <- 0
+    expect_equal(weights_of_fit(weights), d$persons[-3] / mean(d$persons[-3]), tolerance = 1e-12)
   }
+  # As they are: weights that average 1, as TRUE does over the rows that count.
+  average_1 <- d$persons / 20 * (1 + 1e-12)
+  expect_identical(weights_of_fit(average_1), average_1)
+  expect_identical(weights_of_fit(d$persons > 15), rep(1, sum(d$persons > 15)))
 })

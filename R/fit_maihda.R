@@ -397,7 +397,11 @@
 #'   family: its weights are divided by their mean over the fitted rows. Only their ratios
 #'   then matter: they are not counts of rows, and a row that stands for several has to be
 #'   repeated. The dispersion, \code{sigma(fit$model)^2}, is that of a row of average
-#'   weight. The \code{wemix}, \code{ordinal}, and \code{brms} engines reject all three
+#'   weight. A row whose weight is missing, zero, negative or not finite is left out of the
+#'   fit. \code{TRUE} and \code{FALSE} count as 1 and 0, a time span and text that holds
+#'   numbers are read as numbers, and blank text and \code{"NA"} are missing weights; a
+#'   factor, a list and other text in a row of the model are an error.
+#'   The \code{wemix}, \code{ordinal}, and \code{brms} engines reject all three
 #'   arguments: none takes them as a top-level fitting argument (brms in particular
 #'   expects weighting/offset as formula addition terms, \code{weights(.)} /
 #'   \code{offset(.)}, and design weights via \code{sampling_weights}). Prefilter
@@ -714,15 +718,19 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
 
   maihda_check_weights_conflict(sampling_weights, dot_vals)
 
-  # Normalize invalid lme4 PRECISION weights (zero / negative / non-finite -> NA,
-  # the case lme4 actually drops) up front, so binary/ordinal detection, strata
-  # auto-binning, and the fit all use the same analytic sample. Shared with
-  # compare_maihda_groups() and maihda() via maihda_normalize_precision_weights()
-  # so the three cannot drift apart. A no-op on the wemix/brms paths (they reject
-  # precision weights below) and when no numeric `weights` was supplied.
-  if (is.numeric(weights_value)) {
+  # Read lme4 PRECISION weights as numbers and normalize invalid ones (zero / negative /
+  # non-finite -> NA, the case lme4 actually drops) up front, so binary/ordinal
+  # detection, strata auto-binning, and the fit all use the same analytic sample. Shared
+  # with compare_maihda_groups(), maihda() and maihda_describe() via
+  # maihda_normalize_precision_weights() so the four cannot drift apart. A no-op on the
+  # wemix/brms paths (they reject precision weights below) and when no `weights` was
+  # supplied.
+  if (!is.null(weights_value)) {
     weights_value <- maihda_normalize_precision_weights(
-      weights_value, nrow(data), engine, "fit_maihda()")
+      weights_value, nrow(data), engine, "fit_maihda()",
+      rows = maihda_strata_bin_rows(formula, data, subset = subset_value,
+                                    offset = offset_value, extra_vars = c(context, id, time),
+                                    engine = engine))
     dot_vals[["weights"]] <- weights_value
   }
 
