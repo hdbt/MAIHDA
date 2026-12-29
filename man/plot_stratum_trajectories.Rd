@@ -39,9 +39,11 @@ converge) over time.
 The fixed part varies with the stratum drawn: the stratum-defining dimensions take
 that stratum's values, so an adjusted growth model's dimension main effects and
 \code{dim:time} interactions are included, while every \emph{other} covariate is
-held at a shared reference profile (mean for a numeric, modal level for a factor).
-The lines are therefore predicted stratum trajectories net of covariate composition,
-excluding the individual-level random effects. For a null growth model the fixed
-part carries no dimension terms and every line shares the one population trajectory.
+held at a shared reference profile (mean for a numeric, modal level for a factor;
+the most frequent value for a numeric whose mean is no level of a term such as
+\code{factor(code)}). The lines are therefore predicted stratum trajectories net of
+covariate composition, excluding the individual-level random effects. For a null
+growth model the fixed part carries no dimension terms and every line shares the one
+population trajectory.
 }
 \keyword{internal}
