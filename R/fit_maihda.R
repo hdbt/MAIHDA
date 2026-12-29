@@ -423,7 +423,19 @@
 #'     \code{threshold = "symmetric2"}), since a covariate far from zero or on a large
 #'     or tiny scale can stall the optimiser, and is returned in the formula's own
 #'     terms with the gradient and Hessian of that fit, which give its standard
-#'     errors; a fit given a \code{start} is made as the formula stands. An lme4
+#'     errors; a fit given a \code{start} is made as the formula stands. With a link
+#'     other than the log, an lme4 fit of a \code{Gamma()} model, and from \pkg{lme4}
+#'     2.1-0 on also of an \code{inverse.gaussian()} or a non-identity
+#'     \code{gaussian()} one, is made on the outcome divided by its mean, the scale
+#'     lme4's starting values and steps suit, and returned in the unit of the data. In
+#'     that unit you give \code{start}, \code{offset}, \code{etastart} and
+#'     \code{mustart}; a \code{control} acts on the divided outcome. Where lme4 cannot
+#'     do this, the fit is that to the outcome as it stands, with a warning that it can
+#'     be far from the best one. \code{update()}, \code{lme4::refit()} and
+#'     \code{lme4::bootMer()} fit the outcome as it stands, and so does
+#'     \code{\link{calculate_pcv}(bootstrap = TRUE)} for models fitted with
+#'     \code{nAGQ = 0}. For an outcome with a mean far from 1 they can end far from the
+#'     best fit or stop: divide the outcome by its mean yourself before you use them. An lme4
 #'     fit's call gives its control as a call to \code{lme4::lmerControl()} or
 #'     \code{lme4::glmerControl()}, so \code{lme4::bootMer()} and
 #'     \code{confint(method = "boot")} refit it as they refit lme4's own fits. A
@@ -475,12 +487,14 @@
 #'     stop of its optimiser (\code{xtol_rel = 1e-5}, \code{ftol_abs = 1e-10}) unless you
 #'     pass a \code{control}, a \code{glmer()} fit by its second stage with the control
 #'     of its call. A fit from your own \code{start} and a \code{glmer.nb()} fit are not
-#'     fitted again.
+#'     fitted again. For a model fitted to the outcome divided by its mean (see
+#'     \code{model}) all of this is read from that fit, so the unit of the outcome does
+#'     not decide it.
 #'     lme4's singular-fit test, a diagonal entry of a random-effect block's relative
-#'     Cholesky factor below 1e-4, is taken in the same units and can fire on a block
-#'     with a slope on such a covariate that is not at the boundary: in an lmer fit, or a
-#'     glmer fit with \code{nAGQ} of 1 or more, outside a longitudinal model, a block with
-#'     a slope is at the boundary when a diagonal entry of its factor with the terms
+#'     Cholesky factor below 1e-4, is taken in the units of the covariates too and can fire
+#'     on a block with a slope on such a covariate that is not at the boundary: in an lmer
+#'     fit, or a glmer fit with \code{nAGQ} of 1 or more, outside a longitudinal model, a
+#'     block with a slope is at the boundary when a diagonal entry of its factor with the terms
 #'     centred and scaled (in a block without an intercept, divided by their root mean
 #'     square) is below 0.01, and lme4's own verdict is \code{lme4_singular} where the
 #'     two differ. A fit with a \code{diag()}, \code{cs()} or \code{ar1()} block keeps
@@ -1185,6 +1199,8 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   searched <- FALSE
   # The warnings and messages an lme4 fit raised, held until its record is made.
   fit_conditions <- NULL
+  # The lme4 fit to the outcome divided by its mean that the returned fit was made from.
+  made_fit <- NULL
   if (engine == "wemix") {
     # Design-weighted pseudo-ML fit. The guard above bans data-masked engine
     # arguments (weights/subset/offset) for wemix, so the remaining dots are plain
@@ -1406,21 +1422,21 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # more, is refitted from more starting points and the fit with the lowest criterion is
   # kept: lmer's default optimiser can stop at a boundary of a random-effect block away
   # from the optimum (see maihda_fit_lmer_growth()).
-  fit_model <- function() {
+  fit_model <- function(call) {
     if (maihda_growth_restarts_apply(fit_fun, longitudinal_info, dot_vals)) {
-      maihda_fit_lmer_growth(fit_call, fit_env, longitudinal_info$id,
+      maihda_fit_lmer_growth(call, fit_env, longitudinal_info$id,
                              time = maihda_lng_time_term(longitudinal_info),
                              time_degree = longitudinal_info$time_degree)
     } else if (maihda_glmer_growth_applies(fit_fun, longitudinal_info, dot_vals)) {
       # A glmer growth model is refitted from more starts and across a bound its first fit
       # can stop at (see maihda_fit_glmer_growth()).
-      maihda_fit_glmer_growth(fit_call, fit_env, longitudinal_info$id)
+      maihda_fit_glmer_growth(call, fit_env, longitudinal_info$id)
     } else if (maihda_glmer_bound_applies(fit_fun, longitudinal_info, dot_vals)) {
       # Any other glmer fit is refitted once from across such a bound, which only a
       # random-effect block with a slope can stop at, and a fit with a slope from searches
       # with its random effects and fixed effects re-expressed (see
       # maihda_fit_glmer_bound()).
-      bound_fit <- maihda_fit_glmer_bound(fit_call, fit_env)
+      bound_fit <- maihda_fit_glmer_bound(call, fit_env)
       searched <<- isTRUE(tryCatch(maihda_lme4_has_slope(bound_fit), error = function(e) FALSE))
       bound_fit
     } else if (maihda_lmer_slopes_apply(fit_fun, longitudinal_info, dot_vals, formula)) {
@@ -1428,31 +1444,36 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
       # carried back from its random-effect blocks' terms centred and scaled, and from a
       # variance at zero where the criterion falls off zero (see maihda_fit_lmer_slopes()).
       searched <<- TRUE
-      maihda_fit_lmer_slopes(fit_call, fit_env)
+      maihda_fit_lmer_slopes(call, fit_env)
     } else {
-      eval(fit_call, fit_env)
+      eval(call, fit_env)
     }
   }
   if (engine == "lme4") {
-    # What the fit raises is held until its record is made (below), and a fit that lme4's
-    # convergence checks flag is refitted once from its estimates, the refit returned when
-    # lme4 accepts it (see maihda_lme4_accepted_refit()); a fit from starting values of the
-    # user's own is left as it is.
-    fitted <- maihda_hold_fit_conditions(fit_model())
     lmm <- identical(fit_fun, quote(lme4::lmer))
     own_start <- "start" %in% names(maihda_resolve_dot_names(
       dot_vals, if (lmm) lme4::lmer else lme4::glmer,
       if (lmm) c("formula", "data") else c("formula", "data", "family"), watch = "start"))
-    if (!own_start) {
-      fitted <- maihda_lme4_accepted_refit(fitted, fit_call, fit_env)
+    # What the fit raises is held until its record is made (below), and a fit that lme4's
+    # convergence checks flag is refitted once from its estimates, the refit returned when
+    # lme4 accepts it (see maihda_lme4_accepted_refit()); a fit from starting values of the
+    # user's own is left as it is.
+    run <- function(call) {
+      fitted <- maihda_hold_fit_conditions(fit_model(call))
+      if (own_start) fitted else maihda_lme4_accepted_refit(fitted, call, fit_env)
     }
+    # A model whose fit depends on the unit of the outcome is fitted to the outcome divided by
+    # its mean and given back in the outcome's unit, `made_fit` the fit as made (see
+    # maihda_fit_outcome_unit()).
+    fitted <- maihda_fit_outcome_unit(fit_call, fit_env, run)
     model <- fitted$value
+    made_fit <- fitted$made
     fit_conditions <- fitted$conditions
     # The call names its control by a binding of `fit_env`, where lme4::bootMer() and
     # confint(method = "boot") do not look (see maihda_lme4_call_control()).
     model@call$control <- maihda_lme4_call_control(model@call$control, fit_env)
   } else {
-    model <- fit_model()
+    model <- fit_model(fit_call)
   }
 
   }
@@ -1461,11 +1482,13 @@ fit_maihda <- function(formula, data, engine = "lme4", family = "gaussian",
   # adequacy caveats so they can be reported by print()/summary(); lme4 surfaces the
   # convergence warnings only once at fit time. longitudinal_info (id / time) lets the
   # adequacy pass compute within-unit residual autocorrelation.
-  diagnostics <- maihda_fit_diagnostics(model, longitudinal_info, searched = searched)
+  diagnostics <- maihda_fit_diagnostics(model, longitudinal_info, searched = searched,
+                                        made = made_fit)
   # What an lme4 fit raised is passed on now, without the warnings of lme4's convergence
   # checks when the record calls the fit converged, or the message of its singular-fit test
   # where the record overrules that (maihda_lme4_conditions_passed_on()).
-  maihda_signal_conditions(maihda_lme4_conditions_passed_on(fit_conditions, diagnostics))
+  maihda_signal_conditions(
+    maihda_lme4_conditions_passed_on(fit_conditions, diagnostics, scaled = !is.null(made_fit)))
 
   # Store the actual analytic model frame so downstream calculations use the
   # same rows as lme4/brms after their NA handling. The wemix and ordinal paths
@@ -1772,9 +1795,11 @@ maihda_lme4_accepted_refit <- function(fitted, fit_call, fit_env, tol = 1e-4) {
 # does not call converged keeps every warning, and so does one whose optimiser reported a
 # failure, which the record never overrules. lme4's message about a singular fit is left out
 # where the record overrules it for a glmer fit with a dispersion (`lme4_singular_units`): print()
-# reports it.
-maihda_lme4_conditions_passed_on <- function(conditions, diagnostics) {
-  if (isTRUE(diagnostics$lme4_singular) && !is.null(diagnostics$lme4_singular_units)) {
+# reports it. It is left out too where the fit raised it on the outcome divided by its mean
+# (`scaled`, maihda_fit_outcome_unit()) and the record does not call the returned fit singular.
+maihda_lme4_conditions_passed_on <- function(conditions, diagnostics, scaled = FALSE) {
+  if ((isTRUE(diagnostics$lme4_singular) && !is.null(diagnostics$lme4_singular_units)) ||
+      (scaled && isFALSE(diagnostics$singular))) {
     conditions <- Filter(function(cnd) {
       !grepl("boundary (singular)", conditionMessage(cnd), fixed = TRUE)
     }, conditions)
