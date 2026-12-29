@@ -425,7 +425,11 @@ dispersion \pkg{lme4} estimates, as 2.1-0 and later do by default for a
 family: its weights are divided by their mean over the fitted rows. Only their ratios
 then matter: they are not counts of rows, and a row that stands for several has to be
 repeated. The dispersion, \code{sigma(fit$model)^2}, is that of a row of average
-weight. The \code{wemix}, \code{ordinal}, and \code{brms} engines reject all three
+weight. A row whose weight is missing, zero, negative or not finite is left out of the
+fit. \code{TRUE} and \code{FALSE} count as 1 and 0, a time span and text that holds
+numbers are read as numbers, and blank text and \code{"NA"} are missing weights; a
+factor, a list and other text in a row of the model are an error.
+The \code{wemix}, \code{ordinal}, and \code{brms} engines reject all three
 arguments: none takes them as a top-level fitting argument (brms in particular
 expects weighting/offset as formula addition terms, \code{weights(.)} /
 \code{offset(.)}, and design weights via \code{sampling_weights}). Prefilter

@@ -727,18 +727,24 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
   # below, exactly where fit_maihda() refuses it -- otherwise a zero precision weight
   # would first warn about a sample this call is never going to fit.
   maihda_check_weights_conflict(sampling_weights, dot_vals)
-  # Normalize invalid lme4 precision weights (zero / negative / non-finite -> NA,
-  # the rows lme4 drops) BEFORE family/engine detection, the shared-strata binning,
-  # the per-group analytic-size guard (min_group_n), and the per-group fits -- so all
+  # Read lme4 precision weights as numbers and normalize invalid ones (zero / negative /
+  # non-finite -> NA, the rows lme4 drops) BEFORE family/engine detection, the shared-strata
+  # binning, the per-group analytic-size guard (min_group_n), and the per-group fits -- so all
   # of them key off the same analytic sample the engine fits, exactly as fit_maihda()
   # does. Without it a zero-weight row carrying an out-of-sample outcome value flipped
   # the detected family (e.g. gaussian instead of binomial) and inflated a group's
   # analytic n past min_group_n. Updates both `weights_value` (feeding detect_weights
   # and the size guard's slice) and dot_vals$weights (sliced to each per-group fit).
-  if (is.numeric(weights_value)) {
+  # Text that is no number is an error of its group's fit, not of the comparison, so it is left
+  # for the loop over the groups (`rows` holds no row here). Its row counts until then.
+  text_weights <- if (is.character(weights_value)) weights_value
+  if (!is.null(weights_value)) {
     weights_value <- maihda_normalize_precision_weights(
-      weights_value, n_full, engine, "compare_maihda_groups()")
+      weights_value, n_full, engine, "compare_maihda_groups()", rows = rep(FALSE, n_full))
     dot_vals[["weights"]] <- weights_value
+  }
+  if (!is.null(text_weights)) {
+    weights_value[maihda_weights_no_number(text_weights)] <- 1
   }
   # The rest of the refusals fit_maihda() makes before it fits, made ONCE here
   # instead: per-group, each becomes a "fit failed" status row and a warning, so a
@@ -1239,6 +1245,14 @@ compare_maihda_groups <- function(formula, data, group, engine = "lme4",
     # canonical single-stratum model. Both share the fit/summary/error plumbing.
     fit_obj <- tryCatch(
       {
+        # The fit gets numbers, so a weight that is no number is refused for it here.
+        if (!is.null(text_weights)) {
+          maihda_weights_as_numbers(
+            text_weights[idx], "fit_maihda()",
+            rows = maihda_lme4_rows(fit_formula, sub, subset = slice_full(subset_value, idx),
+                                    offset = slice_full(offset_value, idx),
+                                    extra_vars = context))
+        }
         # Pass the per-group SLICED dot values (not the raw full-length `...`) so
         # weights/subset/offset align with this group's rows.
         if (do_cc) {

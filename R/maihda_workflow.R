@@ -567,15 +567,17 @@ maihda <- function(formula, data, group = NULL, context = NULL, engine = "lme4",
     dots_eval[["subset"]] <- maihda_normalize_subset(dots_eval[["subset"]], nrow(data),
                                                      rownames(data))
   }
-  # Normalize invalid lme4 precision weights (zero / negative / non-finite -> NA)
-  # BEFORE the ordinal engine pre-detection below and before forwarding to the
-  # derived null/adjusted fits, so the engine choice and every derived fit key off
+  # Read lme4 precision weights as numbers and normalize invalid ones (zero / negative /
+  # non-finite -> NA) BEFORE the ordinal engine pre-detection below and before forwarding
+  # to the derived null/adjusted fits, so the engine choice and every derived fit key off
   # the same analytic sample fit_maihda() fits. Without it a zero-weight row carrying
   # a third ordered level wrongly selected engine = "ordinal", which then errored
   # against the (binary) analytic sample. Mirrors fit_maihda()/compare_maihda_groups().
-  if (is.numeric(dots_eval[["weights"]])) {
+  if (!is.null(dots_eval[["weights"]])) {
     dots_eval[["weights"]] <- maihda_normalize_precision_weights(
-      dots_eval[["weights"]], nrow(data), engine, "maihda()")
+      dots_eval[["weights"]], nrow(data), engine, "maihda()",
+      rows = maihda_lme4_rows(formula, data, subset = dots_eval[["subset"]],
+                              offset = dots_eval[["offset"]], extra_vars = c(context, id, time)))
   }
   # 'seed' is a FORMAL of maihda() (the response-scale VPC simulation seed), so it
   # never lands in `...` and is never forwarded to brms::brm(). fit_maihda() has

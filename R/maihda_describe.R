@@ -344,14 +344,16 @@ maihda_describe <- function(x, data = NULL, context = NULL, family = NULL,
       rlang::eval_tidy(weights_quo, data = data),
       error = function(e) stop("maihda_describe(): could not evaluate 'weights' ",
                                "in the data: ", conditionMessage(e), call. = FALSE))
-    if (!is.numeric(weights_value) || length(weights_value) != nrow(data)) {
+    if (length(weights_value) != nrow(data)) {
       stop("'weights' must be a numeric vector with one value per row of 'data'.",
            call. = FALSE)
     }
-    # Zero / negative / non-finite -> NA, the rows lme4 actually drops. Shared with
-    # the fitters, so the analytic sample described here is the one that would be fit.
+    # Read as numbers, and zero / negative / non-finite -> NA, the rows lme4 actually drops.
+    # Shared with the fitters, so the analytic sample described here is the one that would be
+    # fit.
     weights_value <- maihda_normalize_precision_weights(
-      weights_value, nrow(data), "lme4", "maihda_describe()")
+      weights_value, nrow(data), "lme4", "maihda_describe()",
+      rows = maihda_lme4_rows(x, data, extra_vars = context))
   }
 
   # The weights that decide which rows an engine fits: the sampling-weight mask
